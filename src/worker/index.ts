@@ -5,6 +5,73 @@ import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../sh
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
+type AccessJwtHeader = { alg?: string; kid?: string };
+type AccessJwtPayload = { iss?: string; aud?: string | string[]; exp?: number; nbf?: number; email?: string; name?: string; user_uuid?: string };
+type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
+
+const ACCESS_ISSUER = 'https://sparkling-hall-9f28.cloudflareaccess.com';
+const ACCESS_AUDIENCE = 'e7e82e4f69057f19cc55567fd41e313a62b482e57564242ccde508e837554344';
+let accessJwksCache: { expiresAt: number; keys: AccessJwk[] } | null = null;
+
+function decodeBase64Url(value: string): Uint8Array {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+  const binary = atob(base64);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function decodeJwtPart<T>(value: string): T {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as T;
+}
+
+async function getAccessJwks(): Promise<AccessJwk[]> {
+  if (accessJwksCache && accessJwksCache.expiresAt > Date.now()) return accessJwksCache.keys;
+  const response = await fetch(ACCESS_ISSUER + '/cdn-cgi/access/certs', { headers: { accept: 'application/json' } });
+  if (!response.ok) throw new Error('ACCESS_JWKS_UNAVAILABLE');
+  const body = await response.json() as { keys?: AccessJwk[] };
+  if (!Array.isArray(body.keys) || body.keys.length === 0) throw new Error('ACCESS_JWKS_INVALID');
+  accessJwksCache = { keys: body.keys, expiresAt: Date.now() + 5 * 60 * 1000 };
+  return body.keys;
+}
+
+// Static Assets currently run behind Cloudflare's internal router, which does not
+// forward ctx.access to the user Worker. Verify the edge-issued Access JWT instead.
+async function getAccessIdentity(request: Request): Promise<AccessIdentity | null> {
+  const token = request.headers.get('cf-access-jwt-assertion');
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  const header = decodeJwtPart<AccessJwtHeader>(parts[0]);
+  const payload = decodeJwtPart<AccessJwtPayload>(parts[1]);
+  if (header.alg !== 'RS256' || !header.kid) return null;
+
+  const now = Math.floor(Date.now() / 1000);
+  const audienceMatches = Array.isArray(payload.aud)
+    ? payload.aud.includes(ACCESS_AUDIENCE)
+    : payload.aud === ACCESS_AUDIENCE;
+  if (
+    payload.iss !== ACCESS_ISSUER ||
+    !audienceMatches ||
+    typeof payload.exp !== 'number' ||
+    payload.exp <= now ||
+    (typeof payload.nbf === 'number' && payload.nbf > now) ||
+    typeof payload.email !== 'string'
+  ) return null;
+
+  const jwk = (await getAccessJwks()).find((key) => key.kid === header.kid && (!key.alg || key.alg === 'RS256'));
+  if (!jwk) return null;
+  const publicKey = await crypto.subtle.importKey(
+    'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
+  );
+  const valid = await crypto.subtle.verify(
+    'RSASSA-PKCS1-v1_5',
+    publicKey,
+    decodeBase64Url(parts[2]),
+    new TextEncoder().encode(parts[0] + '.' + parts[1]),
+  );
+  if (!valid) return null;
+  return { email: payload.email, name: payload.name, user_uuid: payload.user_uuid };
+}
 type MemberRole = 'owner' | 'admin' | 'operator' | 'viewer';
 type Member = {
   id: string; email: string; display_name: string; role: MemberRole;
@@ -69,12 +136,15 @@ api.get('/health', (c) => c.json({
 api.use('*', async (c, next) => {
   if (c.req.path === '/health') return next();
   const access = (c.executionCtx as AccessExecutionContext).access;
-  if (!access || typeof access.getIdentity !== 'function') {
-    return c.json({ error: 'ACCESS_NOT_CONFIGURED', message: 'Cloudflare Access protection is required.' }, 401);
+  let identity: AccessIdentity | null = null;
+  try {
+    identity = access && typeof access.getIdentity === 'function'
+      ? (await access.getIdentity()) ?? null
+      : await getAccessIdentity(c.req.raw);
+  } catch { return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }, 401); }
+  if (!identity) {
+    return c.json({ error: 'ACCESS_NOT_CONFIGURED', message: 'A valid Cloudflare Access identity is required.' }, 401);
   }
-  let identity: AccessIdentity | null;
-  try { identity = (await access.getIdentity()) ?? null; }
-  catch { return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }, 401); }
   const email = identity?.email ? normalizeEmail(identity.email) : '';
   if (!validEmail(email)) return c.json({ error: 'ACCESS_IDENTITY_INVALID' }, 401);
   c.set('identity', { ...identity, email });
