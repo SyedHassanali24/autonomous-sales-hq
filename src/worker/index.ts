@@ -613,8 +613,6 @@ api.get('/crm/businesses/:id/closer-summary', async (c) => {
 });
 
 api.get('/agents/pulse/reminders', async (c) => {
-  const actor = c.get('member');
-  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
 
   const asOfParts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit',
