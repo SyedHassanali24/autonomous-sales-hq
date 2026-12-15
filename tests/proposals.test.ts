@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateProposalApprovalNote, validateProposalInput } from '../src/shared/proposals';
+import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxTreatmentNote } from '../src/shared/proposals';
 
 const validProposal = {
   discovery_record_id: 'discovery-00000001',
@@ -40,5 +40,19 @@ describe('owner-reviewed proposal validation', () => {
   it('requires a meaningful internal approval note', () => {
     expect(validateProposalApprovalNote('Looks good')).toBe('Looks good');
     expect(validateProposalApprovalNote('ok')).toBeNull();
+  });
+});
+
+describe('proposal tax-treatment approval gate', () => {
+  it('blocks pending or generic tax placeholders', () => {
+    expect(validateProposalTaxTreatmentNote('Tax treatment pending SRB classification; confirm before customer issue.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('Tax treatment to be confirmed later by adviser.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('Applicable taxes will be discussed.')).toBeNull();
+  });
+
+  it('requires a substantive note tied to an authoritative or professional basis', () => {
+    expect(validateProposalTaxTreatmentNote('SRB written classification advice reviewed on 2026-12-15; applicable treatment recorded for the exact services in this proposal.')).not.toBeNull();
+    expect(validateProposalTaxTreatmentNote('Tax adviser confirmed the applicable service classification and invoice treatment for the listed scope.')).not.toBeNull();
+    expect(validateProposalTaxTreatmentNote('Tax rate is 15%.')).toBeNull();
   });
 });
