@@ -1,0 +1,44 @@
+name: Deploy isolated Cloudflare Preview
+
+on:
+  push:
+    branches: [feat/harbour-table-demo]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autonomous-sales-hq-harbour-table-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CF_SEND_TELEMETRY: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.0
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify Cloudflare token exists
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CF_TOKEN" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret."
+            exit 1
+          fi
+      - name: Type-check and generate Cloudflare binding types
+        run: npm run typecheck
+      - name: Run unit tests
+        run: npm test
+      - name: Deploy isolated Worker Preview only
+        run: npx cf previews deploy --preview-name harbour-table-demo
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
