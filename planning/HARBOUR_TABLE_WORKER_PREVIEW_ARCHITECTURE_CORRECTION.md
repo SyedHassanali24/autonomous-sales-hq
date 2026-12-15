@@ -8,12 +8,14 @@
 
 Cloudflare now supports branch-scoped Worker Previews under the same Worker identity. A separate Worker is not inherently required. Each Preview has its own code, URL, variables/secrets, bindings configuration and observability. Preview URLs are public by default unless protected with Cloudflare Access.
 
-The safe path for this repository is to evaluate native Worker Previews using the existing `cf` configuration system, not to copy Wrangler commands or add a Wrangler config. Cloudflare's current docs show `isPreview` in `cloudflare.config.ts` for selecting Preview-specific resources.
+The repository already uses `cloudflare.config.ts` and pins `cf` (currently `^1.1.0`) rather than Wrangler. Cloudflare's current `cf` documentation provides `cf previews deploy`, which builds with `isPreview: true`; the `defineConfig` callback receives this flag. Do not add a Wrangler config or switch CLIs for this project. The Cloudflare Workers Previews overview also documents the Wrangler workflow, but the `cf` project command is the matching path here.
 
 Official references:
 - https://developers.cloudflare.com/workers/previews/
 - https://developers.cloudflare.com/workers/previews/configuration/
 - https://developers.cloudflare.com/workers/previews/resources/
+- https://developers.cloudflare.com/cf/projects/cloudflare-config/
+- https://developers.cloudflare.com/cf/projects/
 
 ## Mandatory isolation checks for this repository
 
@@ -21,14 +23,14 @@ The current `cloudflare.config.ts` declares the production D1 database ID direct
 
 Before any preview deployment:
 
-1. Confirm the installed `cf` CLI supports the current Worker Preview flow and the `isPreview` config callback. Do not install Wrangler or add Wrangler config to this project.
+1. Confirm the installed project-local `cf` version and its `cf previews deploy --help` output. The project declares `cf: ^1.1.0`; do not assume the global CLI is the one used by CI. Do not install Wrangler or add Wrangler config.
 2. Create a separate D1 database for preview using the approved Cloudflare account, only after checking name/ID collision and confirming the intended free-tier/resource impact.
 3. Update `cloudflare.config.ts` through its `defineConfig(({ isPreview }) => ...)` callback so `DB` selects the dedicated Preview database when `isPreview` is true and the existing production database only for production.
 4. Ensure Preview configuration contains no production secrets, live messaging/payment integrations, customer data, production service bindings, production routes, or scheduled triggers. Cloudflare documents that routes and Cron Triggers target production rather than Preview; nevertheless inspect the generated/deployed Preview configuration and ensure no production-side invocation is enabled.
 5. Configure a Preview-specific `APP_ENV=preview` and fail-closed behavior for any outbound integrations.
 6. Protect Preview URLs with Cloudflare Access before sharing them. They are public by default.
 7. Apply only synthetic schema/data to the Preview D1. Never copy production customer records.
-8. Deploy a Preview only using the documented `cf` Preview command after verifying the installed CLI documentation/help and generated configuration. Do not invoke the repository's production deploy workflow.
+8. Deploy a Preview only with `cf previews deploy` after verifying the project-local CLI help and generated preview configuration. `cf previews deploy --dry-run` can validate arguments without uploading; use it before a real preview deployment. Do not invoke the repository's production `cf deploy` workflow.
 9. Verify Preview URL, D1 binding ID, secrets, routes, triggers, Access policy, network requests and D1 writes.
 10. Complete the manual QA matrix in `HARBOUR_TABLE_DEMO_QA_RECORD.md`. Delete the Preview and its synthetic D1 only after preserving the QA record.
 
@@ -38,8 +40,8 @@ A Worker Preview is isolated only to the extent that its bindings and integratio
 
 ## Current gate
 
-- Automated CI: PASS on latest feature-branch commit before this document.
-- Native Preview config: NOT IMPLEMENTED.
+- Automated CI: PASS on earlier feature-branch commits; this document-only commit still needs its own CI confirmation.
+- Native Preview config: NOT IMPLEMENTED; `defineConfig` must become a function receiving `{ isPreview }` and return the complete configuration for each mode.
 - Preview D1: NOT CREATED.
 - Access protection: NOT CONFIGURED for a new Preview.
 - Preview deployment: NOT RUN.
