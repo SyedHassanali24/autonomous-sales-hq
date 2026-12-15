@@ -22,3 +22,27 @@ describe('lead scoring', () => {
     expect(leadPriority(54)).toBe('low');
   });
 });
+
+describe('SIGNAL evidence requirements', () => {
+  it('accepts a complete set of evidence notes', async () => {
+    const { hasCompleteLeadEvidence } = await import('../src/shared/scoring');
+    expect(hasCompleteLeadEvidence({
+      needFit:'Customer asked for a new website',
+      businessPotential:'Three branch locations are listed',
+      digitalGap:'Official site has no menu page',
+      contactability:'Business contact form is published',
+      marketFit:'Independent restaurant in Karachi',
+    })).toBe(true);
+  });
+
+  it('rejects missing, short, or malformed evidence', async () => {
+    const { hasCompleteLeadEvidence } = await import('../src/shared/scoring');
+    expect(hasCompleteLeadEvidence({})).toBe(false);
+    expect(hasCompleteLeadEvidence({
+      needFit:'unknown', businessPotential:'adequate evidence',
+      digitalGap:'adequate evidence', contactability:'adequate evidence',
+      marketFit:'adequate evidence',
+    })).toBe(false);
+    expect(hasCompleteLeadEvidence(null)).toBe(false);
+  });
+});

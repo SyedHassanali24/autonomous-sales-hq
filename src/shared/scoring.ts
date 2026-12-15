@@ -22,3 +22,18 @@ export function leadPriority(score: number): 'high' | 'medium' | 'low' {
   if (score >= 55) return 'medium';
   return 'low';
 }
+
+export type LeadEvidence = Record<keyof LeadSignals, string>;
+
+export function hasCompleteLeadEvidence(value: unknown): value is LeadEvidence {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const fields: (keyof LeadSignals)[] = [
+    'needFit', 'businessPotential', 'digitalGap', 'contactability', 'marketFit',
+  ];
+  const evidence = value as Record<string, unknown>;
+  return fields.every((field) =>
+    typeof evidence[field] === 'string' &&
+    evidence[field].trim().length >= 8 &&
+    evidence[field].trim().length <= 1000
+  );
+}
