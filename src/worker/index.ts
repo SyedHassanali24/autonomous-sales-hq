@@ -229,6 +229,7 @@ api.patch('/services/:id', async (c) => {
   }
   if (body.status !== undefined) {
     if (!['draft','active','archived'].includes(String(body.status))) return c.json({ error: 'INVALID_SERVICE_STATUS' }, 400);
+    if (body.status === 'active' && actor.role !== 'owner') return c.json({ error: 'OWNER_APPROVAL_REQUIRED' }, 403);
     updates.push('status=?'); values.push(String(body.status));
   }
   for (const field of ['price_min','price_max'] as const) {
@@ -680,6 +681,82 @@ api.post('/crm/deals/:id/verify-payment', async (c) => {
   ).bind(crypto.randomUUID(),deal.business_id,actor.id,JSON.stringify({deal_id:dealId,value_minor:deal.value_minor,currency:deal.currency,paid_at:new Date(paidAt).toISOString()})).run();
   await audit(c.env.DB,actor,'sale_payment_verified','deal',dealId,{business_id:deal.business_id,value_minor:deal.value_minor,currency:deal.currency,payment_evidence_ref:body.payment_evidence_ref.trim()});
   return c.json({success:true,status:'won',verification_status:'verified',value_minor:deal.value_minor,currency:deal.currency,paid_at:new Date(paidAt).toISOString()});
+});
+
+
+api.get('/services/:id/packages', async (c) => {
+  const serviceId=c.req.param('id');
+  const service=await c.env.DB.prepare('SELECT id FROM services WHERE id=?').bind(serviceId).first();
+  if(!service) return c.json({error:'SERVICE_NOT_FOUND'},404);
+  const result=await c.env.DB.prepare(
+    'SELECT id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max,created_at,updated_at FROM service_packages WHERE service_id=? ORDER BY created_at DESC',
+  ).bind(serviceId).all();
+  return c.json({packages:result.results||[]});
+});
+
+api.post('/services/:id/packages', async (c) => {
+  const actor=c.get('member');
+  if(!permits(actor,['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
+  const serviceId=c.req.param('id');
+  const service=await c.env.DB.prepare('SELECT id,status FROM services WHERE id=?').bind(serviceId).first<{id:string;status:string}>();
+  if(!service) return c.json({error:'SERVICE_NOT_FOUND'},404);
+  const body=await readJsonObject(c.req.raw);
+  if(!body || !validText(body.name,2,100)) return c.json({error:'PACKAGE_NAME_REQUIRED'},400);
+  if(typeof body.price_minor!=='number' || !Number.isInteger(body.price_minor) || body.price_minor<0) return c.json({error:'VALID_PACKAGE_PRICE_REQUIRED'},400);
+  if(body.description!==undefined && (typeof body.description!=='string' || body.description.length>1500)) return c.json({error:'INVALID_PACKAGE_DESCRIPTION'},400);
+  const scope=Array.isArray(body.scope) && body.scope.length<=30 && body.scope.every(v=>typeof v==='string' && v.trim().length>0 && v.length<=200)
+    ? body.scope.map(v=>(v as string).trim()) : [];
+  if(body.scope!==undefined && !Array.isArray(body.scope)) return c.json({error:'PACKAGE_SCOPE_MUST_BE_AN_ARRAY'},400);
+  const minDays=Number.isInteger(body.delivery_days_min) && Number(body.delivery_days_min)>=0 ? Number(body.delivery_days_min) : null;
+  const maxDays=Number.isInteger(body.delivery_days_max) && Number(body.delivery_days_max)>=0 ? Number(body.delivery_days_max) : null;
+  if(minDays!==null && maxDays!==null && maxDays<minDays) return c.json({error:'INVALID_DELIVERY_WINDOW'},400);
+  const id=crypto.randomUUID();
+  await c.env.DB.prepare(
+    "INSERT INTO service_packages(id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max) VALUES(?,?,?,?,?,?,?,'draft',?,?)",
+  ).bind(id,serviceId,body.name.trim(),typeof body.description==='string'?body.description.trim():'',JSON.stringify(scope),body.price_minor,body.currency==='USD'?'USD':'PKR',minDays,maxDays).run();
+  await audit(c.env.DB,actor,'service_package_created','service_package',id,{service_id:serviceId});
+  return c.json({id,status:'draft'},201);
+});
+
+api.patch('/service-packages/:id', async (c) => {
+  const actor=c.get('member');
+  if(!permits(actor,['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
+  const id=c.req.param('id');
+  const existing=await c.env.DB.prepare(
+    'SELECT sp.id,sp.service_id,s.status AS service_status FROM service_packages sp JOIN services s ON s.id=sp.service_id WHERE sp.id=?',
+  ).bind(id).first<{id:string;service_id:string;service_status:string}>();
+  if(!existing) return c.json({error:'PACKAGE_NOT_FOUND'},404);
+  const body=await readJsonObject(c.req.raw);
+  if(!body) return c.json({error:'INVALID_JSON'},400);
+  const updates:string[]=[];
+  const values:(string|number|null)[]=[];
+  if(body.name!==undefined) {
+    if(!validText(body.name,2,100)) return c.json({error:'INVALID_PACKAGE_NAME'},400);
+    updates.push('name=?'); values.push(body.name.trim());
+  }
+  if(body.description!==undefined) {
+    if(typeof body.description!=='string' || body.description.length>1500) return c.json({error:'INVALID_PACKAGE_DESCRIPTION'},400);
+    updates.push('description=?'); values.push(body.description.trim());
+  }
+  if(body.price_minor!==undefined) {
+    if(typeof body.price_minor!=='number' || !Number.isInteger(body.price_minor) || body.price_minor<0) return c.json({error:'INVALID_PACKAGE_PRICE'},400);
+    updates.push('price_minor=?'); values.push(body.price_minor);
+  }
+  if(body.scope!==undefined) {
+    if(!Array.isArray(body.scope) || body.scope.length>30 || !body.scope.every(v=>typeof v==='string' && v.trim().length>0 && v.length<=200)) return c.json({error:'INVALID_PACKAGE_SCOPE'},400);
+    updates.push('scope_json=?'); values.push(JSON.stringify(body.scope.map(v=>(v as string).trim())));
+  }
+  if(body.status!==undefined) {
+    if(!['draft','active','archived'].includes(String(body.status))) return c.json({error:'INVALID_PACKAGE_STATUS'},400);
+    if(body.status==='active' && actor.role!=='owner') return c.json({error:'OWNER_APPROVAL_REQUIRED'},403);
+    if(body.status==='active' && existing.service_status!=='active') return c.json({error:'SERVICE_MUST_BE_ACTIVE_FIRST'},409);
+    updates.push('status=?'); values.push(String(body.status));
+  }
+  if(!updates.length) return c.json({error:'NO_CHANGES'},400);
+  updates.push('updated_at=CURRENT_TIMESTAMP'); values.push(id);
+  await c.env.DB.prepare('UPDATE service_packages SET '+updates.join(',')+' WHERE id=?').bind(...values).run();
+  await audit(c.env.DB,actor,'service_package_updated','service_package',id,{fields:updates.map(x=>x.split('=')[0])});
+  return c.json({success:true});
 });
 
 api.all('*', (c) => c.json({ error:'NOT_FOUND', message:'API route not found.' },404));
