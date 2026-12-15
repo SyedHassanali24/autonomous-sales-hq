@@ -48,7 +48,7 @@ export function validateProposalInput(body: Record<string, unknown>): ProposalIn
   const exclusions = stringList(body.exclusions, 30, 240);
   const assumptions = stringList(body.assumptions, 20, 240, true);
   if (!discoveryId || !packageId || !title || !paymentTerms || !taxNote || validUntil === null ||
-      !scopeItems || scopeItems.length === 0 || !exclusions || !assumptions) return null;
+      !scopeItems || scopeItems.length === 0 || !exclusions || exclusions.length === 0 || !assumptions) return null;
   return {
     discovery_record_id: discoveryId,
     service_package_id: packageId,
