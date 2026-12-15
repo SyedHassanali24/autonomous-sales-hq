@@ -7,6 +7,7 @@ import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../sh
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { isAllowedAgentTask } from '../shared/taskPolicy';
 import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
+import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -609,6 +610,31 @@ api.get('/crm/businesses/:id/closer-summary', async (c) => {
   ).bind(businessId).first<CloserDiscovery>();
   if (!discovery) return c.json({ error: 'DISCOVERY_REQUIRED', message: 'CLOSER needs a real recorded customer discovery interaction.' }, 409);
   return c.json({ business, summary: buildCloserSummary(discovery) });
+});
+
+api.get('/agents/pulse/reminders', async (c) => {
+
+  const asOfParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const asOf = asOfParts.find(part => part.type === 'year')!.value + '-' +
+    asOfParts.find(part => part.type === 'month')!.value + '-' +
+    asOfParts.find(part => part.type === 'day')!.value;
+  const result = await c.env.DB.prepare(
+    `WITH latest_discovery AS (
+      SELECT d.id AS discovery_record_id,d.business_id,b.name AS business_name,
+        d.interaction_date,d.next_step,d.follow_up_on,
+        ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC) AS row_num
+      FROM discovery_records d
+      JOIN businesses b ON b.id=d.business_id
+    )
+    SELECT discovery_record_id,business_id,business_name,interaction_date,next_step,follow_up_on
+    FROM latest_discovery
+    WHERE row_num=1 AND follow_up_on IS NOT NULL AND trim(follow_up_on)!=''
+    ORDER BY follow_up_on ASC,business_name ASC
+    LIMIT 200`,
+  ).all<PulseFollowUpRecord>();
+  return c.json({ report: buildPulseReport(result.results || [], asOf) });
 });
 
 api.post('/crm/businesses/:id/discoveries', async (c) => {
