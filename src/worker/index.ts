@@ -20,7 +20,7 @@ type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
 
 const ACCESS_ISSUER = 'https://sparkling-hall-9f28.cloudflareaccess.com';
 const ACCESS_AUDIENCE = 'e7e82e4f69057f19cc55567fd41e313a62b482e57564242ccde508e837554344';
-let accessJwksCache: { expiresAt: number; keys: AccessJwk[] } | null = null;
+let accessJwksCache: { issuer: string; expiresAt: number; keys: AccessJwk[] } | null = null;
 
 function decodeBase64Url(value: string): Uint8Array {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
@@ -32,19 +32,21 @@ function decodeJwtPart<T>(value: string): T {
   return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as T;
 }
 
-async function getAccessJwks(): Promise<AccessJwk[]> {
-  if (accessJwksCache && accessJwksCache.expiresAt > Date.now()) return accessJwksCache.keys;
-  const response = await fetch(ACCESS_ISSUER + '/cdn-cgi/access/certs', { headers: { accept: 'application/json' } });
+async function getAccessJwks(issuer: string): Promise<AccessJwk[]> {
+  if (accessJwksCache && accessJwksCache.issuer === issuer && accessJwksCache.expiresAt > Date.now()) return accessJwksCache.keys;
+  const response = await fetch(issuer + '/cdn-cgi/access/certs', { headers: { accept: 'application/json' } });
   if (!response.ok) throw new Error('ACCESS_JWKS_UNAVAILABLE');
   const body = await response.json() as { keys?: AccessJwk[] };
   if (!Array.isArray(body.keys) || body.keys.length === 0) throw new Error('ACCESS_JWKS_INVALID');
-  accessJwksCache = { keys: body.keys, expiresAt: Date.now() + 5 * 60 * 1000 };
+  accessJwksCache = { issuer, keys: body.keys, expiresAt: Date.now() + 5 * 60 * 1000 };
   return body.keys;
 }
 
 // Static Assets currently run behind Cloudflare's internal router, which does not
 // forward ctx.access to the user Worker. Verify the edge-issued Access JWT instead.
-async function getAccessIdentity(request: Request): Promise<AccessIdentity | null> {
+async function getAccessIdentity(request: Request, config: { ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string }): Promise<AccessIdentity | null> {
+  const issuer = (config.ACCESS_ISSUER || ACCESS_ISSUER).replace(/\\/$/, '');
+  const audience = config.ACCESS_AUDIENCE || ACCESS_AUDIENCE;
   const token = request.headers.get('cf-access-jwt-assertion');
   if (!token) return null;
   const parts = token.split('.');
@@ -56,10 +58,10 @@ async function getAccessIdentity(request: Request): Promise<AccessIdentity | nul
 
   const now = Math.floor(Date.now() / 1000);
   const audienceMatches = Array.isArray(payload.aud)
-    ? payload.aud.includes(ACCESS_AUDIENCE)
-    : payload.aud === ACCESS_AUDIENCE;
+    ? payload.aud.includes(audience)
+    : payload.aud === audience;
   if (
-    payload.iss !== ACCESS_ISSUER ||
+    payload.iss !== issuer ||
     !audienceMatches ||
     typeof payload.exp !== 'number' ||
     payload.exp <= now ||
@@ -67,7 +69,7 @@ async function getAccessIdentity(request: Request): Promise<AccessIdentity | nul
     typeof payload.email !== 'string'
   ) return null;
 
-  const jwk = (await getAccessJwks()).find((key) => key.kid === header.kid && (!key.alg || key.alg === 'RS256'));
+  const jwk = (await getAccessJwks(issuer)).find((key) => key.kid === header.kid && (!key.alg || key.alg === 'RS256'));
   if (!jwk) return null;
   const publicKey = await crypto.subtle.importKey(
     'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
@@ -89,7 +91,7 @@ type Member = {
   id: string; email: string; display_name: string; role: MemberRole;
   status: 'active' | 'disabled'; created_at: string;
 };
-type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> } };
+type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> }; ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string };
 type AgentRow = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type TaskRow = { id:string; agent_id:string; agent_role:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; idempotency_key:string; run_after:string; lease_until:string|null; attempts:number; last_error_code:string|null; claim_token:string|null; max_attempts:number; completed_at:string|null };
 type Variables = { identity: AccessIdentity; member: Member };
@@ -152,7 +154,7 @@ api.use('*', async (c, next) => {
   try {
     identity = access && typeof access.getIdentity === 'function'
       ? (await access.getIdentity()) ?? null
-      : await getAccessIdentity(c.req.raw);
+      : await getAccessIdentity(c.req.raw, c.env);
   } catch { return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }, 401); }
   if (!identity) {
     return c.json({ error: 'ACCESS_NOT_CONFIGURED', message: 'A valid Cloudflare Access identity is required.' }, 401);
