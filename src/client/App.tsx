@@ -28,6 +28,7 @@ type Overview = {total_businesses:number;qualified_businesses:number;open_opport
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; run_after:string; attempts:number; max_attempts:number; last_error_code:string|null; completed_at:string|null };
 type SchedulerStatus = { globally_paused:boolean; enabled_agents:number; queued:number; running:number; succeeded:number; failed:number; mode:string; cron_interval_minutes:number };
+type RelayMessage = { message_id:string;conversation_id:string;direction:string;body:string;created_at:string;channel:string;conversation_status:string;business_id:string;business_name:string;contact_name:string|null };
 type PulseReport = {
   as_of:string; total:number; upcoming:number; due_today:number; overdue:number;
   reminders:{discovery_record_id:string;business_id:string;business_name:string;interaction_date:string;next_step:string;follow_up_on:string;status:'upcoming'|'due_today'|'overdue'}[];
@@ -160,6 +161,8 @@ export default function App() {
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
   const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
   const [pulseReport,setPulseReport]=useState<PulseReport|null>(null);
+  const [relayMessages,setRelayMessages]=useState<RelayMessage[]>([]);
+  const [relayForm,setRelayForm]=useState({business_id:'',channel:'whatsapp',language:'en',body:''});
   const [agentWakeTimes,setAgentWakeTimes]=useState<Record<string,string>>({});
   const [overview,setOverview]=useState<Overview>({total_businesses:0,qualified_businesses:0,open_opportunities:0,verified_revenue:{PKR_minor:0,PKR_deals:0,USD_minor:0,USD_deals:0},pending_payment_deals:0,active_services:0});
   const [loading,setLoading]=useState(false);
@@ -192,7 +195,7 @@ export default function App() {
   async function refreshWorkspace() {
     setLoading(true); setError('');
     try {
-      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,pulseData] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,pulseData,relayData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         api<{sources:RegistrySource[]}>('/compliance/sources'),
@@ -204,6 +207,7 @@ export default function App() {
         api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness'),
         api<BeaconReport>('/agents/beacon/report'),
         api<{report:PulseReport}>('/agents/pulse/reminders'),
+        api<{messages:RelayMessage[]}>('/crm/conversations?limit=50'),
       ]);
       setBusinesses(leadData.businesses);
       setProposals(proposalData.proposals);
@@ -217,6 +221,7 @@ export default function App() {
       setSchedulerStatus(schedulerData);
       setBeaconReport(beaconData);
       setPulseReport(pulseData.report);
+      setRelayMessages(relayData.messages);
       setAgentWakeTimes((current)=>Object.fromEntries(agentData.agents.map(agent=>[agent.id,current[agent.id]||safeWakeTime(agent.schedule_json)])));
       const packageResults=await Promise.all(serviceData.services.map(async service=>{
         const result=await api<{packages:ServicePackage[]}>('/services/'+service.id+'/packages');
@@ -242,6 +247,21 @@ export default function App() {
         });
       }
     } catch(e) { setError(e instanceof Error?e.message:'Could not load workspace data.'); }
+    finally { setLoading(false); }
+  }
+
+  async function recordInboundMessage(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!relayForm.business_id) { setError('Select the business linked to this inbound message.'); return; }
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{handover:{handover_status:string}}>('/crm/businesses/'+relayForm.business_id+'/conversations/inbound',{
+        method:'POST',body:JSON.stringify({channel:relayForm.channel,language:relayForm.language,body:relayForm.body}),
+      });
+      setRelayForm({...relayForm,body:''});
+      setSuccess('Inbound message recorded verbatim. Human review is required; no reply or notification was sent.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not record inbound message.'); }
     finally { setLoading(false); }
   }
 
@@ -766,6 +786,23 @@ export default function App() {
           </section>
         </>}
 
+
+        {section==='Conversations'&&<>
+          <section className="notice"><div className="notice-icon"><Inbox size={20}/></div><div><b>RELAY · Manual inbound inbox</b><span>Record a message that actually arrived. RELAY stores it verbatim for a human handover; it does not reply or send notifications.</span></div><span className="notice-tag">NO OUTBOUND</span></section>
+          <section className="content-grid">
+            <article className="panel data-panel"><div className="eyebrow">MANUAL MESSAGE CAPTURE</div><h2>Record an inbound message</h2><form className="registry-form" onSubmit={recordInboundMessage}>
+              <label>Business<select required value={relayForm.business_id} onChange={e=>setRelayForm({...relayForm,business_id:e.target.value})}><option value="">Select a CRM business</option>{businesses.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <div className="form-row"><label>Received through<select value={relayForm.channel} onChange={e=>setRelayForm({...relayForm,channel:e.target.value})}><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="phone">Phone call</option><option value="website">Website</option><option value="in_person">In person</option><option value="other">Other</option></select></label><label>Language code<input value={relayForm.language} maxLength={20} onChange={e=>setRelayForm({...relayForm,language:e.target.value})}/></label></div>
+              <label>Message received<textarea required rows={5} maxLength={4000} value={relayForm.body} onChange={e=>setRelayForm({...relayForm,body:e.target.value})} placeholder="Paste or type the actual message received…"/></label>
+              <p className="form-hint">Only record messages you actually received and are authorized to store. Do not include passwords, payment card details or unnecessary sensitive information.</p>
+              <button className="primary-button" disabled={loading||!relayForm.business_id||!relayForm.body.trim()}><Plus size={15}/> Save inbound record</button>
+            </form></article>
+            <article className="panel"><div className="panel-heading"><div><div className="eyebrow">HUMAN HANDOVER</div><h2>Review before responding</h2></div><span className="status-chip disabled">OWNER REVIEW</span></div><div className="safety-note"><ShieldCheck size={17}/><span>RELAY does not interpret buying intent, promise pricing, create consent or contact the business. A human must decide the next action.</span></div></article>
+          </section>
+          <article className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">RECENT INBOUND RECORDS</div><h2>Conversation register</h2></div><span className="count-pill">{relayMessages.length} MESSAGES</span></div>
+            {relayMessages.length===0?<div className="empty-state"><Inbox size={28}/><b>No inbound messages recorded</b><span>Only manually recorded inbound messages appear here.</span></div>:<div className="detail-list">{relayMessages.map(item=><div className="detail-list-row" key={item.message_id}><div><b>{item.business_name}{item.contact_name?' · '+item.contact_name:''}</b><span>{item.body}</span><small>{item.channel.replaceAll('_',' ')} · {new Date(item.created_at).toLocaleString()}</small></div><span className="status-chip disabled">INBOUND</span></div>)}</div>}
+          </article>
+        </>}
 
         {section==='Follow-ups'&&<>
           <section className="notice"><div className="notice-icon"><CalendarClock size={20}/></div><div><b>PULSE · Internal follow-up view</b><span>Dates come only from the latest recorded customer discovery for each business. No automatic tasks or customer notifications.</span></div><span className="notice-tag">READ ONLY</span></section>
