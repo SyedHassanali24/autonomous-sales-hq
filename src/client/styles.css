@@ -103,3 +103,5 @@
 .score-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
 .permission-section{border-color:rgba(139,124,255,.25)}
 @media(max-width:760px){.detail-modal{padding:15px}.score-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail-summary{grid-template-columns:1fr 1fr 1fr}.detail-list-row{align-items:flex-start;flex-direction:column}}
+
+.permission-section .form-hint{margin-bottom:4px}

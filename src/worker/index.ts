@@ -301,13 +301,18 @@ api.get('/crm/businesses/:id', async (c) => {
   const id = c.req.param('id');
   const business = await c.env.DB.prepare('SELECT * FROM businesses WHERE id=?').bind(id).first();
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
-  const [contacts,sources,events,score] = await Promise.all([
+  const [contacts,sources,events,score,permissions] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM contacts WHERE business_id=? ORDER BY rowid').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM sources WHERE business_id=? ORDER BY captured_at DESC').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_events WHERE business_id=? ORDER BY created_at DESC LIMIT 50').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_scores WHERE business_id=? ORDER BY scored_at DESC LIMIT 1').bind(id).first(),
+    c.env.DB.prepare('SELECT cp.id,cp.contact_id,cp.channel,cp.purpose,cp.status,cp.evidence_ref,cp.captured_at,cp.expires_at,cp.revoked_at FROM contact_permissions cp JOIN contacts ct ON ct.id=cp.contact_id WHERE ct.business_id=? ORDER BY cp.captured_at DESC').bind(id).all(),
   ]);
-  return c.json({ business, contacts:contacts.results || [], sources:sources.results || [], events:events.results || [], latest_score:score || null });
+  return c.json({
+    business, contacts:contacts.results || [], sources:sources.results || [],
+    events:events.results || [], permissions:permissions.results || [],
+    latest_score:score || null,
+  });
 });
 
 api.patch('/crm/businesses/:id', async (c) => {
@@ -477,11 +482,18 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
   const actor = c.get('member');
   if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
   const contactId = c.req.param('id');
-  const contact = await c.env.DB.prepare('SELECT id,business_id FROM contacts WHERE id=?').bind(contactId).first<{id:string;business_id:string}>();
+  const contact = await c.env.DB.prepare('SELECT id,business_id,business_email,business_phone,public_source_url FROM contacts WHERE id=?').bind(contactId).first<{id:string;business_id:string;business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
   if (!contact) return c.json({ error: 'CONTACT_NOT_FOUND' }, 404);
   const body = await readJsonObject(c.req.raw);
   if (!body || !['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
   if (!validText(body.purpose,3,120) || !validText(body.evidence_ref,8,500)) return c.json({ error: 'PURPOSE_AND_EVIDENCE_REFERENCE_REQUIRED' }, 400);
+  if (body.channel === 'email' && !contact.business_email) return c.json({ error: 'CONTACT_HAS_NO_EMAIL_FOR_THIS_CHANNEL' }, 400);
+  if (['whatsapp','phone'].includes(String(body.channel)) && !contact.business_phone) return c.json({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' }, 400);
+  if (body.channel === 'website_chat' && !contact.public_source_url) return c.json({ error: 'CONTACT_HAS_NO_SOURCE_FOR_THIS_CHANNEL' }, 400);
+  const existingGrant = await c.env.DB.prepare(
+    "SELECT id FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) LIMIT 1",
+  ).bind(contactId,body.channel,body.purpose.trim()).first<{id:string}>();
+  if (existingGrant) return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED', permission_id:existingGrant.id }, 409);
   const permissionId = crypto.randomUUID();
   await c.env.DB.prepare(
     "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) VALUES(?,?,?,?,?,'granted',CURRENT_TIMESTAMP)",

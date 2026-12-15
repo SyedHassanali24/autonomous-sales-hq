@@ -12,7 +12,8 @@ type Service = { id:string; name:string; category:string; status:string; descrip
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string };
-type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
+type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
+type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';
 
 async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -361,6 +362,10 @@ export default function App() {
             <label>Public source URL<input value={contactForm.public_source_url} onChange={e=>setContactForm({...contactForm,public_source_url:e.target.value})} placeholder="https://official-site.example/contact"/></label>
             <button className="secondary-button" disabled={loading}>Save contact (no message sent)</button>
           </form>
+        </div>
+        <div className="detail-section">
+          <div className="detail-section-heading"><h3>Recorded permissions</h3><span>{businessDetail.permissions.length} records</span></div>
+          {businessDetail.permissions.length===0?<p className="muted">No permission evidence recorded.</p>:<div className="detail-list">{businessDetail.permissions.map(p=><div className="detail-list-row" key={p.id}><div><b>{p.channel} · {p.purpose}</b><span>{p.evidence_ref}</span><span>{p.status}{p.revoked_at?' · withdrawn':''}{p.expires_at?' · expires '+p.expires_at:''}</span></div>{p.status==='granted'&&!p.revoked_at&&(member?.role==='owner'||member?.role==='admin')&&<button className="text-button" onClick={()=>void withdrawPermission(p.contact_id,p.id)}>Withdraw</button>}</div>)}</div>}
         </div>
         <div className="detail-section">
           <div className="detail-section-heading"><h3>Research sources</h3><span>{businessDetail.sources.length} records</span></div>
