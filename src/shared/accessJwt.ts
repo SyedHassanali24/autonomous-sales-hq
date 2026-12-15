@@ -53,7 +53,7 @@ export async function verifyCloudflareAccessJwt(
     !audienceMatches ||
     typeof payload.exp !== 'number' ||
     payload.exp <= now ||
-    (typeof payload.nbf === 'number' && payload.nbf > now) ||
+    (payload.nbf !== undefined && (typeof payload.nbf !== 'number' || payload.nbf > now)) ||
     typeof payload.email !== 'string'
   ) return null;
 
