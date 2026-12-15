@@ -786,6 +786,11 @@ api.post('/crm/businesses/:id/score', async (c) => {
   if (!body || fields.some(field => typeof body[field] !== 'number' || !Number.isFinite(body[field]) || Number(body[field]) < 0 || Number(body[field]) > 100)) {
     return c.json({ error: 'ALL_SCORE_FACTORS_MUST_BE_NUMBERS_FROM_0_TO_100' }, 400);
   }
+  const evidence = body.evidence;
+  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence) ||
+      fields.some(field => !validText((evidence as Record<string,unknown>)[field], 8, 1000))) {
+    return c.json({ error: 'EVIDENCE_REQUIRED_FOR_EACH_SCORE_FACTOR', message: 'Add an evidence note or reference of at least 8 characters for all five factors. Unknown or unverified signals should not be guessed.' }, 400);
+  }
   const factors = {
     needFit:Number(body.needFit),
     businessPotential:Number(body.businessPotential),
@@ -800,16 +805,17 @@ api.post('/crm/businesses/:id/score', async (c) => {
   );
   const priority = score >= 80 ? 'high' : score >= 55 ? 'medium' : 'low';
   const id = crypto.randomUUID();
-  const explanation = 'Need fit 30%, business potential 25%, observable digital gap 20%, contactability 15%, market fit 10%. Score is research fit, not verified buying intent.';
+  const evidenceNotes = Object.fromEntries(fields.map(field => [field, String((evidence as Record<string,unknown>)[field]).trim()]));
+  const explanation = 'Weighted research-fit score: need fit 30%, business potential 25%, observable digital gap 20%, contactability 15%, market fit 10%. Evidence notes are user-entered and are not independently verified. Contactability is not marketing consent. This score is not verified buying intent.';
   await c.env.DB.prepare(
     'INSERT INTO lead_scores(id,business_id,score,priority,factors_json,explanation) VALUES(?,?,?,?,?,?)',
-  ).bind(id,businessId,score,priority,JSON.stringify(factors),explanation).run();
+  ).bind(id,businessId,score,priority,JSON.stringify({scores:factors,evidence:evidenceNotes}),explanation).run();
   await c.env.DB.prepare('UPDATE businesses SET priority=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(priority,businessId).run();
   await c.env.DB.prepare(
     "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'lead_scored',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({score,priority,factors})).run();
-  await audit(c.env.DB,actor,'lead_scored','business',businessId,{score,priority});
-  return c.json({score,priority,factors,explanation},201);
+  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({score,priority,factors,evidence:evidenceNotes})).run();
+  await audit(c.env.DB,actor,'lead_scored','business',businessId,{score,priority,evidence_factor_count:fields.length});
+  return c.json({score,priority,factors,evidence:evidenceNotes,explanation},201);
 });
 
 api.post('/crm/contacts/:id/permissions', async (c) => {
