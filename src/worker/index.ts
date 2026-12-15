@@ -659,7 +659,7 @@ api.get('/crm/businesses/:id', async (c) => {
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
   const [contacts,sources,events,score,permissions,deals,discoveries] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM contacts WHERE business_id=? ORDER BY rowid').bind(id).all(),
-    c.env.DB.prepare('SELECT * FROM sources WHERE business_id=? ORDER BY captured_at DESC').bind(id).all(),
+    c.env.DB.prepare("SELECT s.*,(SELECT json_extract(le.payload_json,'$.review_note') FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS review_note,(SELECT le.actor_id FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS reviewed_by_member_id,(SELECT le.created_at FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS reviewed_at FROM sources s WHERE s.business_id=? ORDER BY s.captured_at DESC").bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_events WHERE business_id=? ORDER BY created_at DESC LIMIT 50').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_scores WHERE business_id=? ORDER BY scored_at DESC LIMIT 1').bind(id).first(),
     c.env.DB.prepare('SELECT cp.id,cp.contact_id,cp.channel,cp.purpose,cp.status,cp.evidence_ref,cp.captured_at,cp.expires_at,cp.revoked_at FROM contact_permissions cp JOIN contacts ct ON ct.id=cp.contact_id WHERE ct.business_id=? ORDER BY cp.captured_at DESC').bind(id).all(),
@@ -900,12 +900,10 @@ api.patch('/crm/businesses/:id/sources/:sourceId/review', async (c) => {
   if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
   const review = validateSourceReview({status:body.status,review_note:body.review_note,evidence_summary:source.evidence_summary});
   if (!review) return c.json({ error: 'INVALID_SOURCE_REVIEW', message: 'Choose verified or rejected, write a review note of at least 12 characters, and provide a specific evidence summary of at least 20 characters before marking verified.' }, 400);
-  await c.env.DB.prepare(
-    'UPDATE sources SET status=?,review_note=?,reviewed_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND business_id=?',
-  ).bind(review.status,review.review_note,actor.id,sourceId,businessId).run();
+  await c.env.DB.prepare('UPDATE sources SET status=? WHERE id=? AND business_id=?').bind(review.status,sourceId,businessId).run();
   await c.env.DB.prepare(
     "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'source_reviewed',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:sourceId,status:review.status})).run();
+  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:sourceId,status:review.status,review_note:review.review_note})).run();
   await audit(c.env.DB,actor,'source_reviewed','source',sourceId,{business_id:businessId,status:review.status});
   return c.json({success:true,source_id:sourceId,status:review.status,reviewed_at:new Date().toISOString()});
 });
