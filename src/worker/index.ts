@@ -8,6 +8,7 @@ import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { isAllowedAgentTask } from '../shared/taskPolicy';
 import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
+import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -579,6 +580,45 @@ api.post('/crm/businesses', async (c) => {
   ).bind(crypto.randomUUID(),id,actor.id,JSON.stringify({source:'manual'})).run();
   await audit(c.env.DB, actor, 'business_created', 'business', id, { industry: body.industry.trim() });
   return c.json({ id, name, website_url: website.url, pipeline_stage: stage, priority }, 201);
+});
+
+api.get('/crm/conversations', async (c) => {
+  const rawLimit = Number(c.req.query('limit') || 50);
+  const limit = Number.isInteger(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
+  const result = await c.env.DB.prepare(
+    'SELECT m.id AS message_id,m.conversation_id,m.direction,m.body,m.created_at,c.channel,c.language,c.status AS conversation_status,b.id AS business_id,b.name AS business_name,ct.display_name AS contact_name FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN businesses b ON b.id=c.business_id LEFT JOIN contacts ct ON ct.id=c.contact_id ORDER BY m.created_at DESC LIMIT ?',
+  ).bind(limit).all();
+  return c.json({ messages: result.results || [] });
+});
+
+api.post('/crm/businesses/:id/conversations/inbound', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const businessId = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT id,name FROM businesses WHERE id=?').bind(businessId).first<{id:string;name:string}>();
+  if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  const input = validateInboundMessage(body);
+  if (!input) return c.json({ error: 'INVALID_INBOUND_MESSAGE', message: 'Choose a valid inbound channel and provide a message of 1–4,000 characters.' }, 400);
+  if (input.contact_id) {
+    const contact = await c.env.DB.prepare('SELECT id FROM contacts WHERE id=? AND business_id=?').bind(input.contact_id,businessId).first();
+    if (!contact) return c.json({ error: 'CONTACT_NOT_FOUND_FOR_BUSINESS' }, 400);
+  }
+  const conversationId = crypto.randomUUID();
+  const messageId = crypto.randomUUID();
+  const recordedAt = new Date().toISOString();
+  await c.env.DB.prepare('INSERT INTO conversations(id,business_id,contact_id,channel,status,language,created_at,updated_at) VALUES(?,?,?,? ,\'open\',?,?,?)')
+    .bind(conversationId,businessId,input.contact_id,input.channel,input.language,recordedAt,recordedAt).run();
+  await c.env.DB.prepare('INSERT INTO messages(id,conversation_id,direction,body,approval_status,created_at) VALUES(?,?,\'inbound\',?,\'not_applicable\',?)')
+    .bind(messageId,conversationId,input.body,recordedAt).run();
+  await c.env.DB.prepare("INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'inbound_conversation_recorded',?)")
+    .bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({conversation_id:conversationId,message_id:messageId,channel:input.channel,source:'manual'})).run();
+  await audit(c.env.DB,actor,'inbound_conversation_recorded','conversation',conversationId,{business_id:businessId,channel:input.channel});
+  return c.json({
+    conversation_id:conversationId,message_id:messageId,direction:'inbound',message_sent:false,customer_notified:false,
+    handover:buildRelayHandover({business_name:business.name,channel:input.channel,body:input.body,recorded_at:recordedAt}),
+  },201);
 });
 
 api.get('/crm/businesses/:id', async (c) => {
