@@ -6,6 +6,7 @@ import {
   Inbox, Layers3, LogOut, Plus, Search, ShieldCheck, Sparkles,
   Users, Zap, X, RefreshCw, LockKeyhole, Globe2, BriefcaseBusiness, Settings,
 } from 'lucide-react';
+import RestaurantDemo from './RestaurantDemo';
 
 type Member = { id:string; email:string; display_name:string; role:'owner'|'admin'|'operator'|'viewer'; status:'active'|'disabled' };
 type AgencyProfile = { id:number; display_name:string; legal_name:string|null; website_url:string|null; business_email:string|null; business_phone:string|null; country_code:string; timezone:string; identity_verified:number; updated_at:string };
