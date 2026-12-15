@@ -78,3 +78,25 @@ Before further Preview use, first make Preview configuration select a separately
 - An account-level Access application named `Autonomous Sales HQ — Owner Only` exists with an allow policy for the owner email. However, the API response identifies its destination as a Worker and does not establish that the specific Preview hostname is protected. Do not treat this as proof of Preview protection.
 
 This strengthens the no-use gate: the Preview is currently bound to the only D1 database listed in the account, and that database contains the live Sales HQ schema. No rows were inserted, updated, or deleted; the schema query reported zero writes.
+
+
+## Isolated Preview foundation implemented — 15 December 2026
+
+The following foundation work is now complete on `feat/harbour-table-demo`:
+
+1. Created a dedicated Cloudflare D1 database `autonomous-sales-hq-preview` with ID `5498bec6-1d49-4ce7-89c5-f61761670ad2`. It is separate from production D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428`.
+2. Applied the repository's nine migration files in order (0001 through 0009). A read-only verification confirms all expected schema tables exist. The migration-tracking table records 0001 and 0003–0009; 0002 creates the tracking table and records 0001, so it is not itself a tracking row.
+3. Read-only counts confirm Preview has zero businesses, contacts, permissions, discovery records, deals, proposals, members, and tasks. No production records were copied.
+4. Created Cloudflare Access application `Autonomous Sales HQ Previews — Owner Only`, ID `e7224ed0-99dc-4da3-a88d-171a4a8a3a16`, with a `preview_worker` destination for this Worker and an Allow policy restricted to the existing owner identity-provider email. This protects Preview deployments only; production traffic is not changed by this application.
+5. Updated `cloudflare.config.ts` to use the Preview D1 ID and Preview Access audience when `isPreview` is true, keep the existing production D1 and production Access audience otherwise, and omit Cron Triggers from Preview. The production schedule remains unchanged.
+6. Updated the Worker to read the Access audience from its environment binding and report the selected environment in `/api/health`. Production retains the existing audience value.
+
+### Still gated
+
+- Latest commit CI must pass.
+- A Preview build/deploy must be performed using the repository-local `cf` CLI and the documented `cf previews deploy` flow.
+- After deployment, inspect the exact Preview version metadata and confirm its D1 binding equals `5498bec6-1d49-4ce7-89c5-f61761670ad2`, its Access audience equals the Preview Access application audience, and it has no scheduled trigger.
+- Verify unauthenticated Preview requests are denied and owner-authenticated requests succeed.
+- Only then run the manual UI/network QA checklist. Do not merge or deploy production as part of this Preview task.
+
+No production database, production Access policy, production Worker route, or production deployment was changed by this Preview setup.
