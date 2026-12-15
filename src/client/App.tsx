@@ -9,6 +9,7 @@ import {
 type Member = { id:string; email:string; display_name:string; role:'owner'|'admin'|'operator'|'viewer'; status:'active'|'disabled' };
 type Business = { id:string; name:string; website_url:string|null; domain:string|null; industry:string; city:string|null; pipeline_stage:string; priority:string; score:number|null };
 type Service = { id:string; name:string; category:string; status:string; description:string; currency:string; price_min:number|null; price_max:number|null };
+type ServicePackage = { id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; status:string; delivery_days_min:number|null; delivery_days_max:number|null };
 type RegistrySource = { id:string; name:string; base_url:string; source_type:string; terms_url:string|null; access_method:string; status:'under_review'|'approved'|'blocked'; automation_allowed:number; rate_limit_per_minute:number; daily_limit:number; review_notes:string|null };
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
@@ -62,6 +63,9 @@ export default function App() {
   const [section,setSection]=useState('Overview');
   const [businesses,setBusinesses]=useState<Business[]>([]);
   const [services,setServices]=useState<Service[]>([]);
+  const [packageMap,setPackageMap]=useState<Record<string,ServicePackage[]>>({});
+  const [selectedService,setSelectedService]=useState<Service|null>(null);
+  const [packageForm,setPackageForm]=useState({name:'',description:'',price:'',currency:'PKR',scope:'',deliveryMin:'',deliveryMax:''});
   const [team,setTeam]=useState<TeamMember[]>([]);
   const [registrySources,setRegistrySources]=useState<RegistrySource[]>([]);
   const [loading,setLoading]=useState(false);
@@ -94,6 +98,11 @@ export default function App() {
       setBusinesses(leadData.businesses);
       setServices(serviceData.services);
       setRegistrySources(sourceData.sources);
+      const packageResults=await Promise.all(serviceData.services.map(async service=>{
+        const result=await api<{packages:ServicePackage[]}>('/services/'+service.id+'/packages');
+        return [service.id,result.packages] as const;
+      }));
+      setPackageMap(Object.fromEntries(packageResults));
       if(member?.role==='owner'||member?.role==='admin') {
         const teamData=await api<{members:TeamMember[]}>('/team/members');
         setTeam(teamData.members);
@@ -288,6 +297,59 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+
+  async function openServicePackages(service:Service) {
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{packages:ServicePackage[]}>('/services/'+service.id+'/packages');
+      setPackageMap({...packageMap,[service.id]:result.packages});
+      setSelectedService(service);
+      setPackageForm({name:'',description:'',price:'',currency:'PKR',scope:'',deliveryMin:'',deliveryMax:''});
+    } catch(e) { setError(e instanceof Error?e.message:'Could not load service packages.'); }
+    finally { setLoading(false); }
+  }
+
+  async function saveServicePackage(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!selectedService) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/services/'+selectedService.id+'/packages',{method:'POST',body:JSON.stringify({
+        name:packageForm.name,description:packageForm.description,
+        price_minor:Math.round(Number(packageForm.price)*100),currency:packageForm.currency,
+        scope:packageForm.scope.split('\n').map(x=>x.trim()).filter(Boolean),
+        delivery_days_min:packageForm.deliveryMin===''?null:Number(packageForm.deliveryMin),
+        delivery_days_max:packageForm.deliveryMax===''?null:Number(packageForm.deliveryMax),
+      })});
+      setPackageForm({name:'',description:'',price:'',currency:'PKR',scope:'',deliveryMin:'',deliveryMax:''});
+      setSuccess('Package saved as draft. It is not available for quoting until owner approval.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not save package.'); }
+    finally { setLoading(false); }
+  }
+
+  async function updateServiceStatus(service:Service,status:string) {
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/services/'+service.id,{method:'PATCH',body:JSON.stringify({status})});
+      setSuccess('Service status updated.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not update service.'); }
+    finally { setLoading(false); }
+  }
+
+  async function updatePackageStatus(pkg:ServicePackage,status:string) {
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/service-packages/'+pkg.id,{method:'PATCH',body:JSON.stringify({status})});
+      setSuccess('Package status updated.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not update package.'); }
+    finally { setLoading(false); }
+  }
+
   async function saveRegistrySource(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoading(true); setError(''); setSuccess('');
     try {
@@ -419,7 +481,7 @@ export default function App() {
           </form>}
         </section>}
 
-        {section==='Services'&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WHAT YOUR AGENCY SELLS</div><h2>Service catalog</h2><p className="panel-subtitle">All new services are saved as drafts until reviewed.</p></div>{canManage&&<button className="primary-button" onClick={()=>setShowService(true)}><Plus size={16}/> Add service</button>}</div><div className="service-grid">{services.map(s=><article className="service-card" key={s.id}><div className="service-top"><span className="service-icon"><BriefcaseBusiness size={17}/></span><span className={'status-chip '+s.status}>{s.status}</span></div><h3>{s.name}</h3><p>{s.description}</p><span className="service-category">{s.category}</span></article>)}</div></section>}
+        {section==='Services'&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WHAT YOUR AGENCY SELLS</div><h2>Service catalog</h2><p className="panel-subtitle">Packages remain drafts until an owner approves them for quoting.</p></div>{canManage&&<button className="primary-button" onClick={()=>setShowService(true)}><Plus size={16}/> Add service</button>}</div><div className="service-grid">{services.map(s=><article className="service-card" key={s.id}><div className="service-top"><span className="service-icon"><BriefcaseBusiness size={17}/></span><span className={'status-chip '+s.status}>{s.status}</span></div><h3>{s.name}</h3><p>{s.description}</p><span className="service-category">{s.category}</span><div className="service-card-actions"><button className="secondary-button" onClick={()=>void openServicePackages(s)}>Manage packages ({packageMap[s.id]?.length||0})</button>{member?.role==='owner'&&<select aria-label="Service status" value={s.status} onChange={e=>void updateServiceStatus(s,e.target.value)}><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select>}</div></article>)}</div></section>}
 
         {section==='Team'&&canManageTeam&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WORKSPACE ACCESS</div><h2>Team members</h2><p className="panel-subtitle">Cloudflare Access verifies identity; this list controls app permissions.</p></div><button className="primary-button" onClick={()=>setShowMember(true)}><Plus size={16}/> Add member</button></div><div className="table-scroll"><table className="data-table"><thead><tr><th>MEMBER</th><th>ROLE</th><th>STATUS</th><th>ACCESS</th></tr></thead><tbody>{team.map(t=><tr key={t.id}><td><b>{t.display_name}</b><span>{t.email}</span></td><td>{t.role}</td><td><span className={'status-chip '+t.status}>{t.status}</span></td><td>{t.role==='owner'?<span className="muted">Protected</span>:<button className="text-button" onClick={()=>void updateMember(t.id,t.status==='active'?'disabled':'active')}>{t.status==='active'?'Disable':'Activate'}</button>}</td></tr>)}</tbody></table></div><div className="panel-foot access-note"><ShieldCheck size={15}/> New members must also be included in the Worker's Cloudflare Access allow policy.</div></section>}
 
@@ -433,6 +495,23 @@ export default function App() {
 
     {showMember&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowMember(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="member-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">TEAM ACCESS</div><h2 id="member-title">Add a member</h2></div><button className="icon-button" onClick={()=>setShowMember(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveMember} className="stack-form"><label>Full name<input required value={memberForm.display_name} onChange={e=>setMemberForm({...memberForm,display_name:e.target.value})}/></label><label>Email<input type="email" required value={memberForm.email} onChange={e=>setMemberForm({...memberForm,email:e.target.value})}/></label><label>Role<select value={memberForm.role} onChange={e=>setMemberForm({...memberForm,role:e.target.value})}><option value="operator">Operator</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select></label><p className="form-hint">After saving, include this exact email in the Cloudflare Access allow policy.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowMember(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Add member'}</button></div></form></section></div>}
 
+
+
+    {selectedService&&<div className="modal-backdrop" role="presentation" onClick={()=>setSelectedService(null)}>
+      <section className="modal-card package-modal" role="dialog" aria-modal="true" aria-labelledby="package-modal-title" onClick={e=>e.stopPropagation()}>
+        <div className="modal-heading"><div><div className="eyebrow">APPROVED SERVICE SCOPE</div><h2 id="package-modal-title">{selectedService.name} packages</h2><p className="panel-subtitle">Service status: {selectedService.status}. Packages are draft-first.</p></div><button className="icon-button" onClick={()=>setSelectedService(null)} aria-label="Close"><X size={17}/></button></div>
+        {(!packageMap[selectedService.id]||packageMap[selectedService.id].length===0)?<div className="empty-state"><BriefcaseBusiness size={25}/><b>No packages yet</b><span>Create the first package with exact inclusions, exclusions and delivery window.</span></div>:<div className="package-list">{packageMap[selectedService.id].map(pkg=><article className="package-card" key={pkg.id}><div className="package-head"><div><b>{pkg.name}</b><span>{pkg.currency} {(pkg.price_minor/100).toLocaleString()}</span></div><span className={'status-chip '+pkg.status}>{pkg.status}</span></div><p>{pkg.description}</p><ul>{(JSON.parse(pkg.scope_json||'[]') as string[]).map((x,i)=><li key={i}>{x}</li>)}</ul><div className="package-foot"><span>Delivery: {pkg.delivery_days_min??'—'}–{pkg.delivery_days_max??'—'} days</span>{member?.role==='owner'&&<select aria-label="Package status" value={pkg.status} onChange={e=>void updatePackageStatus(pkg,e.target.value)}><option value="draft">Draft</option><option value="active">Publish</option><option value="archived">Archive</option></select>}</div></article>)}</div>}
+        {(member?.role==='owner'||member?.role==='admin')&&<form className="detail-form" onSubmit={saveServicePackage}>
+          <b>Create a package</b>
+          <div className="form-row"><label>Package name<input required value={packageForm.name} onChange={e=>setPackageForm({...packageForm,name:e.target.value})}/></label><label>Price<input required type="number" min="0" step="0.01" value={packageForm.price} onChange={e=>setPackageForm({...packageForm,price:e.target.value})}/></label></div>
+          <label>Description<input value={packageForm.description} onChange={e=>setPackageForm({...packageForm,description:e.target.value})}/></label>
+          <label>Included scope (one item per line)<textarea value={packageForm.scope} onChange={e=>setPackageForm({...packageForm,scope:e.target.value})} placeholder={'Responsive website\nDigital menu\nContact / location section'}/></label>
+          <div className="form-row"><label>Delivery days minimum<input type="number" min="0" value={packageForm.deliveryMin} onChange={e=>setPackageForm({...packageForm,deliveryMin:e.target.value})}/></label><label>Delivery days maximum<input type="number" min="0" value={packageForm.deliveryMax} onChange={e=>setPackageForm({...packageForm,deliveryMax:e.target.value})}/></label></div>
+          <p className="form-hint">New packages are saved as drafts. Only an owner can publish a package, and its service must be active.</p>
+          <button className="primary-button" disabled={loading}><Plus size={15}/> Save package draft</button>
+        </form>}
+      </section>
+    </div>}
 
     {businessDetail&&<div className="modal-backdrop" role="presentation" onClick={()=>setBusinessDetail(null)}>
       <section className="modal-card detail-modal" role="dialog" aria-modal="true" aria-labelledby="business-detail-title" onClick={e=>e.stopPropagation()}>

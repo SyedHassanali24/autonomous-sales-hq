@@ -132,3 +132,17 @@
 .deal-verify label{display:grid;gap:5px;color:#9aa7bd;font-size:9px}
 .deal-verify input{width:100%;min-width:0;background:#0b1322;border:1px solid #303b53;border-radius:7px;padding:8px;color:#e5ebf6;font-size:10px}
 @media(max-width:760px){.deal-verify{grid-template-columns:1fr}}
+
+.service-card-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px}
+.service-card-actions .secondary-button{padding:7px 9px;font-size:9px}
+.service-card-actions select,.package-foot select{max-width:110px;border:1px solid #35415a;background:#0b1322;color:#c9d2e3;padding:7px;border-radius:7px;font-size:9px}
+.package-modal{width:min(100%,720px)}
+.package-list{display:grid;gap:10px;margin:14px 0}
+.package-card{border:1px solid #2e3a51;background:#0b1322;border-radius:9px;padding:13px}
+.package-head{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.package-head>div{display:grid;gap:4px}
+.package-head b{font-size:12px;color:#e5ebf6}
+.package-head div span{font-size:10px;color:#a99eff}
+.package-card p{font-size:10px;color:#8794aa;line-height:1.5}
+.package-card ul{margin:8px 0;padding-left:17px;color:#aab6c8;font-size:9px;line-height:1.7}
+.package-foot{display:flex;align-items:center;justify-content:space-between;font-size:9px;color:#8794aa}
