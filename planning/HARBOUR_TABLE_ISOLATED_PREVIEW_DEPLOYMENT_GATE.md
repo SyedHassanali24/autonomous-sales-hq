@@ -15,7 +15,7 @@ The isolated Preview deployment evidence in PR #27 records:
 - Preview-only Access audience and `APP_ENV=preview` metadata.
 - Preview workflow run #3 completed successfully for commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`.
 
-The latest PR head `4ab0b5c7f8189a47bb656c88001f8a1f08b1efac` changes only this planning documentation file (per the commit diff), so the source-filtered Preview workflow did not run again. CI did run and pass on the latest head. No application source/config change after the deployed source commit is recorded.
+The latest PR head recorded on 16 December 2026 is `3de921a89cdd921a85e8cc2a3bddc71c61427634`. Its changes after the deployed source commit are documentation-only; the source-filtered Preview workflow therefore did not redeploy. CI push run #292 and pull_request run #293 both passed on this latest head, including type-check, unit tests and Cloudflare build. No application source/config change after the deployed source commit is recorded.
 
 ## Independent Cloudflare verification — 16 December 2026
 
