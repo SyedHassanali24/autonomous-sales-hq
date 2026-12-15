@@ -28,6 +28,11 @@ type Overview = {total_businesses:number;qualified_businesses:number;open_opport
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; run_after:string; attempts:number; max_attempts:number; last_error_code:string|null; completed_at:string|null };
 type SchedulerStatus = { globally_paused:boolean; enabled_agents:number; queued:number; running:number; succeeded:number; failed:number; mode:string; cron_interval_minutes:number };
+type PulseReport = {
+  as_of:string; total:number; upcoming:number; due_today:number; overdue:number;
+  reminders:{discovery_record_id:string;business_id:string;business_name:string;interaction_date:string;next_step:string;follow_up_on:string;status:'upcoming'|'due_today'|'overdue'}[];
+  notes:string[];
+};
 type BeaconReport = {
   generated_at:string;
   businesses:{total:number;by_stage:{stage:string;total:number}[]};
@@ -113,6 +118,7 @@ const navigation = [
   { name:'Conversations', icon:Inbox },
   { name:'Campaigns', icon:Zap },
   { name:'Proposals', icon:FileText },
+  { name:'Follow-ups', icon:CalendarClock },
   { name:'Analytics', icon:ChartNoAxesCombined },
   { name:'Team', icon:Users },
   { name:'Compliance', icon:ShieldCheck },
@@ -153,6 +159,7 @@ export default function App() {
   const [agentTasks,setAgentTasks]=useState<AgentTask[]>([]);
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
   const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
+  const [pulseReport,setPulseReport]=useState<PulseReport|null>(null);
   const [agentWakeTimes,setAgentWakeTimes]=useState<Record<string,string>>({});
   const [overview,setOverview]=useState<Overview>({total_businesses:0,qualified_businesses:0,open_opportunities:0,verified_revenue:{PKR_minor:0,PKR_deals:0,USD_minor:0,USD_deals:0},pending_payment_deals:0,active_services:0});
   const [loading,setLoading]=useState(false);
@@ -185,7 +192,7 @@ export default function App() {
   async function refreshWorkspace() {
     setLoading(true); setError('');
     try {
-      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,pulseData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         api<{sources:RegistrySource[]}>('/compliance/sources'),
@@ -196,6 +203,7 @@ export default function App() {
         api<{proposals:Proposal[]}>('/proposals'),
         api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness'),
         api<BeaconReport>('/agents/beacon/report'),
+        api<{report:PulseReport}>('/agents/pulse/reminders'),
       ]);
       setBusinesses(leadData.businesses);
       setProposals(proposalData.proposals);
@@ -208,6 +216,7 @@ export default function App() {
       setAgentTasks(taskData.tasks);
       setSchedulerStatus(schedulerData);
       setBeaconReport(beaconData);
+      setPulseReport(pulseData.report);
       setAgentWakeTimes((current)=>Object.fromEntries(agentData.agents.map(agent=>[agent.id,current[agent.id]||safeWakeTime(agent.schedule_json)])));
       const packageResults=await Promise.all(serviceData.services.map(async service=>{
         const result=await api<{packages:ServicePackage[]}>('/services/'+service.id+'/packages');
@@ -757,6 +766,23 @@ export default function App() {
           </section>
         </>}
 
+
+        {section==='Follow-ups'&&<>
+          <section className="notice"><div className="notice-icon"><CalendarClock size={20}/></div><div><b>PULSE · Internal follow-up view</b><span>Dates come only from the latest recorded customer discovery for each business. No automatic tasks or customer notifications.</span></div><span className="notice-tag">READ ONLY</span></section>
+          {!pulseReport?<section className="panel"><p className="muted">Loading PULSE report…</p></section>:<>
+            <section className="metrics-grid">
+              <Metric label="OVERDUE" value={String(pulseReport.overdue)} note="Agreed dates already passed" icon={CalendarClock}/>
+              <Metric label="DUE TODAY" value={String(pulseReport.due_today)} note="Customer-agreed follow-up dates" icon={Handshake}/>
+              <Metric label="UPCOMING" value={String(pulseReport.upcoming)} note="Future agreed follow-ups" icon={Activity}/>
+              <Metric label="TOTAL" value={String(pulseReport.total)} note="Latest discovery per business" icon={Users}/>
+            </section>
+            <article className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">CUSTOMER-AGREED NEXT STEPS</div><h2>Follow-up register</h2><p className="panel-subtitle">As of {pulseReport.as_of} · Karachi time</p></div><span className="count-pill">{pulseReport.total} RECORDS</span></div>
+              {pulseReport.reminders.length===0?<div className="empty-state"><CalendarClock size={28}/><b>No agreed follow-ups recorded</b><span>Record a real customer discovery and its agreed follow-up date in Leads & CRM.</span></div>:<div className="detail-list">{pulseReport.reminders.map(item=><div className="detail-list-row" key={item.discovery_record_id}><div><b>{item.business_name}</b><span>{item.next_step}</span><small>Discovery {item.interaction_date} · Follow-up {item.follow_up_on}</small></div><span className={'status-chip '+(item.status==='overdue'?'disabled':item.status==='due_today'?'pending':'active')}>{item.status.replaceAll('_',' ')}</span></div>)}</div>}
+            </article>
+            <div className="safety-note"><ShieldCheck size={17}/><span>{pulseReport.notes.join(' ')}</span></div>
+            <button className="secondary-button" onClick={()=>void refreshWorkspace()} disabled={loading}><RefreshCw size={15}/> Refresh follow-ups</button>
+          </>}
+        </>}
 
         {section==='Analytics'&&<>
           <section className="notice"><div className="notice-icon"><ChartNoAxesCombined size={20}/></div><div><b>BEACON · Read-only reporting</b><span>Live workspace counts only. No AI calls, task creation, external research or customer contact.</span></div><span className="notice-tag">READ ONLY</span></section>
