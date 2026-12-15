@@ -4,8 +4,8 @@
 **Pull request:** #27  
 **Current state:** Draft / not merged / not deployed to production  
 **Preview state:** Isolated Cloudflare Preview deployment succeeded for commit `eecb5c987958ec0acd1069ace8bf7305abe277e6` (workflow run #3, 15 December 2026).  
-**Latest branch head at this record:** `208ae91f2a0cbea385bedf028ad9bab8cfdd9530`; documentation-only updates after the deployed source commit do not trigger a Preview redeploy.  
-**Automated CI:** PASS on latest branch head (push run #289 and pull_request run #290).  
+**Latest branch head at this record:** `3de921a89cdd921a85e8cc2a3bddc71c61427634`; subsequent changes since deployed source commit are documentation-only and do not trigger a Preview redeploy.  
+**Automated CI:** PASS on latest branch head (push run #292 and pull_request run #293; both completed successfully on 15 December 2026).  
 **Manual QA:** NOT YET RUN.
 
 ## Independent Cloudflare verification — 16 December 2026
@@ -29,7 +29,7 @@
 
 ## Automated validation evidence
 
-- Latest branch-head CI push run #289 and pull_request run #290: success.
+- Latest branch-head CI push run #292 and pull_request run #293: success. Both jobs completed type-check, unit tests and Cloudflare production build successfully.
 - Preview deployment workflow run #3 for `eecb5c987958ec0acd1069ace8bf7305abe277e6`: success.
 - CI for the deployed source commit: success (typecheck, unit tests and Cloudflare build).
 
