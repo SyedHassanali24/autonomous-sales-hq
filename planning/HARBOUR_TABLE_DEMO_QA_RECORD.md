@@ -4,21 +4,32 @@
 **Pull request:** #27  
 **Current state:** Draft / not merged / not deployed to production  
 **Preview state:** Isolated Cloudflare Preview deployment succeeded for commit `eecb5c987958ec0acd1069ace8bf7305abe277e6` (workflow run #3, 15 December 2026).  
-**Latest branch head:** `4ab0b5c7f8189a47bb656c88001f8a1f08b1efac`; this commit changes planning documentation only, so the source-filtered Preview workflow did not redeploy it.  
-**Automated CI:** PASS on latest branch head (push run #275); typecheck, tests and production build passed on the deployed source commit as well.  
+**Latest branch head at this record:** `208ae91f2a0cbea385bedf028ad9bab8cfdd9530`; documentation-only updates after the deployed source commit do not trigger a Preview redeploy.  
+**Automated CI:** PASS on latest branch head (push run #289 and pull_request run #290).  
 **Manual QA:** NOT YET RUN.
+
+## Independent Cloudflare verification — 16 December 2026
+
+- Preview ID `c2125407bcb34ffc87372dca4f1154bc`, slug `harbour-table-demo`; Preview deployment #3 is commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`.
+- Deployment environment reports `APP_ENV=preview`; `DB` is bound to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`, not production D1.
+- Separate Access app ID `e7224ed0-99dc-4da3-a88d-171a4a8a3a16`, destination `preview_worker`; its sole Allow policy is owner-email restricted.
+- Preview D1 has 30 migrated tables. Read-only counts are zero for businesses, contacts, contact permissions, discovery records, deals, proposals, members and tasks.
+- Production Worker architecture remains separate and still shows its production D1 binding and 15-minute schedule. These are not evidence of Preview using production D1; the Preview deployment metadata explicitly overrides DB to the Preview database.
+- This confirms configuration-level isolation. Browser-level network, auth and UI testing remain pending.
 
 ## Preview deployment evidence
 
 - Stable URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev
 - Unique deployment URL: https://85864051-autonomous-sales-hq.eastwala12.workers.dev
 - Isolated Preview D1: `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`), as recorded in the PR deployment evidence.
-- Preview-only Access audience and isolated environment metadata were recorded in the successful deployment evidence.
+- Live Cloudflare Preview deployment #3 confirms `APP_ENV=preview`, Preview-only Access audience `3a560b8d…`, and `DB` bound to the dedicated Preview D1 UUID above.
+- Cloudflare Access application `Autonomous Sales HQ Previews — Owner Only` uses destination type `preview_worker` and has an Allow policy for the workspace owner identity only.
+- Read-only Preview D1 audit confirms 30 migrated tables and zero rows in businesses, contacts, contact_permissions, discovery_records, deals, proposals, members and tasks.
 - The latest commit is documentation-only; no app source/config changes since the deployed source commit were identified in its commit diff.
 
 ## Automated validation evidence
 
-- Latest branch-head CI push run #275: success.
+- Latest branch-head CI push run #289 and pull_request run #290: success.
 - Preview deployment workflow run #3 for `eecb5c987958ec0acd1069ace8bf7305abe277e6`: success.
 - CI for the deployed source commit: success (typecheck, unit tests and Cloudflare build).
 
@@ -43,7 +54,7 @@
 ## Release gate
 
 Do not merge or deploy to production until:
-1. The isolated Preview's Worker identity, D1 binding, Access policy, routes and triggers are independently re-verified.
+1. Re-check Preview Worker/preview destination, D1 binding, Access policy, routes and triggers after any deployment/config change.
 2. The full manual QA checklist is completed against the actual Preview.
 3. Owner and non-owner visibility is verified with real test accounts, including direct navigation.
 4. Existing Sales HQ navigation and CRM workflows pass regression.
