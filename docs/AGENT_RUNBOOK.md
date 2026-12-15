@@ -1,30 +1,38 @@
 # Agent Runbook
 
-Every agent is initially disabled. An agent run must be a bounded, logged task with an idempotency key, timeout, quota, and explicit result record.
+Every role begins disabled. All current scheduler executions are dry-run only. No agent currently performs discovery, AI generation, outbound messaging, client negotiation or payment actions.
 
-| Agent | Task contract | MVP permission |
+| Agent | Role | Current dry-run behavior |
 |---|---|---|
-| ORBIT | Select due tasks and route them to a role | Internal only |
-| SCOUT | Create lead candidates with source provenance | Approved sources only |
-| LENS | Summarize observable public website/business facts | Read-only |
-| SIGNAL | Score leads using versioned deterministic weights | Internal only |
-| ECHO | Draft a relevant message tied to a verified finding | Draft only |
-| RELAY | Categorize inbound replies and prepare handover | Inbound only |
-| CLOSER | Suggest next step and answer from approved service facts | Draft/handover |
-| PULSE | Create a follow-up reminder when permission remains valid | No send permission |
-| STUDIO | Draft scope and quotation with price-floor checks | Owner approval |
-| BEACON | Aggregate funnel metrics and activity | Read-only |
+| ORBIT | Central manager | Verifies scheduled task dispatch flow |
+| SCOUT | Lead scout | Internal heartbeat only; no source access |
+| LENS | Research | Internal heartbeat only; no website fetch |
+| SIGNAL | Qualification | Internal heartbeat only; no lead scoring job |
+| ECHO | Outreach | Internal heartbeat only; no message draft/send |
+| RELAY | Conversations | Internal heartbeat only; no inbox access |
+| CLOSER | Sales support | Internal heartbeat only; no customer response |
+| PULSE | Follow-up | Internal heartbeat only; no follow-up scheduling |
+| STUDIO | Proposals | Internal heartbeat only; no quote or send |
+| BEACON | Analytics | Internal heartbeat only; no reports beyond scheduler log |
 
-## Task lifecycle
+## Task contract
+- Only `task_type=dry_run` is executable in Phase 4.
+- Every task has a unique idempotency key and bounded attempt count.
+- Tasks are claimed with a random claim token and two-minute lease.
+- Retry delay is bounded and the attempt limit defaults to three.
+- Task output records `ai_calls=0`, `lead_discovery=not_run`, and `outbound_messages=0`.
 
-queued → claimed → running → succeeded / failed / waiting_approval / cancelled.
+## Schedule
+- One Cron wake-up every 15 minutes in UTC.
+- Per-agent wake time is stored in `schedule_json` and interpreted in the agent's IANA timezone.
+- Default timezone: Asia/Karachi. Default wake time: 09:00.
+- A daily idempotency key ensures at most one scheduled dry-run per agent per local date.
 
-A retried task must reuse its idempotency key. Stale leases are reclaimed with a bounded retry count. Never retry a send blindly; first reconcile provider status to avoid duplicate messages.
+## Controls
+- Owner can enable or pause one agent and configure its wake time.
+- Global STOP ALL disables every agent and cancels queued/running tasks.
+- Resume only removes the global pause; it does not re-enable agents.
+- No outbound work is allowed while global outbound pause is true.
 
-## Scheduling
-
-Store the account timezone as Asia/Karachi by default, persist all timestamps in UTC, and display in the owner's configured timezone. Scheduler wakes should be short and should enqueue work rather than doing long research in one invocation.
-
-## Stop controls
-
-Global STOP ALL prevents new outbound work, pauses active campaigns and cancels queued send tasks. Inbound replies and internal reporting may continue. Resume requires an explicit owner action and all current permissions to be checked again.
+## Next agent capability phases
+Discovery adapters, website research, scoring jobs, message drafts and inbound conversations must be built as separate task types with their own policy checks and human approvals. Do not change the scheduler to process arbitrary task types.
