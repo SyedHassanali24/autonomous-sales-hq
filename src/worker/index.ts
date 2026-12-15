@@ -780,10 +780,10 @@ api.get('/analytics/overview', async (c) => {
   });
 });
 
-async function settingValue(db:D1Database, key:string):Promise<string|null> {
+async function settingValue(db:D1Database, key:string):Promise<unknown> {
   const row=await db.prepare('SELECT value_json FROM workspace_settings WHERE setting_key=?').bind(key).first<{value_json:string}>();
   if (!row) return null;
-  try { return JSON.parse(row.value_json) as string; } catch { return row.value_json; }
+  try { return JSON.parse(row.value_json) as unknown; } catch { return row.value_json; }
 }
 
 async function runDryRunTask(env:Bindings, task:TaskRow, now:Date):Promise<void> {
@@ -815,7 +815,7 @@ async function runDryRunTask(env:Bindings, task:TaskRow, now:Date):Promise<void>
 
 async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
   const globalPause=await settingValue(env.DB,'agents_globally_paused');
-  if (globalPause !== 'false') return;
+  if (globalPause !== false) return;
   const nowIso=scheduledAt.toISOString();
   const agents=await env.DB.prepare("SELECT id,name,timezone,schedule_json FROM agents WHERE enabled=1 AND status='dry_run'").all<Pick<AgentRow,'id'|'name'|'timezone'|'schedule_json'>>();
   for (const agent of agents.results||[]) {
@@ -896,7 +896,7 @@ api.get('/scheduler/status', async (c) => {
     c.env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE status='succeeded'").first<{total:number}>(),
     c.env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE status='failed'").first<{total:number}>(),
   ]);
-  return c.json({globally_paused:paused!=='false',enabled_agents:agents?.total||0,queued:queued?.total||0,running:running?.total||0,succeeded:succeeded?.total||0,failed:failed?.total||0,mode:'dry_run_only',cron_interval_minutes:15});
+  return c.json({globally_paused:paused!==false,enabled_agents:agents?.total||0,queued:queued?.total||0,running:running?.total||0,succeeded:succeeded?.total||0,failed:failed?.total||0,mode:'dry_run_only',cron_interval_minutes:15});
 });
 
 api.post('/scheduler/resume', async (c) => {
@@ -926,7 +926,7 @@ api.post('/agents/:id/run-now', async (c) => {
   const agent=await c.env.DB.prepare('SELECT id,name,enabled,status FROM agents WHERE id=?').bind(id).first<{id:string;name:string;enabled:number;status:string}>();
   if(!agent) return c.json({error:'AGENT_NOT_FOUND'},404);
   if(agent.enabled!==1 || agent.status!=='dry_run') return c.json({error:'AGENT_NOT_ENABLED_FOR_DRY_RUN'},409);
-  if((await settingValue(c.env.DB,'agents_globally_paused'))!=='false') return c.json({error:'SCHEDULER_GLOBALLY_PAUSED'},409);
+  if((await settingValue(c.env.DB,'agents_globally_paused'))!==false) return c.json({error:'SCHEDULER_GLOBALLY_PAUSED'},409);
   const now=new Date();
   const minute=Math.floor(now.getTime()/60_000);
   const idempotencyKey='manual-dry-run:'+id+':'+minute;
