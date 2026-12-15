@@ -16,7 +16,7 @@ describe('ECHO internal reply drafts', () => {
   });
   it('does not invent prices, timelines or package commitments', () => {
     const draft = buildEchoDraft({business_name:'Brandwala Digital Studio',contact_name:null,channel:'whatsapp',customer_message:'What do you offer?'});
-    expect(draft.body).not.toMatch(/PKR\\s*\\d|within \\d+ days|guaranteed/i);
+    expect(draft.body).not.toMatch(/PKR\s*\d|within \d+ days|guaranteed/i);
     expect(draft.notes.join(' ')).toContain('No service details, price, delivery estimate');
   });
 });
