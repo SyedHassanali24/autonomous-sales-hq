@@ -2,7 +2,7 @@
 
 **Date:** 16 December 2026  
 **Feature branch:** `feat/harbour-table-demo`  
-**Status:** Preview deployment succeeded for source commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`; manual verification remains incomplete. PR #27 remains draft.
+**Status:** Preview deployment succeeded for source commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`; Cloudflare API verification confirms Preview D1 and owner-only Access configuration. Browser/manual QA remains incomplete. PR #27 remains draft.
 
 ## Production boundary
 
@@ -16,6 +16,18 @@ The isolated Preview deployment evidence in PR #27 records:
 - Preview workflow run #3 completed successfully for commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`.
 
 The latest PR head `4ab0b5c7f8189a47bb656c88001f8a1f08b1efac` changes only this planning documentation file (per the commit diff), so the source-filtered Preview workflow did not run again. CI did run and pass on the latest head. No application source/config change after the deployed source commit is recorded.
+
+## Independent Cloudflare verification — 16 December 2026
+
+Read-only Cloudflare API checks confirmed:
+
+- Preview `harbour-table-demo` exists with Preview ID `c2125407bcb34ffc87372dca4f1154bc` and the expected stable URL.
+- Latest Preview deployment #3 is commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`; deployment environment sets `APP_ENV=preview` and binds `DB` to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- Separate Access application `e7224ed0-99dc-4da3-a88d-171a4a8a3a16` targets `preview_worker`; its only Allow policy restricts access to the workspace owner email.
+- Preview D1 contains 30 migrated tables; key business/contact/permission/discovery/deal/proposal/member/task tables all have zero rows.
+- The production Worker continues to show its production D1 binding and 15-minute schedule. Preview deployment metadata independently shows the Preview D1 override; do not confuse the parent Worker's production configuration with the Preview deployment's bindings.
+
+This is configuration-level verification only. Browser access, actual owner/non-owner sign-in, network inspection and interactive UI/accessibility tests remain unverified.
 
 ## Required post-deploy verification
 
