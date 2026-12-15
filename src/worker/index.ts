@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { canAutomateSource } from '../shared/sources';
 import { isSaleVerificationComplete } from '../shared/saleVerification';
 import { validateDiscoveryInput } from '../shared/discovery';
+import { validateProposalApprovalNote, validateProposalInput } from '../shared/proposals';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
@@ -925,6 +926,118 @@ api.patch('/compliance/sources/:id', async (c) => {
 });
 
 
+api.get('/proposals', async (c) => {
+  const result = await c.env.DB.prepare(
+    'SELECT p.id,p.business_id,b.name AS business_name,p.status,p.currency,p.total_minor,p.scope_json,p.proposal_title,p.valid_until,p.delivery_days_min,p.delivery_days_max,p.payment_terms,p.tax_treatment_note,p.assumptions_json,p.exclusions_json,p.customer_request_evidence,p.internal_only,p.approval_note,p.approved_at,p.created_at,sp.name AS package_name FROM proposals p JOIN businesses b ON b.id=p.business_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id ORDER BY p.created_at DESC LIMIT 200',
+  ).all();
+  return c.json({ proposals:result.results || [] });
+});
+
+api.get('/proposals/readiness', async (c) => {
+  const [requests,packages] = await Promise.all([
+    c.env.DB.prepare(
+      "SELECT d.id AS discovery_record_id,d.business_id,b.name AS business_name,d.interaction_date,d.confirmed_need,d.requested_scope,d.proposal_request_evidence,d.timeline,d.budget_context FROM discovery_records d JOIN businesses b ON b.id=d.business_id WHERE d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND NOT EXISTS (SELECT 1 FROM proposals p WHERE p.discovery_record_id=d.id AND p.status NOT IN ('declined','expired','withdrawn')) ORDER BY d.interaction_date DESC LIMIT 100",
+    ).all(),
+    c.env.DB.prepare(
+      "SELECT p.id AS service_package_id,p.service_id,p.name,p.description,p.scope_json,p.price_minor,p.currency,p.delivery_days_min,p.delivery_days_max,s.name AS service_name FROM service_packages p JOIN services s ON s.id=p.service_id WHERE p.status='active' AND s.status='active' AND p.price_minor>0 ORDER BY s.name,p.name",
+    ).all(),
+  ]);
+  return c.json({ proposal_requests:requests.results || [], active_packages:packages.results || [] });
+});
+
+api.post('/proposals', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error:'INVALID_JSON' },400);
+  const input = validateProposalInput(body);
+  if (!input) return c.json({ error:'INVALID_PROPOSAL_DRAFT',message:'Check the customer request, active package, title, scope, exclusions, payment terms and tax note.' },400);
+
+  const discovery = await c.env.DB.prepare(
+    "SELECT id,business_id,decision_maker_status,proposal_requested,proposal_request_evidence,confirmed_need FROM discovery_records WHERE id=?",
+  ).bind(input.discovery_record_id).first<{
+    id:string;business_id:string;decision_maker_status:string;proposal_requested:number;
+    proposal_request_evidence:string;confirmed_need:string;
+  }>();
+  if (!discovery || discovery.proposal_requested !== 1 ||
+      discovery.decision_maker_status !== 'confirmed' ||
+      discovery.proposal_request_evidence.trim().length < 8) {
+    return c.json({ error:'CUSTOMER_PROPOSAL_REQUEST_REQUIRED',message:'A confirmed decision-maker must explicitly request a proposal in a saved discovery record.' },409);
+  }
+
+  const packageRecord = await c.env.DB.prepare(
+    "SELECT p.id,p.name,p.price_minor,p.currency,p.scope_json,p.delivery_days_min,p.delivery_days_max,s.status AS service_status FROM service_packages p JOIN services s ON s.id=p.service_id WHERE p.id=? AND p.status='active'",
+  ).bind(input.service_package_id).first<{
+    id:string;name:string;price_minor:number;currency:string;scope_json:string;
+    delivery_days_min:number|null;delivery_days_max:number|null;service_status:string;
+  }>();
+  if (!packageRecord || packageRecord.service_status !== 'active' || packageRecord.price_minor <= 0) {
+    return c.json({ error:'ACTIVE_APPROVED_PACKAGE_REQUIRED',message:'Only a published package linked to an active service can be quoted.' },409);
+  }
+
+  const duplicate = await c.env.DB.prepare(
+    "SELECT id FROM proposals WHERE discovery_record_id=? AND status NOT IN ('declined','expired','withdrawn') LIMIT 1",
+  ).bind(discovery.id).first();
+  if (duplicate) return c.json({ error:'PROPOSAL_ALREADY_EXISTS_FOR_DISCOVERY' },409);
+
+  const scopeSnapshot = {
+    scope:input.scope_items,
+    exclusions:input.exclusions,
+    assumptions:input.assumptions,
+    package_name:packageRecord.name,
+  };
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare(
+    "INSERT INTO proposals(id,business_id,status,currency,total_minor,scope_json,discovery_record_id,service_package_id,proposal_title,valid_until,delivery_days_min,delivery_days_max,payment_terms,tax_treatment_note,assumptions_json,exclusions_json,created_by_member_id,customer_request_evidence,internal_only) VALUES(?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)",
+  ).bind(
+    id,discovery.business_id,packageRecord.currency,packageRecord.price_minor,JSON.stringify(scopeSnapshot),
+    discovery.id,packageRecord.id,input.proposal_title,input.valid_until || null,
+    packageRecord.delivery_days_min,packageRecord.delivery_days_max,input.payment_terms,
+    input.tax_treatment_note,JSON.stringify(input.assumptions),JSON.stringify(input.exclusions),
+    actor.id,discovery.proposal_request_evidence.trim(),
+  ).run();
+
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'proposal_draft_created',?)",
+  ).bind(crypto.randomUUID(),discovery.business_id,actor.id,JSON.stringify({proposal_id:id,package_id:packageRecord.id,total_minor:packageRecord.price_minor,currency:packageRecord.currency})).run();
+  await audit(c.env.DB,actor,'proposal_draft_created','proposal',id,{business_id:discovery.business_id,package_id:packageRecord.id});
+  return c.json({id,status:'draft',internal_only:true,message_sent:false,customer_notified:false},201);
+});
+
+api.post('/proposals/:id/approve', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
+  const id = c.req.param('id');
+  const proposal = await c.env.DB.prepare(
+    "SELECT p.id,p.business_id,p.status,p.service_package_id,p.discovery_record_id,p.valid_until,p.tax_treatment_note,d.proposal_requested,d.decision_maker_status,sp.status AS package_status,s.status AS service_status FROM proposals p LEFT JOIN discovery_records d ON d.id=p.discovery_record_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id LEFT JOIN services s ON s.id=sp.service_id WHERE p.id=?",
+  ).bind(id).first<{
+    id:string;business_id:string;status:string;service_package_id:string|null;discovery_record_id:string|null;
+    valid_until:string|null;tax_treatment_note:string;proposal_requested:number|null;
+    decision_maker_status:string|null;package_status:string|null;service_status:string|null;
+  }>();
+  if (!proposal) return c.json({error:'PROPOSAL_NOT_FOUND'},404);
+  if (proposal.status !== 'draft') return c.json({error:'PROPOSAL_NOT_DRAFT'},409);
+  if (proposal.proposal_requested !== 1 || proposal.decision_maker_status !== 'confirmed' ||
+      proposal.package_status !== 'active' || proposal.service_status !== 'active') {
+    return c.json({error:'PROPOSAL_APPROVAL_GATES_NOT_MET'},409);
+  }
+  if (proposal.valid_until && proposal.valid_until < new Date().toISOString().slice(0,10)) {
+    return c.json({error:'PROPOSAL_EXPIRED'},409);
+  }
+  const body = await readJsonObject(c.req.raw);
+  const approvalNote = body && validateProposalApprovalNote(body.approval_note);
+  if (!approvalNote) return c.json({error:'OWNER_APPROVAL_NOTE_REQUIRED'},400);
+
+  await c.env.DB.prepare(
+    "UPDATE proposals SET status='approved',approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft'",
+  ).bind(actor.id,approvalNote,id).run();
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'proposal_approved_internally',?)",
+  ).bind(crypto.randomUUID(),proposal.business_id,actor.id,JSON.stringify({proposal_id:id,internal_only:true})).run();
+  await audit(c.env.DB,actor,'proposal_approved_internally','proposal',id,{business_id:proposal.business_id});
+  return c.json({success:true,status:'approved',internal_only:true,message_sent:false,customer_notified:false});
+});
+
 api.get('/crm/businesses/:id/deals', async (c) => {
   const businessId=c.req.param('id');
   const business=await c.env.DB.prepare('SELECT id FROM businesses WHERE id=?').bind(businessId).first();
@@ -951,8 +1064,9 @@ api.post('/crm/businesses/:id/deals', async (c) => {
   let proposalId:string|null=null;
   if(body.proposal_id!==undefined && body.proposal_id!==null && body.proposal_id!=='') {
     if(typeof body.proposal_id!=='string') return c.json({error:'INVALID_PROPOSAL_ID'},400);
-    const proposal=await c.env.DB.prepare('SELECT id FROM proposals WHERE id=? AND business_id=?').bind(body.proposal_id,businessId).first();
+    const proposal=await c.env.DB.prepare("SELECT id,status FROM proposals WHERE id=? AND business_id=?").bind(body.proposal_id,businessId).first<{id:string;status:string}>();
     if(!proposal) return c.json({error:'PROPOSAL_NOT_FOUND'},404);
+    if(proposal.status!=='approved') return c.json({error:'PROPOSAL_NOT_OWNER_APPROVED'},409);
     proposalId=body.proposal_id;
   }
   const id=crypto.randomUUID();

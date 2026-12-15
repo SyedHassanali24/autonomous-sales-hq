@@ -31,7 +31,7 @@ A free-first, human-supervised sales operations platform for a small digital age
 
 ## Database and status
 - Dedicated D1 database: autonomous-sales-hq, APAC.
-- Migrations 0001–0007 are in the repository; migration 0007 for manual CSV import provenance was applied and verified on 2026-12-15. Current schema includes CRM, membership, source registry, deals, service packages and import provenance.
+- Migrations 0001–0009 are in the repository; migration 0007 manual CSV intake, 0008 customer discovery and 0009 owner-reviewed proposals are applied/verified on 2026-12-15. Current schema includes CRM, membership, source registry, deals, discovery records, service packages and proposal-review metadata.
 - All ten agents are seeded but disabled.
 - Five base service categories exist as drafts; no package is published.
 - Lead records and import batches must be checked against live D1 before campaign planning; no customer payment evidence should be counted unless independently verified. Outbound remains paused.
