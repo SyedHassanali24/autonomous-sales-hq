@@ -19,6 +19,10 @@ type BusinessSource = { id:string; source_url:string; source_name:string; collec
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
 type DiscoveryRecord = { id:string; interaction_date:string; interaction_type:string; decision_maker_status:string; interest_level:string; existing_digital_setup:string; confirmed_need:string; requested_scope:string; timeline:string; budget_context:string; proposal_requested:number; proposal_request_evidence:string; next_step:string; follow_up_on:string|null; created_at:string };
+type Proposal = { id:string; business_id:string; business_name:string; status:string; currency:string; total_minor:number; scope_json:string; proposal_title:string; valid_until:string|null; delivery_days_min:number|null; delivery_days_max:number|null; payment_terms:string; tax_treatment_note:string; assumptions_json:string; exclusions_json:string; customer_request_evidence:string; internal_only:number; approval_note:string; approved_at:string|null; created_at:string; package_name:string|null };
+type ProposalRequest = { discovery_record_id:string; business_id:string; business_name:string; interaction_date:string; confirmed_need:string; requested_scope:string; proposal_request_evidence:string; timeline:string; budget_context:string };
+type ProposalPackage = { service_package_id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; delivery_days_min:number|null; delivery_days_max:number|null; service_name:string };
+
 type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; discoveries:DiscoveryRecord[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type Overview = {total_businesses:number;qualified_businesses:number;open_opportunities:number;verified_revenue:{PKR_minor:number;PKR_deals:number;USD_minor:number;USD_deals:number};pending_payment_deals:number;active_services:number};
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
@@ -43,6 +47,31 @@ async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
 
 function safeWakeTime(scheduleJson:string):string {
   try { const value=JSON.parse(scheduleJson||'{}') as {wake_time?:string}; return value.wake_time||'09:00'; } catch { return '09:00'; }
+}
+
+function newProposalForm() {
+  return {
+    discovery_record_id:'',
+    service_package_id:'',
+    proposal_title:'',
+    valid_until:'',
+    payment_terms:'',
+    tax_treatment_note:'Tax classification and applicable SST treatment must be confirmed before customer issue.',
+    scope_items:'',
+    exclusions:'',
+    assumptions:'',
+  };
+}
+
+function proposalSnapshot(scopeJson:string):{scope?:string[];exclusions?:string[];assumptions?:string[]} {
+  try {
+    const value=JSON.parse(scopeJson) as {scope?:unknown;exclusions?:unknown;assumptions?:unknown};
+    return {
+      scope:Array.isArray(value.scope)?value.scope.filter((item):item is string=>typeof item==='string'):[],
+      exclusions:Array.isArray(value.exclusions)?value.exclusions.filter((item):item is string=>typeof item==='string'):[],
+      assumptions:Array.isArray(value.assumptions)?value.assumptions.filter((item):item is string=>typeof item==='string'):[],
+    };
+  } catch { return {}; }
 }
 
 function newDiscoveryForm() {
@@ -97,6 +126,12 @@ export default function App() {
   const [agencyProfileForm,setAgencyProfileForm]=useState({display_name:'Brandwala Digital Studio',business_email:'brandwaladigitalstudio@gmail.com',business_phone:'',website_url:''});
   const [section,setSection]=useState('Overview');
   const [businesses,setBusinesses]=useState<Business[]>([]);
+  const [proposals,setProposals]=useState<Proposal[]>([]);
+  const [proposalRequests,setProposalRequests]=useState<ProposalRequest[]>([]);
+  const [proposalPackages,setProposalPackages]=useState<ProposalPackage[]>([]);
+  const [proposalForm,setProposalForm]=useState(newProposalForm);
+  const [proposalApprovalNotes,setProposalApprovalNotes]=useState<Record<string,string>>({});
+
   const [services,setServices]=useState<Service[]>([]);
   const [packageMap,setPackageMap]=useState<Record<string,ServicePackage[]>>({});
   const [selectedService,setSelectedService]=useState<Service|null>(null);
@@ -127,7 +162,7 @@ export default function App() {
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
-  const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:''});
+  const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
   const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string}>>({});
   const [search,setSearch]=useState('');
   const [businessForm,setBusinessForm]=useState({name:'',website_url:'',industry:'Restaurant',city:'Karachi'});
@@ -137,7 +172,7 @@ export default function App() {
   async function refreshWorkspace() {
     setLoading(true); setError('');
     try {
-      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         api<{sources:RegistrySource[]}>('/compliance/sources'),
@@ -145,8 +180,13 @@ export default function App() {
         api<{agents:Agent[]}>('/agents'),
         api<{tasks:AgentTask[]}>('/tasks?limit=40'),
         api<SchedulerStatus>('/scheduler/status'),
+        api<{proposals:Proposal[]}>('/proposals'),
+        api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness'),
       ]);
       setBusinesses(leadData.businesses);
+      setProposals(proposalData.proposals);
+      setProposalRequests(proposalReadiness.proposal_requests);
+      setProposalPackages(proposalReadiness.active_packages);
       setServices(serviceData.services);
       setRegistrySources(sourceData.sources);
       setOverview(overviewData);
@@ -412,6 +452,61 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  function selectProposalPackage(packageId:string) {
+    const selected=proposalPackages.find(item=>item.service_package_id===packageId);
+    if(!selected) {
+      setProposalForm({...proposalForm,service_package_id:packageId});
+      return;
+    }
+    const defaults=proposalSnapshot(selected.scope_json);
+    const request=proposalRequests.find(item=>item.discovery_record_id===proposalForm.discovery_record_id);
+    setProposalForm({
+      ...proposalForm,
+      service_package_id:packageId,
+      proposal_title:proposalForm.proposal_title || (request?request.business_name+' — '+selected.name:selected.name),
+      scope_items:(defaults.scope||[]).join('\n'),
+      exclusions:(defaults.exclusions||[]).join('\n'),
+      assumptions:(defaults.assumptions||[]).join('\n'),
+    });
+  }
+
+  async function saveProposal(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/proposals',{method:'POST',body:JSON.stringify({
+        discovery_record_id:proposalForm.discovery_record_id,
+        service_package_id:proposalForm.service_package_id,
+        proposal_title:proposalForm.proposal_title,
+        valid_until:proposalForm.valid_until,
+        payment_terms:proposalForm.payment_terms,
+        tax_treatment_note:proposalForm.tax_treatment_note,
+        scope_items:proposalForm.scope_items.split('\n').map(item=>item.trim()).filter(Boolean),
+        exclusions:proposalForm.exclusions.split('\n').map(item=>item.trim()).filter(Boolean),
+        assumptions:proposalForm.assumptions.split('\n').map(item=>item.trim()).filter(Boolean),
+      })});
+      setProposalForm(newProposalForm());
+      setSuccess('Internal proposal draft saved. It has not been approved or sent to the customer.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not save proposal draft.'); }
+    finally { setLoading(false); }
+  }
+
+  async function approveProposal(proposalId:string) {
+    if(member?.role!=='owner') return;
+    const approvalNote=proposalApprovalNotes[proposalId]||'';
+    if(approvalNote.trim().length<10) { setError('Write a meaningful owner approval note (at least 10 characters).'); return; }
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/proposals/'+proposalId+'/approve',{method:'POST',body:JSON.stringify({approval_note:approvalNote})});
+      setProposalApprovalNotes({...proposalApprovalNotes,[proposalId]:''});
+      setSuccess('Proposal approved internally. No message or customer notification was sent.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not approve proposal.'); }
+    finally { setLoading(false); }
+  }
+
   async function recordPermission(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(!businessDetail || member?.role!=='owner') return;
@@ -449,8 +544,10 @@ export default function App() {
         value_minor:Math.round(Number(acceptedDealForm.amount)*100),
         currency:acceptedDealForm.currency,
         customer_acceptance_ref:acceptedDealForm.customer_acceptance_ref,
+        ...(acceptedDealForm.proposal_id?{proposal_id:acceptedDealForm.proposal_id}:{}),
       })});
       setAcceptedDealForm({amount:'',currency:'PKR',customer_acceptance_ref:''});
+      setAcceptedDealForm({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
       setSuccess('Accepted project recorded. It remains pending payment and is not counted as revenue.');
       await openBusiness(businessDetail.business.id);
       await refreshWorkspace();
@@ -731,11 +828,56 @@ export default function App() {
           <div className="panel-foot">Country: Pakistan · Timezone: Asia/Karachi · Last saved: {agencyProfile?.updated_at||'Not saved'}</div>
         </section>}
 
+        {section==='Proposals'&&<section className="proposal-workspace">
+          <article className="panel data-panel">
+            <div className="panel-heading"><div><div className="eyebrow">OWNER-REVIEWED QUOTATIONS · PHASE 8</div><h2>Proposal desk</h2><p className="panel-subtitle">Draft only after a confirmed decision-maker explicitly requests a proposal. Internal approval does not send or share it.</p></div><span className="count-pill">{proposals.length} PROPOSALS</span></div>
+            <div className="proposal-metrics">
+              <div><span>DRAFTS</span><b>{proposals.filter(item=>item.status==='draft').length}</b></div>
+              <div><span>OWNER APPROVED</span><b>{proposals.filter(item=>item.status==='approved').length}</b></div>
+              <div><span>ELIGIBLE REQUESTS</span><b>{proposalRequests.length}</b></div>
+              <div><span>ACTIVE PACKAGES</span><b>{proposalPackages.length}</b></div>
+            </div>
+            <div className="safety-note"><ShieldCheck size={17}/><span><b>No outbound:</b> proposal creation and internal approval never send email/WhatsApp, notify a customer or activate agents. Sharing must be handled separately after a customer explicitly requests the proposal.</span></div>
+            {proposals.length===0?<div className="empty-state"><FileText size={28}/><b>No proposal drafts yet</b><span>First record a genuine discovery meeting and obtain an explicit proposal request. An active owner-approved service package is also required.</span></div>:<div className="proposal-list">{proposals.map(item=>{
+              const snapshot=proposalSnapshot(item.scope_json);
+              return <article className="proposal-card" key={item.id}>
+                <div className="proposal-head"><div><div className="eyebrow">{item.business_name} · {item.package_name||'Package unavailable'}</div><h3>{item.proposal_title||'Untitled proposal'}</h3></div><span className={'status-chip '+(item.status==='approved'?'active':'draft')}>{item.status==='approved'?'OWNER APPROVED · INTERNAL':'DRAFT'}</span></div>
+                <div className="proposal-meta"><b>{item.currency} {(item.total_minor/100).toLocaleString()}</b><span>{item.delivery_days_min??'—'}–{item.delivery_days_max??'—'} days</span><span>{item.valid_until?'Valid until '+item.valid_until:'No expiry set'}</span></div>
+                <div className="proposal-columns"><div><b>Scope</b><ul>{(snapshot.scope||[]).map((entry,i)=><li key={i}>{entry}</li>)}</ul></div><div><b>Exclusions</b><ul>{(snapshot.exclusions||[]).map((entry,i)=><li key={i}>{entry}</li>)}</ul></div></div>
+                <p className="proposal-note"><b>Payment terms:</b> {item.payment_terms}</p>
+                <p className="proposal-note"><b>Tax treatment:</b> {item.tax_treatment_note}</p>
+                <p className="proposal-note"><b>Customer request evidence:</b> {item.customer_request_evidence}</p>
+                {item.status==='approved'&&<p className="proposal-internal-label">Internal approval recorded. This proposal has not been sent or shown to the customer.</p>}
+                {item.status==='draft'&&member?.role==='owner'&&<div className="proposal-approval"><label>Owner approval note<input value={proposalApprovalNotes[item.id]||''} onChange={e=>setProposalApprovalNotes({...proposalApprovalNotes,[item.id]:e.target.value})} placeholder="Confirm scope, price, capacity and tax treatment"/></label><button className="secondary-button" disabled={loading||(proposalApprovalNotes[item.id]||'').trim().length<10} onClick={()=>void approveProposal(item.id)}>Approve internally</button></div>}
+                {item.approval_note&&<p className="form-hint">Approval note: {item.approval_note}</p>}
+              </article>;
+            })}</div>}
+          </article>
+          {member?.role==='owner'&&<article className="panel data-panel">
+            <div className="panel-heading"><div><div className="eyebrow">PREPARE A QUOTATION</div><h2>New proposal draft</h2><p className="panel-subtitle">Only explicit customer requests and active packages are eligible. All saved drafts remain internal.</p></div></div>
+            {proposalRequests.length===0||proposalPackages.length===0?<div className="proposal-gates">
+              {proposalRequests.length===0&&<div><span className="status-chip disabled">WAITING FOR CUSTOMER REQUEST</span><b>No qualifying discovery record</b><p>Record a real meeting in the business profile, confirm the decision-maker and save the customer's explicit request for a proposal.</p></div>}
+              {proposalPackages.length===0&&<div><span className="status-chip disabled">WAITING FOR PACKAGE APPROVAL</span><b>No active service packages</b><p>Activate the service and publish a priced package only after the scope, delivery capacity, pricing and tax treatment are confirmed.</p></div>}
+            </div>:<form className="proposal-form" onSubmit={saveProposal}>
+              <label>Customer request<select required value={proposalForm.discovery_record_id} onChange={e=>setProposalForm({...proposalForm,discovery_record_id:e.target.value,proposal_title:''})}><option value="">Select confirmed request</option>{proposalRequests.map(item=><option key={item.discovery_record_id} value={item.discovery_record_id}>{item.business_name} · {item.interaction_date}</option>)}</select></label>
+              <label>Active service package<select required value={proposalForm.service_package_id} onChange={e=>selectProposalPackage(e.target.value)}><option value="">Select active package</option>{proposalPackages.map(item=><option key={item.service_package_id} value={item.service_package_id}>{item.service_name} · {item.name} · {item.currency} {(item.price_minor/100).toLocaleString()}</option>)}</select></label>
+              <label>Proposal title<input required minLength={3} maxLength={160} value={proposalForm.proposal_title} onChange={e=>setProposalForm({...proposalForm,proposal_title:e.target.value})}/></label>
+              <div className="form-row"><label>Valid until (optional)<input type="date" value={proposalForm.valid_until} onChange={e=>setProposalForm({...proposalForm,valid_until:e.target.value})}/></label><label>Payment terms<input required minLength={8} maxLength={500} value={proposalForm.payment_terms} onChange={e=>setProposalForm({...proposalForm,payment_terms:e.target.value})} placeholder="Write only owner-confirmed terms"/></label></div>
+              <label>Included deliverables <textarea required rows={4} value={proposalForm.scope_items} onChange={e=>setProposalForm({...proposalForm,scope_items:e.target.value})} placeholder="One scope item per line"/></label>
+              <label>Exclusions <textarea required rows={3} value={proposalForm.exclusions} onChange={e=>setProposalForm({...proposalForm,exclusions:e.target.value})} placeholder="One exclusion per line"/></label>
+              <label>Assumptions <textarea rows={3} value={proposalForm.assumptions} onChange={e=>setProposalForm({...proposalForm,assumptions:e.target.value})} placeholder="Client-supplied content, revision assumptions, access etc."/></label>
+              <label>Tax treatment note <textarea required minLength={8} maxLength={500} rows={2} value={proposalForm.tax_treatment_note} onChange={e=>setProposalForm({...proposalForm,tax_treatment_note:e.target.value})}/></label>
+              <p className="form-hint">The proposal price is copied from the active package. No tax rate is guessed or automatically added. Owner approval is still required, and approval is internal only.</p>
+              <button className="primary-button" disabled={loading||!proposalForm.discovery_record_id||!proposalForm.service_package_id}>Save internal proposal draft</button>
+            </form>}
+          </article>}
+        </section>}
+
         {section==='Services'&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WHAT YOUR AGENCY SELLS</div><h2>Service catalog</h2><p className="panel-subtitle">Packages remain drafts until an owner approves them for quoting.</p></div>{canManage&&<button className="primary-button" onClick={()=>setShowService(true)}><Plus size={16}/> Add service</button>}</div><div className="service-grid">{services.map(s=><article className="service-card" key={s.id}><div className="service-top"><span className="service-icon"><BriefcaseBusiness size={17}/></span><span className={'status-chip '+s.status}>{s.status}</span></div><h3>{s.name}</h3><p>{s.description}</p><span className="service-category">{s.category}</span><div className="service-card-actions"><button className="secondary-button" onClick={()=>void openServicePackages(s)}>Manage packages ({packageMap[s.id]?.length||0})</button>{member?.role==='owner'&&<select aria-label="Service status" value={s.status} onChange={e=>void updateServiceStatus(s,e.target.value)}><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select>}</div></article>)}</div></section>}
 
         {section==='Team'&&canManageTeam&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WORKSPACE ACCESS</div><h2>Team members</h2><p className="panel-subtitle">Cloudflare Access verifies identity; this list controls app permissions.</p></div><button className="primary-button" onClick={()=>setShowMember(true)}><Plus size={16}/> Add member</button></div><div className="table-scroll"><table className="data-table"><thead><tr><th>MEMBER</th><th>ROLE</th><th>STATUS</th><th>ACCESS</th></tr></thead><tbody>{team.map(t=><tr key={t.id}><td><b>{t.display_name}</b><span>{t.email}</span></td><td>{t.role}</td><td><span className={'status-chip '+t.status}>{t.status}</span></td><td>{t.role==='owner'?<span className="muted">Protected</span>:<button className="text-button" onClick={()=>void updateMember(t.id,t.status==='active'?'disabled':'active')}>{t.status==='active'?'Disable':'Activate'}</button>}</td></tr>)}</tbody></table></div><div className="panel-foot access-note"><ShieldCheck size={15}/> New members must also be included in the Worker's Cloudflare Access allow policy.</div></section>}
 
-        {!['Overview','Leads & CRM','Services','Team','AI Agents','Settings'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
+        {!['Overview','Leads & CRM','Services','Team','AI Agents','Settings','Proposals'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
 
         <footer><span><Command size={14}/> BRANDWALA DIGITAL STUDIO</span><span>FREE-FIRST · ACCESS-PROTECTED · HUMAN-SUPERVISED</span><span>SALES HQ · PHASE 2</span></footer>
       </div>
@@ -886,6 +1028,7 @@ export default function App() {
             <p className="form-hint">Use a reference to the accepted proposal, signed scope or written confirmation. This creates a pending-payment deal, not revenue.</p>
             <div className="form-row"><label>Accepted project value (PKR/USD)<input type="number" min="1" step="0.01" required value={acceptedDealForm.amount} onChange={e=>setAcceptedDealForm({...acceptedDealForm,amount:e.target.value})}/></label><label>Currency<select value={acceptedDealForm.currency} onChange={e=>setAcceptedDealForm({...acceptedDealForm,currency:e.target.value})}><option value="PKR">PKR</option><option value="USD">USD</option></select></label></div>
             <label>Customer acceptance reference<input required minLength={8} value={acceptedDealForm.customer_acceptance_ref} onChange={e=>setAcceptedDealForm({...acceptedDealForm,customer_acceptance_ref:e.target.value})} placeholder="Accepted proposal / signed scope reference"/></label>
+            <label>Approved proposal (optional)<select value={acceptedDealForm.proposal_id} onChange={e=>setAcceptedDealForm({...acceptedDealForm,proposal_id:e.target.value})}><option value="">No proposal linked</option>{proposals.filter(item=>item.business_id===businessDetail.business.id&&item.status==='approved').map(item=><option value={item.id} key={item.id}>{item.proposal_title} · {item.currency} {(item.total_minor/100).toLocaleString()}</option>)}</select></label>
             <button className="secondary-button" disabled={loading}>Record accepted project</button>
           </form>}
         </div>
