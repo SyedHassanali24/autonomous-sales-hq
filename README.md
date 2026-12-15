@@ -8,7 +8,7 @@
 
 A free-first, human-supervised sales operations platform for a small digital agency. It is designed to discover opportunities through permitted sources, research business needs, qualify leads, prepare transparent outreach, manage conversations and follow-ups, build scoped proposals, and track the first verified paid sale.
 
-> The Cloudflare Worker is deployed and protected by Cloudflare Access. The Static Assets identity fallback was fixed and deployed on 2026-12-15; CI and the deployment workflow passed for main commit `9d07e7c453a4efa3d35d1b7b47985e42fcd22d1b`. Agents remain disabled and global outbound remains paused.
+> The Cloudflare Worker is deployed and protected by Cloudflare Access. The Static Assets identity fallback was fixed and deployed on 2026-12-15. CI and the deployment workflow passed for main commit `8f564671463293eb431fcc401fd2569c7f2dc383`. Agents remain disabled and global outbound remains paused.
 
 ## Locked decisions
 - Completely separate from AFSANA. No AFSANA repository, Worker or database is modified.
@@ -42,6 +42,8 @@ A free-first, human-supervised sales operations platform for a small digital age
 
 ## First verified sale workflow
 See [planning/FIRST_SALE_PLAYBOOK.md](planning/FIRST_SALE_PLAYBOOK.md) for the owner checklist, discovery questions, CRM evidence rules, qualification criteria, offer approval, proposal limitations, acceptance, payment verification and delivery handover.
+
+Before activating the Restaurant Digital Starter, complete [planning/RESTAURANT_OFFER_APPROVAL_CHECKLIST.md](planning/RESTAURANT_OFFER_APPROVAL_CHECKLIST.md). The current PKR 45,000 / 10–14 working-day values are planning placeholders only, not an approved quote or delivery commitment.
 
 ## Stack
 - Node.js 22.23.0 or later.
