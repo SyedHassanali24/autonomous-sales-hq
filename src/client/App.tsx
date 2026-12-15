@@ -46,8 +46,10 @@ function safeWakeTime(scheduleJson:string):string {
 }
 
 function newDiscoveryForm() {
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const date=parts.find(part=>part.type==='year')!.value+'-'+parts.find(part=>part.type==='month')!.value+'-'+parts.find(part=>part.type==='day')!.value;
   return {
-    interaction_date:new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'}),
+    interaction_date:date,
     interaction_type:'in_person',
     decision_maker_status:'unknown',
     interest_level:'unclear',
