@@ -12,6 +12,7 @@ This checklist is a release gate. A checked item must be tested and observed; so
 - [ ] Sign in with an identity allowed by the existing Cloudflare Access policy. Confirm the existing Access gate completes before the demo renders.
 - [ ] Confirm a signed-in but non-member identity is handled by the existing membership gate, if the workspace policy requires membership.
 - [ ] Confirm navigating directly to `/demo/restaurant-starter` does not render the demo before authentication resolves.
+- [ ] On a workspace with no owner member yet, confirm the first-time bootstrap gate appears instead of the demo; do not click its activation button as part of demo-only QA because bootstrap creates the initial owner record.
 - [ ] Confirm the demo route does not trigger CRM workspace refresh/API calls after authentication.
 - [ ] Confirm no demo interaction creates CRM records, analytics events, bookings, enquiries, payments, or outbound messages.
 - [ ] Confirm no agent or scheduler is activated and global pause settings remain unchanged.
@@ -59,4 +60,6 @@ This checklist is a release gate. A checked item must be tested and observed; so
 - [ ] Owner reviews the demo and explicitly approves any merge.
 - [ ] Separate explicit owner approval is obtained before any public deployment.
 
-**Current status:** Automated CI has passed for the implementation commit. Manual browser/device QA, owner review, merge and deployment are outstanding. Do not describe the demo as live or production-ready until those gates are completed.
+**Source review note:** The route performs the `/api/auth/state` identity/member check first. When the member is ready, the `isRestaurantDemoRoute` condition skips `refreshWorkspace()`. A first-time `bootstrap_required` identity sees the workspace bootstrap gate, which is a separate state-changing owner setup action and must not be triggered during demo-only QA.
+
+**Current status:** Automated CI has passed for the implementation commit. Source review confirms the auth-state check and demo-route workspace-refresh bypass, but does not prove browser behavior. Manual browser/device QA, owner review, merge and deployment are outstanding. Do not describe the demo as live or production-ready until those gates are completed.
