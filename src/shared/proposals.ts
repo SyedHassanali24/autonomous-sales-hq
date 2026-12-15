@@ -65,3 +65,13 @@ export function validateProposalInput(body: Record<string, unknown>): ProposalIn
 export function validateProposalApprovalNote(value: unknown): string | null {
   return requiredText(value, 10, 1000);
 }
+
+/** Prevents internal approval while tax classification is explicitly unresolved or unsupported. */
+export function validateProposalTaxTreatmentNote(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const note = value.trim();
+  if (note.length < 30 || note.length > 500) return null;
+  if (/\b(pending|must be confirmed|confirm before|to be confirmed|awaiting|not yet confirmed|unresolved)\b/i.test(note)) return null;
+  if (!/\b(SRB|tax adviser|tax advisor|accountant|written advice|classification letter|official notification)\b/i.test(note)) return null;
+  return note;
+}
