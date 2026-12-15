@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { validateSourceApproval } from '../shared/sources';
 import { isSaleVerificationComplete } from '../shared/saleVerification';
 import { validateDiscoveryInput } from '../shared/discovery';
-import { validateProposalApprovalNote, validateProposalInput } from '../shared/proposals';
+import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxTreatmentNote } from '../shared/proposals';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { isAllowedAgentTask } from '../shared/taskPolicy';
@@ -1164,6 +1164,12 @@ api.post('/proposals/:id/approve', async (c) => {
   }
   if (proposal.valid_until && proposal.valid_until < new Date().toISOString().slice(0,10)) {
     return c.json({error:'PROPOSAL_EXPIRED'},409);
+  }
+  if (!validateProposalTaxTreatmentNote(proposal.tax_treatment_note)) {
+    return c.json({
+      error:'TAX_TREATMENT_REVIEW_REQUIRED',
+      message:'Internal approval is blocked until the tax note records a confirmed classification basis from SRB, a tax adviser, an accountant, written advice or an official notification. Do not assume a tax rate.',
+    },409);
   }
   const body = await readJsonObject(c.req.raw);
   const approvalNote = body && validateProposalApprovalNote(body.approval_note);
