@@ -586,7 +586,7 @@ api.get('/crm/conversations', async (c) => {
   const rawLimit = Number(c.req.query('limit') || 50);
   const limit = Number.isInteger(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
   const result = await c.env.DB.prepare(
-    'SELECT m.id AS message_id,m.conversation_id,m.direction,m.body,m.created_at,c.channel,c.language,c.status AS conversation_status,b.id AS business_id,b.name AS business_name,ct.display_name AS contact_name FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN businesses b ON b.id=c.business_id LEFT JOIN contacts ct ON ct.id=c.contact_id ORDER BY m.created_at DESC LIMIT ?',
+    'SELECT m.id AS message_id,m.conversation_id,m.direction,m.body,m.created_at,c.channel,c.language,c.status AS conversation_status,b.id AS business_id,b.name AS business_name,ct.display_name AS contact_name FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN businesses b ON b.id=c.business_id LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE m.direction='inbound' ORDER BY m.created_at DESC LIMIT ?',
   ).bind(limit).all();
   return c.json({ messages: result.results || [] });
 });
