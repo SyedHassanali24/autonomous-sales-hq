@@ -1,0 +1,67 @@
+export type ProposalInput = {
+  discovery_record_id: string;
+  service_package_id: string;
+  proposal_title: string;
+  valid_until: string;
+  payment_terms: string;
+  tax_treatment_note: string;
+  scope_items: string[];
+  exclusions: string[];
+  assumptions: string[];
+};
+
+function dateOnly(value: unknown, optional = false): string | null {
+  if (optional && (value === undefined || value === null || value === '')) return '';
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = new Date(value + 'T00:00:00.000Z');
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return null;
+  return value;
+}
+
+function requiredText(value: unknown, min: number, max: number): string | null {
+  if (typeof value !== 'string' || value.trim().length < min || value.trim().length > max) return null;
+  return value.trim();
+}
+
+function stringList(value: unknown, maxItems: number, maxLength: number, optional = false): string[] | null {
+  if (optional && (value === undefined || value === null)) return [];
+  if (!Array.isArray(value) || value.length > maxItems) return null;
+  const items: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || item.trim().length < 2 || item.trim().length > maxLength) return null;
+    const clean = item.trim();
+    if (items.includes(clean)) return null;
+    items.push(clean);
+  }
+  return items;
+}
+
+/** Validates owner-prepared internal proposal data; no sending or acceptance is implied. */
+export function validateProposalInput(body: Record<string, unknown>): ProposalInput | null {
+  const discoveryId = requiredText(body.discovery_record_id, 8, 80);
+  const packageId = requiredText(body.service_package_id, 8, 80);
+  const title = requiredText(body.proposal_title, 3, 160);
+  const paymentTerms = requiredText(body.payment_terms, 8, 500);
+  const taxNote = requiredText(body.tax_treatment_note, 8, 500);
+  const validUntil = dateOnly(body.valid_until, true);
+  const scopeItems = stringList(body.scope_items, 20, 240);
+  const exclusions = stringList(body.exclusions, 30, 240);
+  const assumptions = stringList(body.assumptions, 20, 240, true);
+  if (!discoveryId || !packageId || !title || !paymentTerms || !taxNote || validUntil === null ||
+      !scopeItems || scopeItems.length === 0 || !exclusions || !assumptions) return null;
+  return {
+    discovery_record_id: discoveryId,
+    service_package_id: packageId,
+    proposal_title: title,
+    valid_until: validUntil,
+    payment_terms: paymentTerms,
+    tax_treatment_note: taxNote,
+    scope_items: scopeItems,
+    exclusions,
+    assumptions,
+  };
+}
+
+export function validateProposalApprovalNote(value: unknown): string | null {
+  return requiredText(value, 10, 1000);
+}
