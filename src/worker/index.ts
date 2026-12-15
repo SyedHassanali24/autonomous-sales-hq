@@ -45,7 +45,7 @@ async function getAccessJwks(issuer: string): Promise<AccessJwk[]> {
 // Static Assets currently run behind Cloudflare's internal router, which does not
 // forward ctx.access to the user Worker. Verify the edge-issued Access JWT instead.
 async function getAccessIdentity(request: Request, config: { ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string }): Promise<AccessIdentity | null> {
-  const issuer = (config.ACCESS_ISSUER || ACCESS_ISSUER).replace(/\\/$/, '');
+  const issuer = (config.ACCESS_ISSUER || ACCESS_ISSUER).replace(/\/$/, '');
   const audience = config.ACCESS_AUDIENCE || ACCESS_AUDIENCE;
   const token = request.headers.get('cf-access-jwt-assertion');
   if (!token) return null;
