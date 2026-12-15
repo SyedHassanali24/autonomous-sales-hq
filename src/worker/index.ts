@@ -4,6 +4,7 @@ import { isSaleVerificationComplete } from '../shared/saleVerification';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput } from '../shared/proposals';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
+import { hasCompleteLeadEvidence } from '../shared/scoring';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -786,11 +787,10 @@ api.post('/crm/businesses/:id/score', async (c) => {
   if (!body || fields.some(field => typeof body[field] !== 'number' || !Number.isFinite(body[field]) || Number(body[field]) < 0 || Number(body[field]) > 100)) {
     return c.json({ error: 'ALL_SCORE_FACTORS_MUST_BE_NUMBERS_FROM_0_TO_100' }, 400);
   }
-  const evidence = body.evidence;
-  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence) ||
-      fields.some(field => !validText((evidence as Record<string,unknown>)[field], 8, 1000))) {
+  if (!hasCompleteLeadEvidence(body.evidence)) {
     return c.json({ error: 'EVIDENCE_REQUIRED_FOR_EACH_SCORE_FACTOR', message: 'Add an evidence note or reference of at least 8 characters for all five factors. Unknown or unverified signals should not be guessed.' }, 400);
   }
+  const evidence = body.evidence;
   const factors = {
     needFit:Number(body.needFit),
     businessPotential:Number(body.businessPotential),
