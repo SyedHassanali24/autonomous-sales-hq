@@ -47,3 +47,17 @@ Without Cloudflare Access, private APIs intentionally return 401. Do not weaken 
 ## Existing account configuration
 
 The Cloudflare Zero Trust organization is initialized as `Autonomous Sales HQ`, using `sparkling-hall-9f28.cloudflareaccess.com`, with an `Email One-Time PIN` identity provider and a 12-hour organization session. The Worker-specific Access application and email Allow policy are still pending until deployment and owner-email selection.
+
+## Isolated preview identity configuration
+
+The Worker accepts optional environment bindings `ACCESS_ISSUER` and `ACCESS_AUDIENCE` for Cloudflare Access JWT validation. If either is omitted, the existing production constants remain the fallback, preserving the current production identity configuration.
+
+For an isolated preview:
+1. Create a separate Cloudflare Access self-hosted application for the preview Worker hostname.
+2. Restrict its Allow policy to the owner's exact email; do not use Everyone.
+3. Set preview-only `ACCESS_ISSUER` to that Access application's team issuer URL and `ACCESS_AUDIENCE` to its application audience tag.
+4. Bind the preview Worker to a separate D1 database. Never bind preview to the production database.
+5. Verify that the preview rejects JWTs from production and production rejects preview JWTs.
+6. Complete owner bootstrap only after confirming the preview Access application and database are isolated.
+
+Do not set preview bindings on the production Worker. Do not copy production member rows or secrets into preview. Keep agents and outbound disabled in every preview environment.
