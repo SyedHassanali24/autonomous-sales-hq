@@ -74,8 +74,8 @@ Inbound inbox, AI disclosure, approved templates, channel permission checks, opt
 Exit: every send requires current evidence and owner approval.
 
 ### Phase 8 — Proposals and onboarding
-Proposal templates tied to active packages, delivery terms, acceptance and project handover.
-Exit: complete sandbox path from qualified opportunity to accepted scope.
+Owner-reviewed proposal desk. A proposal draft requires a saved discovery record where a confirmed decision-maker explicitly requested a proposal, plus an active service package linked to an active service. The draft snapshots scope, exclusions, assumptions, payment terms, delivery range, package price and a tax-treatment note. Only the owner can internally approve; approval never sends, shares or notifies a customer. Accepted scope is linked to a pending-payment deal; handover follows verified payment.
+Exit: complete path from explicit customer request to owner-approved internal proposal, documented customer acceptance and pending-payment deal; no automatic sending.
 
 ### Phase 9 — Controlled first-sale pilot
 Small Karachi restaurant cohort, owner-reviewed research and permitted conversations.
