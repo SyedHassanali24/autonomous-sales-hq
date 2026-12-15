@@ -1,8 +1,35 @@
 export type SourceAccessMethod = 'manual_research' | 'documented_api' | 'owner_provided' | 'manual_import';
+export type SourceRegistryStatus = 'under_review' | 'approved' | 'blocked';
+
+export function validateSourceApproval(input: {
+  status: SourceRegistryStatus;
+  reviewNotes: unknown;
+  accessMethod: SourceAccessMethod;
+  automationAllowed: boolean;
+  termsUrl: string | null;
+}): { ok: true; reviewNotes: string } | { ok: false; error: string } {
+  if (typeof input.reviewNotes !== 'string') return { ok: false, error: 'SOURCE_REVIEW_NOTE_REQUIRED' };
+  const reviewNotes = input.reviewNotes.trim();
+  if (input.status === 'approved' && reviewNotes.length < 40) {
+    return { ok: false, error: 'SOURCE_APPROVAL_REQUIRES_EVIDENCE_NOTE' };
+  }
+  if (input.status !== 'approved' && reviewNotes.length < 20) {
+    return { ok: false, error: 'SOURCE_REVIEW_NOTE_TOO_SHORT' };
+  }
+  if (input.automationAllowed && !canAutomateSource({
+    accessMethod: input.accessMethod,
+    status: input.status,
+    automationAllowed: true,
+    termsUrl: input.termsUrl,
+  })) {
+    return { ok: false, error: 'AUTOMATION_REQUIRES_APPROVED_DOCUMENTED_API_AND_HTTPS_TERMS' };
+  }
+  return { ok: true, reviewNotes };
+}
 
 export function canAutomateSource(input: {
   accessMethod: SourceAccessMethod;
-  status: 'under_review' | 'approved' | 'blocked';
+  status: SourceRegistryStatus;
   automationAllowed: boolean;
   termsUrl: string | null;
 }): boolean {
