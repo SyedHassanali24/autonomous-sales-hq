@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { canAutomateSource } from '../shared/sources';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -519,6 +520,76 @@ api.patch('/crm/contacts/:id/permissions/:permissionId/withdraw', async (c) => {
   ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})).run();
   await audit(c.env.DB,actor,'contact_permission_withdrawn','contact_permission',permissionId,{channel:record.channel});
   return c.json({success:true});
+});
+
+
+api.get('/compliance/sources', async (c) => {
+  const result = await c.env.DB.prepare(
+    'SELECT id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes,created_at,updated_at FROM source_registry ORDER BY created_at DESC',
+  ).all();
+  return c.json({ sources:result.results || [] });
+});
+
+api.post('/compliance/sources', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const body=await readJsonObject(c.req.raw);
+  if(!body || !validText(body.name,2,120)) return c.json({error:'SOURCE_NAME_REQUIRED'},400);
+  if(typeof body.base_url!=='string' || body.base_url.length>500) return c.json({error:'SOURCE_BASE_URL_REQUIRED'},400);
+  let baseUrl:URL;
+  try {
+    baseUrl=new URL(body.base_url);
+    if(baseUrl.protocol!=='https:' || !baseUrl.hostname.includes('.')) return c.json({error:'SOURCE_BASE_URL_MUST_BE_HTTPS'},400);
+    baseUrl.pathname=baseUrl.pathname.replace(/\/+$/,'');
+    baseUrl.search='';
+    baseUrl.hash='';
+  } catch { return c.json({error:'INVALID_SOURCE_BASE_URL'},400); }
+  const sourceTypes=['official_website','directory','open_dataset','referral','manual_import','search_api'];
+  const methods=['manual_research','documented_api','owner_provided','manual_import'];
+  if(typeof body.source_type!=='string' || !sourceTypes.includes(body.source_type)) return c.json({error:'INVALID_SOURCE_TYPE'},400);
+  if(typeof body.access_method!=='string' || !methods.includes(body.access_method)) return c.json({error:'INVALID_ACCESS_METHOD'},400);
+  let termsUrl:string|null=null;
+  if(body.terms_url!==undefined && body.terms_url!==null && body.terms_url!=='') {
+    if(typeof body.terms_url!=='string' || body.terms_url.length>1000) return c.json({error:'INVALID_TERMS_URL'},400);
+    try { const terms=new URL(body.terms_url); if(terms.protocol!=='https:') return c.json({error:'TERMS_URL_MUST_BE_HTTPS'},400); termsUrl=terms.toString(); }
+    catch { return c.json({error:'INVALID_TERMS_URL'},400); }
+  }
+  if(body.access_method==='documented_api' && !termsUrl) return c.json({error:'DOCUMENTED_API_REQUIRES_TERMS_URL'},400);
+  const rate=Number.isInteger(body.rate_limit_per_minute) ? Number(body.rate_limit_per_minute) : 1;
+  const daily=Number.isInteger(body.daily_limit) ? Number(body.daily_limit) : 20;
+  if(rate<1 || rate>60 || daily<0 || daily>1000) return c.json({error:'INVALID_SOURCE_QUOTA'},400);
+  const id=crypto.randomUUID();
+  try {
+    await c.env.DB.prepare(
+      "INSERT INTO source_registry(id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES(?,?,?,?,?,?,'under_review',0,?,?)",
+    ).bind(id,body.name.trim(),baseUrl.toString(),body.source_type,termsUrl,body.access_method,rate,daily).run();
+  } catch { return c.json({error:'SOURCE_ALREADY_REGISTERED'},409); }
+  await audit(c.env.DB,actor,'source_registry_created','source_registry',id,{access_method:body.access_method});
+  return c.json({id,status:'under_review',automation_allowed:false},201);
+});
+
+api.patch('/compliance/sources/:id', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const id=c.req.param('id');
+  const current=await c.env.DB.prepare('SELECT * FROM source_registry WHERE id=?').bind(id).first<Record<string,unknown>>();
+  if(!current) return c.json({error:'SOURCE_NOT_FOUND'},404);
+  const body=await readJsonObject(c.req.raw);
+  if(!body) return c.json({error:'INVALID_JSON'},400);
+  const status=body.status===undefined?String(current.status):String(body.status);
+  if(!['under_review','approved','blocked'].includes(status)) return c.json({error:'INVALID_SOURCE_STATUS'},400);
+  const automationAllowed=body.automation_allowed===undefined?Number(current.automation_allowed)===1:body.automation_allowed===true;
+  const termsUrl=typeof current.terms_url==='string'?current.terms_url:null;
+  const accessMethod=String(current.access_method) as 'manual_research'|'documented_api'|'owner_provided'|'manual_import';
+  if(automationAllowed && !canAutomateSource({accessMethod,status:status as 'under_review'|'approved'|'blocked',automationAllowed,termsUrl})) {
+    return c.json({error:'AUTOMATION_REQUIRES_APPROVED_DOCUMENTED_API_AND_HTTPS_TERMS'},400);
+  }
+  const notes=body.review_notes===undefined?current.review_notes:(typeof body.review_notes==='string'?body.review_notes.slice(0,2000):null);
+  await c.env.DB.prepare(
+    'UPDATE source_registry SET status=?,automation_allowed=?,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',
+  ).bind(status,automationAllowed?1:0,actor.id,notes,id).run();
+  await audit(c.env.DB,actor,'source_registry_reviewed','source_registry',id,{status,automation_allowed:automationAllowed});
+  return c.json({success:true,status,automation_allowed:automationAllowed});
 });
 
 api.all('*', (c) => c.json({ error:'NOT_FOUND', message:'API route not found.' },404));
