@@ -29,7 +29,7 @@ export async function verifyCloudflareAccessJwt(
   config: AccessJwtConfig,
   fetcher: typeof fetch = fetch,
 ): Promise<{ email?: string; name?: string; user_uuid?: string } | null> {
-  const issuer = config.issuer.replace(/\\/$/, '');
+  const issuer = config.issuer.endsWith('/') ? config.issuer.slice(0, -1) : config.issuer;
   const audience = config.audience;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
