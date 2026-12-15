@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { canAutomateSource } from '../shared/sources';
+import { validateSourceApproval } from '../shared/sources';
 import { isSaleVerificationComplete } from '../shared/saleVerification';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput } from '../shared/proposals';
@@ -1052,10 +1052,13 @@ api.patch('/compliance/sources/:id', async (c) => {
   const automationAllowed=body.automation_allowed===undefined?Number(current.automation_allowed)===1:body.automation_allowed===true;
   const termsUrl=typeof current.terms_url==='string'?current.terms_url:null;
   const accessMethod=String(current.access_method) as 'manual_research'|'documented_api'|'owner_provided'|'manual_import';
-  if(automationAllowed && !canAutomateSource({accessMethod,status:status as 'under_review'|'approved'|'blocked',automationAllowed,termsUrl})) {
-    return c.json({error:'AUTOMATION_REQUIRES_APPROVED_DOCUMENTED_API_AND_HTTPS_TERMS'},400);
-  }
-  const notes=body.review_notes===undefined?current.review_notes:(typeof body.review_notes==='string'?body.review_notes.slice(0,2000):null);
+  const review=validateSourceApproval({
+    status:status as 'under_review'|'approved'|'blocked',
+    reviewNotes:body.review_notes===undefined?current.review_notes:body.review_notes,
+    accessMethod,automationAllowed,termsUrl,
+  });
+  if(!review.ok) return c.json({error:review.error},400);
+  const notes=review.reviewNotes.slice(0,2000);
   await c.env.DB.prepare(
     'UPDATE source_registry SET status=?,automation_allowed=?,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',
   ).bind(status,automationAllowed?1:0,actor.id,notes,id).run();
