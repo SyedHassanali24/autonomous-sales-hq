@@ -1,8 +1,7 @@
 name: Deploy to Cloudflare
 
 on:
-  push:
-    branches: [main]
+  # Production releases are deliberately manual. Never deploy on a routine push.
   workflow_dispatch:
 
 permissions:
@@ -14,6 +13,8 @@ concurrency:
 
 jobs:
   deploy:
+    # A manual dispatch from any branch other than main is a no-op.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
