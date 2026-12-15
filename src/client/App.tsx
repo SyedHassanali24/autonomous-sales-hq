@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 
 type Member = { id:string; email:string; display_name:string; role:'owner'|'admin'|'operator'|'viewer'; status:'active'|'disabled' };
-type Business = { id:string; name:string; website_url:string|null; industry:string; city:string|null; pipeline_stage:string; priority:string; score:number|null };
+type Business = { id:string; name:string; website_url:string|null; domain:string|null; industry:string; city:string|null; pipeline_stage:string; priority:string; score:number|null };
 type Service = { id:string; name:string; category:string; status:string; description:string; currency:string; price_min:number|null; price_max:number|null };
 type TeamMember = Member & { created_at:string };
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 
-type AccessIdentity = { email?: string; name?: string; user_uuid?: string; groups?: string[] };
+type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
 type MemberRole = 'owner' | 'admin' | 'operator' | 'viewer';
 type Member = {
