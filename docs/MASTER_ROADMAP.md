@@ -66,8 +66,8 @@ One data source adapter after owner review of source terms and permitted use. Be
 Exit: every lead is attributable and disallowed sources are blocked.
 
 ### Phase 6 — Research and qualification
-Website research, digital opportunity report, evidence review, scoring and contact permission review.
-Exit: source-backed, manually reviewable research; no assumption of intent to buy.
+Website research, digital opportunity report, evidence review, scoring, structured customer-discovery records and contact-permission review. The CRM records meeting date/type, decision-maker status, customer-confirmed need, requested scope, timeline, budget context, explicit proposal request evidence and next step. Logging a discovery record never sends a message, creates a proposal or grants general marketing consent.
+Exit: source-backed research plus an auditable, manually reviewable customer-discovery record; no assumption of intent to buy.
 
 ### Phase 7 — Conversations and permitted outreach
 Inbound inbox, AI disclosure, approved templates, channel permission checks, opt-out/suppression, owner review queue, quotas and human handover.

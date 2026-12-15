@@ -19,6 +19,9 @@ Price idea of PKR 35,000–55,000 is only a planning hypothesis. Owner must vali
 6. Check suppression and current channel-specific permission.
 7. Score need, potential, digital gap, contactability and market fit separately.
 
+## Customer discovery record
+After a real in-person meeting, inbound enquiry, referral, video meeting or permitted phone conversation, record the date and interaction type, whether the decision-maker was confirmed, the customer's stated need, current digital setup, requested deliverables, timeline, budget context and agreed next step. Mark a proposal request only when the customer explicitly asked for one and record the evidence/context. This record is an internal log; it does not send anything, create a proposal or grant broad marketing permission. Any electronic follow-up still needs separate, current channel-specific permission and suppression checks.
+
 ## Sales stages
 New → Researched → Qualified → Approval → Contacted → Interested → Proposal → Pending payment → Won (verified) / Lost / Suppressed.
 

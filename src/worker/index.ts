@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { canAutomateSource } from '../shared/sources';
 import { isSaleVerificationComplete } from '../shared/saleVerification';
+import { validateDiscoveryInput } from '../shared/discovery';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
@@ -579,19 +580,56 @@ api.get('/crm/businesses/:id', async (c) => {
   const id = c.req.param('id');
   const business = await c.env.DB.prepare('SELECT * FROM businesses WHERE id=?').bind(id).first();
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
-  const [contacts,sources,events,score,permissions,deals] = await Promise.all([
+  const [contacts,sources,events,score,permissions,deals,discoveries] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM contacts WHERE business_id=? ORDER BY rowid').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM sources WHERE business_id=? ORDER BY captured_at DESC').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_events WHERE business_id=? ORDER BY created_at DESC LIMIT 50').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_scores WHERE business_id=? ORDER BY scored_at DESC LIMIT 1').bind(id).first(),
     c.env.DB.prepare('SELECT cp.id,cp.contact_id,cp.channel,cp.purpose,cp.status,cp.evidence_ref,cp.captured_at,cp.expires_at,cp.revoked_at FROM contact_permissions cp JOIN contacts ct ON ct.id=cp.contact_id WHERE ct.business_id=? ORDER BY cp.captured_at DESC').bind(id).all(),
     c.env.DB.prepare('SELECT id,business_id,proposal_id,status,value_minor,currency,paid_at,customer_acceptance_ref,payment_evidence_ref,verification_status,verified_by_member_id,verified_at,created_at FROM deals WHERE business_id=? ORDER BY created_at DESC').bind(id).all(),
+    c.env.DB.prepare('SELECT id,interaction_date,interaction_type,decision_maker_status,interest_level,existing_digital_setup,confirmed_need,requested_scope,timeline,budget_context,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at FROM discovery_records WHERE business_id=? ORDER BY interaction_date DESC,created_at DESC LIMIT 50').bind(id).all(),
   ]);
   return c.json({
     business, contacts:contacts.results || [], sources:sources.results || [],
     events:events.results || [], permissions:permissions.results || [],
-    deals:deals.results || [], latest_score:score || null,
+    deals:deals.results || [], discoveries:discoveries.results || [], latest_score:score || null,
   });
+});
+
+api.post('/crm/businesses/:id/discoveries', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const businessId = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT id FROM businesses WHERE id=?').bind(businessId).first();
+  if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  const input = validateDiscoveryInput(body);
+  if (!input) return c.json({
+    error: 'INVALID_DISCOVERY_RECORD',
+    message: 'Check the meeting date, interaction details, confirmed need, next step and proposal-request evidence.',
+  }, 400);
+
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare(
+    'INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,existing_digital_setup,confirmed_need,requested_scope,timeline,budget_context,proposal_requested,proposal_request_evidence,next_step,follow_up_on) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+  ).bind(
+    id,businessId,actor.id,input.interaction_date,input.interaction_type,input.decision_maker_status,
+    input.interest_level,input.existing_digital_setup,input.confirmed_need,input.requested_scope,
+    input.timeline,input.budget_context,input.proposal_requested?1:0,input.proposal_request_evidence,
+    input.next_step,input.follow_up_on || null,
+  ).run();
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'customer_discovery_recorded',?)",
+  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({
+    discovery_id:id,interaction_date:input.interaction_date,interaction_type:input.interaction_type,
+    decision_maker_status:input.decision_maker_status,interest_level:input.interest_level,
+    proposal_requested:input.proposal_requested,
+  })).run();
+  await audit(c.env.DB,actor,'customer_discovery_recorded','discovery_record',id,{
+    business_id:businessId,proposal_requested:input.proposal_requested,
+  });
+  return c.json({ id, business_id:businessId, proposal_created:false, message_sent:false },201);
 });
 
 api.patch('/crm/businesses/:id', async (c) => {
