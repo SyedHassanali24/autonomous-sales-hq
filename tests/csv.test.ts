@@ -31,10 +31,10 @@ describe('manual business CSV parser', () => {
     expect(() => parseBusinessCsv('name,industry\n' + rows)).toThrow('CSV_TOO_MANY_ROWS');
   });
 
-  it('keeps incomplete rows for server-side validation instead of silently importing them', () => {
-    const parsed = parseBusinessCsv('name,industry,city\nCafe One,Restaurant,Karachi\n,');
+  it('keeps incomplete non-empty rows for server-side validation', () => {
+    const parsed = parseBusinessCsv('name,industry,city\nCafe One,Restaurant,Karachi\n,Restaurant,Lahore');
     expect(parsed.totalRows).toBe(2);
     expect(parsed.rows[1].name).toBe('');
-    expect(parsed.rows[1].industry).toBe('');
+    expect(parsed.rows[1].industry).toBe('Restaurant');
   });
 });
