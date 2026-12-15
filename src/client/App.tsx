@@ -546,7 +546,6 @@ export default function App() {
         customer_acceptance_ref:acceptedDealForm.customer_acceptance_ref,
         ...(acceptedDealForm.proposal_id?{proposal_id:acceptedDealForm.proposal_id}:{}),
       })});
-      setAcceptedDealForm({amount:'',currency:'PKR',customer_acceptance_ref:''});
       setAcceptedDealForm({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
       setSuccess('Accepted project recorded. It remains pending payment and is not counted as revenue.');
       await openBusiness(businessDetail.business.id);
