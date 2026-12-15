@@ -13,7 +13,7 @@
 - No email, WhatsApp, phone call, AI discovery or customer message is triggered by import.
 
 ## Verification state
-- Manual CSV implementation is on `main`; CI passed TypeScript checks, unit tests and the Cloudflare production build on commit `5e3ee4d985e924875065b3e0894941c975c102a4`.
+- Manual CSV implementation is on `main`; CI passed TypeScript checks, unit tests and the Cloudflare production build on commit `2fe915d7bf8bd1bf23c650ebb17ad03ffd79ea69`.
 - D1 migration `0007_manual_csv_import_provenance` was applied and verified on 2026-12-15. Its recorded checksum matches the migration blob in GitHub.
 - The D1 `lead_import_batches` table and `businesses.import_batch_id` column are present.
 - Agent and outbound global pauses remain enabled; no agents are enabled and no lead import batches have been created.
