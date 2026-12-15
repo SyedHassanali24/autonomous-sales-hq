@@ -185,7 +185,7 @@ export default function App() {
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
-  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
+  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:''});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
   const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
   const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string}>>({});
@@ -1129,7 +1129,7 @@ export default function App() {
           <p className="form-hint">Only record an explicit, current permission you have independently verified. A public email or phone number is not consent. This action does not send anything.</p>
           <form className="detail-form" onSubmit={recordPermission}>
             <label>Contact<select required value={permissionForm.contact_id} onChange={e=>setPermissionForm({...permissionForm,contact_id:e.target.value})}><option value="">Select contact</option>{businessDetail.contacts.map(c=><option value={c.id} key={c.id}>{c.display_name||c.business_email||c.business_phone||c.id}</option>)}</select></label>
-            <div className="form-row"><label>Channel<select value={permissionForm.channel} onChange={e=>setPermissionForm({...permissionForm,channel:e.target.value})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label><label>Purpose<input required value={permissionForm.purpose} onChange={e=>setPermissionForm({...permissionForm,purpose:e.target.value})}/></label></div>
+            <div className="form-row"><label>Channel<select value={permissionForm.channel} onChange={e=>setPermissionForm({...permissionForm,channel:e.target.value})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label><label>Purpose<input required value={permissionForm.purpose} onChange={e=>setPermissionForm({...permissionForm,purpose:e.target.value})}/><small className="form-hint">For ECHO drafts, use exactly: customer_requested_service_response. Only use this when the customer explicitly asked for a reply about the requested service.</small></label></div>
             <label>Evidence reference<input required minLength={8} value={permissionForm.evidence_ref} onChange={e=>setPermissionForm({...permissionForm,evidence_ref:e.target.value})} placeholder="Form submission / documented request reference"/></label>
             <button className="secondary-button" disabled={loading}>Record verified permission</button>
           </form>
