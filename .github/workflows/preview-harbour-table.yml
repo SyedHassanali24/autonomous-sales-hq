@@ -3,6 +3,14 @@ name: Deploy isolated Cloudflare Preview
 on:
   push:
     branches: [feat/harbour-table-demo]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'cloudflare.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - '.github/workflows/preview-harbour-table.yml'
 
 permissions:
   contents: read
