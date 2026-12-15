@@ -23,7 +23,7 @@ Price idea of PKR 35,000–55,000 is only a planning hypothesis. Owner must vali
 New → Researched → Qualified → Approval → Contacted → Interested → Proposal → Pending payment → Won (verified) / Lost / Suppressed.
 
 ## First conversation
-Introduce the agency and the AI assistant transparently, mention one verifiable digital opportunity, ask one useful business outcome question, and offer a human handover. Never imply the AI is a human employee.
+Introduce Brandwala Digital Studio and the AI assistant transparently, mention one verifiable digital opportunity, ask one useful business outcome question, and offer a human handover. Never imply the AI is a human employee.
 
 ## Proposal and payment controls
 - Proposals use an active service package and approved scope.
