@@ -15,7 +15,7 @@ type ServicePackage = { id:string; service_id:string; name:string; description:s
 type RegistrySource = { id:string; name:string; base_url:string; source_type:string; terms_url:string|null; access_method:string; status:'under_review'|'approved'|'blocked'; automation_allowed:number; rate_limit_per_minute:number; daily_limit:number; review_notes:string|null };
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
-type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string };
+type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
 type DiscoveryRecord = { id:string; interaction_date:string; interaction_type:string; decision_maker_status:string; interest_level:string; existing_digital_setup:string; confirmed_need:string; requested_scope:string; timeline:string; budget_context:string; proposal_requested:number; proposal_request_evidence:string; next_step:string; follow_up_on:string|null; created_at:string };
@@ -183,6 +183,7 @@ export default function App() {
   const [discoveryForm,setDiscoveryForm]=useState(newDiscoveryForm);
   const [contactForm,setContactForm]=useState({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
+  const [sourceReviewNotes,setSourceReviewNotes]=useState<Record<string,string>>({});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:''});
@@ -482,6 +483,20 @@ export default function App() {
       setSuccess('Research source saved as unverified. Review its terms and findings before use.');
       await openBusiness(businessDetail.business.id);
     } catch(e) { setError(e instanceof Error?e.message:'Could not save source.'); }
+    finally { setLoading(false); }
+  }
+
+  async function reviewSource(sourceId:string,status:'verified'|'rejected') {
+    if(!businessDetail || member?.role!=='owner') return;
+    const reviewNote=sourceReviewNotes[sourceId]||'';
+    if(reviewNote.trim().length<12) { setError('Source review note must explain what you checked (at least 12 characters).'); return; }
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/businesses/'+businessDetail.business.id+'/sources/'+sourceId+'/review',{method:'PATCH',body:JSON.stringify({status,review_note:reviewNote})});
+      setSourceReviewNotes({...sourceReviewNotes,[sourceId]:''});
+      setSuccess(status==='verified'?'Source marked owner-reviewed. Only the documented finding may support a factual claim.':'Source rejected and excluded from verified evidence.');
+      await openBusiness(businessDetail.business.id);
+    } catch(e) { setError(e instanceof Error?e.message:'Could not review source.'); }
     finally { setLoading(false); }
   }
 
@@ -1062,8 +1077,8 @@ export default function App() {
           {businessDetail.permissions.length===0?<p className="muted">No permission evidence recorded.</p>:<div className="detail-list">{businessDetail.permissions.map(p=><div className="detail-list-row" key={p.id}><div><b>{p.channel} · {p.purpose}</b><span>{p.evidence_ref}</span><span>{p.status}{p.revoked_at?' · withdrawn':''}{p.expires_at?' · expires '+p.expires_at:''}</span></div>{p.status==='granted'&&!p.revoked_at&&(member?.role==='owner'||member?.role==='admin')&&<button className="text-button" onClick={()=>void withdrawPermission(p.contact_id,p.id)}>Withdraw</button>}</div>)}</div>}
         </div>
         <div className="detail-section">
-          <div className="detail-section-heading"><h3>Research sources</h3><span>{businessDetail.sources.length} records</span></div>
-          {businessDetail.sources.length===0?<p className="muted">No source evidence recorded.</p>:<div className="detail-list">{businessDetail.sources.map(s=><div className="detail-list-row" key={s.id}><div><b>{s.source_name}</b><a href={s.source_url} target="_blank" rel="noreferrer">{s.source_url}</a><span>{s.collection_method} · {s.evidence_summary||'No summary'}</span></div><span className="status-chip draft">{s.status}</span></div>)}</div>}
+          <div className="detail-section-heading"><h3>LENS · Research evidence</h3><span>{businessDetail.sources.length} records</span></div><p className="form-hint">Sources stay unverified until the owner checks the linked page and records a review note. LENS does not crawl sites or infer customer needs.</p>
+          {businessDetail.sources.length===0?<p className="muted">No source evidence recorded.</p>:<div className="detail-list">{businessDetail.sources.map(s=><div className="detail-list-row" key={s.id}><div><b>{s.source_name}</b><a href={s.source_url} target="_blank" rel="noreferrer">{s.source_url}</a><span>{s.collection_method} · {s.evidence_summary||'No summary'}</span>{s.review_note&&<small>Owner review: {s.review_note}</small>}{s.reviewed_at&&<small>Reviewed {new Date(s.reviewed_at).toLocaleString()}</small>}{member?.role==='owner'&&<div className="source-review-controls"><label>Owner review note<textarea rows={2} value={sourceReviewNotes[s.id]||''} onChange={e=>setSourceReviewNotes({...sourceReviewNotes,[s.id]:e.target.value})} placeholder="What did you verify on the linked source?"/></label><div className="button-row"><button type="button" className="secondary-button" disabled={loading||s.status==='verified'} onClick={()=>void reviewSource(s.id,'verified')}>Mark verified</button><button type="button" className="text-button" disabled={loading||s.status==='rejected'} onClick={()=>void reviewSource(s.id,'rejected')}>Reject source</button></div></div>}</div><span className="status-chip draft">{s.status}</span></div>)}</div>}
           <form className="detail-form" onSubmit={saveSource}>
             <b>Add a research source</b>
             <label>Source name<input required value={sourceForm.source_name} onChange={e=>setSourceForm({...sourceForm,source_name:e.target.value})}/></label>
