@@ -69,3 +69,12 @@ Do not open the Preview for demo use, submit forms, create test users, or run an
 Before further Preview use, first make Preview configuration select a separately created synthetic D1, explicitly disable scheduled triggers and external integrations in Preview, verify Access protection, and inspect the newly deployed version's actual bindings through the Cloudflare API. The existing live Preview must not be assumed safe merely because it has a preview hostname.
 
 **No Cloudflare configuration, deployment, database, Access policy, or production resource was changed during this inspection.**
+
+
+## Additional read-only checks — 15 December 2026
+
+- The account's D1 database list returned only one database, `autonomous-sales-hq`; no separate Preview D1 currently exists.
+- A read-only query of `sqlite_master` confirms the bound database is populated with the Sales HQ application schema (including leads, contacts, deals, discovery records, permissions, and related operational tables). The earlier D1 list's `num_tables: 0` metadata was inconsistent with the direct SQL result; the direct SQL result is authoritative for this check.
+- An account-level Access application named `Autonomous Sales HQ — Owner Only` exists with an allow policy for the owner email. However, the API response identifies its destination as a Worker and does not establish that the specific Preview hostname is protected. Do not treat this as proof of Preview protection.
+
+This strengthens the no-use gate: the Preview is currently bound to the only D1 database listed in the account, and that database contains the live Sales HQ schema. No rows were inserted, updated, or deleted; the schema query reported zero writes.
