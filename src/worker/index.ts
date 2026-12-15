@@ -68,7 +68,7 @@ api.use('*', async (c, next) => {
     return c.json({ error: 'ACCESS_NOT_CONFIGURED', message: 'Cloudflare Access protection is required.' }, 401);
   }
   let identity: AccessIdentity | null;
-  try { identity = await access.getIdentity(); }
+  try { identity = (await access.getIdentity()) ?? null; }
   catch { return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }, 401); }
   const email = identity?.email ? normalizeEmail(identity.email) : '';
   if (!validEmail(email)) return c.json({ error: 'ACCESS_IDENTITY_INVALID' }, 401);

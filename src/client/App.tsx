@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
   CirclePause, Command, Compass, FileText, Gauge, Handshake,
@@ -113,7 +113,7 @@ export default function App() {
     finally { setLoading(false); }
   }
 
-  async function saveBusiness(event:React.FormEvent<HTMLFormElement>) {
+  async function saveBusiness(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoading(true); setError('');
     try {
       await api('/crm/businesses',{method:'POST',body:JSON.stringify(businessForm)});
@@ -123,7 +123,7 @@ export default function App() {
     finally { setLoading(false); }
   }
 
-  async function saveMember(event:React.FormEvent<HTMLFormElement>) {
+  async function saveMember(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoading(true); setError('');
     try {
       await api('/team/members',{method:'POST',body:JSON.stringify(memberForm)});
@@ -133,7 +133,7 @@ export default function App() {
     finally { setLoading(false); }
   }
 
-  async function saveService(event:React.FormEvent<HTMLFormElement>) {
+  async function saveService(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoading(true); setError('');
     try {
       await api('/services',{method:'POST',body:JSON.stringify({
