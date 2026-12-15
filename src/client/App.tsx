@@ -513,7 +513,7 @@ export default function App() {
 
   return <main className="shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Command size={20}/></div><div><strong>SALES HQ</strong><span>YOUR AI GROWTH DESK</span></div></div>
+      <div className="brand"><div className="brand-mark"><Command size={20}/></div><div><strong>BRANDWALA</strong><span>DIGITAL STUDIO</span></div></div>
       <div className="workspace"><span className="workspace-dot"/> OWNER WORKSPACE <span className="chevron">⌄</span></div>
       <div className="nav-label">WORKSPACE</div>
       <nav>{navigation.map(item=>{
@@ -648,7 +648,7 @@ export default function App() {
 
         {!['Overview','Leads & CRM','Services','Team','AI Agents'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
 
-        <footer><span><Command size={14}/> AUTONOMOUS SALES HQ</span><span>FREE-FIRST · ACCESS-PROTECTED · HUMAN-SUPERVISED</span><span>PHASE 2</span></footer>
+        <footer><span><Command size={14}/> BRANDWALA DIGITAL STUDIO</span><span>FREE-FIRST · ACCESS-PROTECTED · HUMAN-SUPERVISED</span><span>SALES HQ · PHASE 2</span></footer>
       </div>
     </section>
 
