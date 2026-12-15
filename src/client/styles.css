@@ -200,3 +200,37 @@
 .discovery-form .discovery-check input{width:14px;height:14px;accent-color:#9b8cff}
 .discovery-section{border-color:rgba(104,177,224,.22)}
 @media(max-width:760px){.discovery-card-head{align-items:flex-start;flex-direction:column}.discovery-form .form-row{grid-template-columns:1fr}}
+
+
+/* Phase 8: owner-reviewed proposal desk */
+.proposal-workspace{display:grid;gap:16px}
+.proposal-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:16px 0}
+.proposal-metrics>div{border:1px solid #2b354a;background:#0b1322;border-radius:8px;padding:11px}
+.proposal-metrics span{display:block;font-size:8px;letter-spacing:.7px;color:#8391a8}
+.proposal-metrics b{display:block;font-size:18px;color:#eef3fb;margin-top:6px}
+.proposal-list{display:grid;gap:11px}
+.proposal-card{display:grid;gap:11px;border:1px solid #303b54;background:#0b1322;border-radius:10px;padding:15px}
+.proposal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.proposal-head h3{font-size:13px;margin:5px 0 0;color:#edf2fa}
+.proposal-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px;border:1px solid #2b354b;border-radius:8px;background:#101a2b}
+.proposal-meta b{font-size:14px;color:#d9d2ff}
+.proposal-meta span{font-size:9px;color:#91a0b7}
+.proposal-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.proposal-columns>div{border:1px solid #29354b;border-radius:8px;padding:10px}
+.proposal-columns b{font-size:9px;color:#bac6d9}
+.proposal-columns ul{margin:7px 0 0;padding-left:16px;color:#8e9db5;font-size:9px;line-height:1.65}
+.proposal-note{font-size:9px;line-height:1.5;color:#9aa8bd;margin:0;overflow-wrap:anywhere}
+.proposal-note b{color:#cbd5e5}
+.proposal-internal-label{border:1px solid rgba(143,130,255,.24);background:rgba(143,130,255,.07);border-radius:7px;padding:9px;color:#c4baff;font-size:9px;margin:0}
+.proposal-approval{display:grid;grid-template-columns:1fr auto;align-items:end;gap:9px;border-top:1px solid #29354b;padding-top:11px}
+.proposal-approval label{display:grid;gap:5px;font-size:9px;color:#9aa7bd}
+.proposal-approval input{width:100%;min-width:0;border:1px solid #303b53;background:#101a2b;color:#e5ebf6;border-radius:7px;padding:8px;font-size:10px}
+.proposal-gates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.proposal-gates>div{display:grid;align-content:start;gap:8px;border:1px solid #2d3850;background:#0b1322;border-radius:9px;padding:14px}
+.proposal-gates b{font-size:11px;color:#dce4f2}
+.proposal-gates p{font-size:9px;color:#8d9bb1;line-height:1.6;margin:0}
+.proposal-form{display:grid;gap:12px;border:1px solid #2a354b;background:rgba(9,15,27,.55);border-radius:10px;padding:15px}
+.proposal-form label{display:grid;gap:6px;color:#9aa7bd;font-size:9px}
+.proposal-form input,.proposal-form select,.proposal-form textarea{width:100%;min-width:0;border:1px solid #303b53;background:#0b1322;color:#e5ebf6;border-radius:7px;padding:9px;font:inherit;font-size:10px}
+.proposal-form textarea{resize:vertical;min-height:60px}
+@media(max-width:760px){.proposal-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.proposal-columns,.proposal-gates{grid-template-columns:1fr}.proposal-head{flex-direction:column}.proposal-approval{grid-template-columns:1fr}}
