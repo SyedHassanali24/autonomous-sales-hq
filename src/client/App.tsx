@@ -10,6 +10,9 @@ type Member = { id:string; email:string; display_name:string; role:'owner'|'admi
 type Business = { id:string; name:string; website_url:string|null; domain:string|null; industry:string; city:string|null; pipeline_stage:string; priority:string; score:number|null };
 type Service = { id:string; name:string; category:string; status:string; description:string; currency:string; price_min:number|null; price_max:number|null };
 type TeamMember = Member & { created_at:string };
+type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
+type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string };
+type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';
 
 async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -63,6 +66,11 @@ export default function App() {
   const [showBusiness,setShowBusiness]=useState(false);
   const [showMember,setShowMember]=useState(false);
   const [showService,setShowService]=useState(false);
+  const [businessDetail,setBusinessDetail]=useState<BusinessDetail|null>(null);
+  const [contactForm,setContactForm]=useState({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
+  const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
+  const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
+  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
   const [search,setSearch]=useState('');
   const [businessForm,setBusinessForm]=useState({name:'',website_url:'',industry:'Restaurant',city:'Karachi'});
   const [memberForm,setMemberForm]=useState({email:'',display_name:'',role:'operator'});
@@ -159,6 +167,84 @@ export default function App() {
     catch(e) { setError(e instanceof Error?e.message:'Could not update member.'); }
   }
 
+
+  async function openBusiness(id:string) {
+    setError(''); setSuccess(''); setLoading(true);
+    try {
+      const detail=await api<BusinessDetail>('/crm/businesses/'+id);
+      setBusinessDetail(detail);
+      setContactForm({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
+      setSourceForm({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
+      setScoreForm({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
+      setPermissionForm({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
+    } catch(e) { setError(e instanceof Error?e.message:'Could not load business detail.'); }
+    finally { setLoading(false); }
+  }
+
+  async function saveContact(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!businessDetail) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/businesses/'+businessDetail.business.id+'/contacts',{method:'POST',body:JSON.stringify(contactForm)});
+      setSuccess('Contact saved. Marketing permission remains unknown until separate evidence is recorded.');
+      await openBusiness(businessDetail.business.id);
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not add contact.'); }
+    finally { setLoading(false); }
+  }
+
+  async function saveSource(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!businessDetail) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/businesses/'+businessDetail.business.id+'/sources',{method:'POST',body:JSON.stringify(sourceForm)});
+      setSuccess('Research source saved as unverified. Review its terms and findings before use.');
+      await openBusiness(businessDetail.business.id);
+    } catch(e) { setError(e instanceof Error?e.message:'Could not save source.'); }
+    finally { setLoading(false); }
+  }
+
+  async function saveScore(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!businessDetail) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/businesses/'+businessDetail.business.id+'/score',{method:'POST',body:JSON.stringify(scoreForm)});
+      setSuccess('Lead score recorded with its factors and explanation.');
+      await openBusiness(businessDetail.business.id);
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not score business.'); }
+    finally { setLoading(false); }
+  }
+
+  async function recordPermission(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!businessDetail || member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/contacts/'+permissionForm.contact_id+'/permissions',{method:'POST',body:JSON.stringify({
+        channel:permissionForm.channel,purpose:permissionForm.purpose,evidence_ref:permissionForm.evidence_ref,
+      })});
+      setPermissionForm({...permissionForm,evidence_ref:''});
+      setSuccess('Permission evidence recorded. This does not send a message.');
+      await openBusiness(businessDetail.business.id);
+    } catch(e) { setError(e instanceof Error?e.message:'Could not record permission evidence.'); }
+    finally { setLoading(false); }
+  }
+
+  async function withdrawPermission(contactId:string,permissionId:string) {
+    if(!businessDetail || (member?.role!=='owner' && member?.role!=='admin')) return;
+    setLoading(true); setError('');
+    try {
+      await api('/crm/contacts/'+contactId+'/permissions/'+permissionId+'/withdraw',{method:'PATCH',body:JSON.stringify({})});
+      setSuccess('Permission marked withdrawn.');
+      await openBusiness(businessDetail.business.id);
+    } catch(e) { setError(e instanceof Error?e.message:'Could not withdraw permission.'); }
+    finally { setLoading(false); }
+  }
+
   if(auth!=='ready') return <AccessGate state={auth} onBootstrap={bootstrap} busy={loading} error={error}/>;
 
   const myRole=member?.role||'viewer';
@@ -235,7 +321,7 @@ export default function App() {
         {section==='Leads & CRM'&&<section className="panel data-panel">
           <div className="panel-heading"><div><div className="eyebrow">CUSTOMER RELATIONSHIPS</div><h2>Business pipeline</h2><p className="panel-subtitle">{businesses.length} business records · manual and approved-source entries</p></div><button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={16}/> Add business</button></div>
           <div className="table-toolbar"><div className="search-field"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search business, industry or city"/></div><button className="secondary-button" onClick={()=>void refreshWorkspace()}><RefreshCw size={15}/> Refresh</button></div>
-          {filtered.length===0?<div className="empty-state"><Building2 size={27}/><b>No businesses found</b><span>Add your first prospect manually. Agents are still paused.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>BUSINESS</th><th>INDUSTRY</th><th>LOCATION</th><th>STAGE</th><th>PRIORITY</th></tr></thead><tbody>{filtered.map(b=><tr key={b.id}><td><b>{b.name}</b><span>{b.domain||'No website added'}</span></td><td>{b.industry}</td><td>{b.city||'—'}</td><td><select value={b.pipeline_stage} onChange={e=>void updateStage(b.id,e.target.value)} disabled={myRole==='viewer'}>{['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed'].map(s=><option value={s} key={s}>{s.replace('_',' ')}</option>)}</select></td><td><span className={'priority '+b.priority}>{b.priority}</span></td></tr>)}</tbody></table></div>}
+          {filtered.length===0?<div className="empty-state"><Building2 size={27}/><b>No businesses found</b><span>Add your first prospect manually. Agents are still paused.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>BUSINESS</th><th>INDUSTRY</th><th>LOCATION</th><th>STAGE</th><th>PRIORITY</th></tr></thead><tbody>{filtered.map(b=><tr key={b.id}><td><button type="button" className="text-button business-open" onClick={()=>void openBusiness(b.id)}>{b.name}</button><span>{b.domain||'No website added'}</span></td><td>{b.industry}</td><td>{b.city||'—'}</td><td><select value={b.pipeline_stage} onChange={e=>void updateStage(b.id,e.target.value)} disabled={myRole==='viewer'}>{['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed'].map(s=><option value={s} key={s}>{s.replace('_',' ')}</option>)}</select></td><td><span className={'priority '+b.priority}>{b.priority}</span></td></tr>)}</tbody></table></div>}
         </section>}
 
         {section==='Services'&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WHAT YOUR AGENCY SELLS</div><h2>Service catalog</h2><p className="panel-subtitle">All new services are saved as drafts until reviewed.</p></div>{canManage&&<button className="primary-button" onClick={()=>setShowService(true)}><Plus size={16}/> Add service</button>}</div><div className="service-grid">{services.map(s=><article className="service-card" key={s.id}><div className="service-top"><span className="service-icon"><BriefcaseBusiness size={17}/></span><span className={'status-chip '+s.status}>{s.status}</span></div><h3>{s.name}</h3><p>{s.description}</p><span className="service-category">{s.category}</span></article>)}</div></section>}
@@ -251,6 +337,68 @@ export default function App() {
     {showBusiness&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowBusiness(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="business-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">NEW CRM RECORD</div><h2 id="business-title">Add a business</h2></div><button className="icon-button" onClick={()=>setShowBusiness(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveBusiness} className="stack-form"><label>Business name<input required minLength={2} value={businessForm.name} onChange={e=>setBusinessForm({...businessForm,name:e.target.value})}/></label><label>Website (optional)<input value={businessForm.website_url} onChange={e=>setBusinessForm({...businessForm,website_url:e.target.value})} placeholder="https://example.com"/></label><div className="form-row"><label>Industry<input required value={businessForm.industry} onChange={e=>setBusinessForm({...businessForm,industry:e.target.value})}/></label><label>City<input value={businessForm.city} onChange={e=>setBusinessForm({...businessForm,city:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowBusiness(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Save business'}</button></div></form></section></div>}
 
     {showMember&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowMember(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="member-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">TEAM ACCESS</div><h2 id="member-title">Add a member</h2></div><button className="icon-button" onClick={()=>setShowMember(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveMember} className="stack-form"><label>Full name<input required value={memberForm.display_name} onChange={e=>setMemberForm({...memberForm,display_name:e.target.value})}/></label><label>Email<input type="email" required value={memberForm.email} onChange={e=>setMemberForm({...memberForm,email:e.target.value})}/></label><label>Role<select value={memberForm.role} onChange={e=>setMemberForm({...memberForm,role:e.target.value})}><option value="operator">Operator</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select></label><p className="form-hint">After saving, include this exact email in the Cloudflare Access allow policy.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowMember(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Add member'}</button></div></form></section></div>}
+
+
+    {businessDetail&&<div className="modal-backdrop" role="presentation" onClick={()=>setBusinessDetail(null)}>
+      <section className="modal-card detail-modal" role="dialog" aria-modal="true" aria-labelledby="business-detail-title" onClick={e=>e.stopPropagation()}>
+        <div className="modal-heading">
+          <div><div className="eyebrow">BUSINESS PROFILE · RESEARCH RECORD</div><h2 id="business-detail-title">{businessDetail.business.name}</h2><p className="panel-subtitle">{businessDetail.business.industry} · {businessDetail.business.city||'Location not set'} · {businessDetail.business.domain||'No website'}</p></div>
+          <button className="icon-button" onClick={()=>setBusinessDetail(null)} aria-label="Close"><X size={17}/></button>
+        </div>
+        <div className="detail-summary">
+          <div><span>PIPELINE</span><b>{businessDetail.business.pipeline_stage}</b></div>
+          <div><span>PRIORITY</span><b>{businessDetail.business.priority}</b></div>
+          <div><span>LATEST SCORE</span><b>{businessDetail.latest_score?businessDetail.latest_score.score+'/100':'Not scored'}</b></div>
+        </div>
+        {businessDetail.latest_score&&<p className="detail-explanation">{businessDetail.latest_score.explanation}</p>}
+        <div className="detail-section">
+          <div className="detail-section-heading"><h3>Contacts</h3><span>{businessDetail.contacts.length} records</span></div>
+          {businessDetail.contacts.length===0?<p className="muted">No contact records yet.</p>:<div className="detail-list">{businessDetail.contacts.map(c=><div className="detail-list-row" key={c.id}><div><b>{c.display_name||'Business contact'}</b><span>{[c.role_title,c.business_email,c.business_phone].filter(Boolean).join(' · ')}</span>{c.public_source_url&&<a href={c.public_source_url} target="_blank" rel="noreferrer">Contact source</a>}</div><span className="status-chip draft">PERMISSION NOT IMPLIED</span></div>)}</div>}
+          <form className="detail-form" onSubmit={saveContact}>
+            <b>Add a business contact</b>
+            <div className="form-row"><label>Name<input value={contactForm.display_name} onChange={e=>setContactForm({...contactForm,display_name:e.target.value})} placeholder="Contact name"/></label><label>Role<input value={contactForm.role_title} onChange={e=>setContactForm({...contactForm,role_title:e.target.value})} placeholder="Owner / Manager"/></label></div>
+            <div className="form-row"><label>Business email<input type="email" value={contactForm.business_email} onChange={e=>setContactForm({...contactForm,business_email:e.target.value})} placeholder="hello@example.com"/></label><label>Business phone<input value={contactForm.business_phone} onChange={e=>setContactForm({...contactForm,business_phone:e.target.value})} placeholder="+92..."/></label></div>
+            <label>Public source URL<input value={contactForm.public_source_url} onChange={e=>setContactForm({...contactForm,public_source_url:e.target.value})} placeholder="https://official-site.example/contact"/></label>
+            <button className="secondary-button" disabled={loading}>Save contact (no message sent)</button>
+          </form>
+        </div>
+        <div className="detail-section">
+          <div className="detail-section-heading"><h3>Research sources</h3><span>{businessDetail.sources.length} records</span></div>
+          {businessDetail.sources.length===0?<p className="muted">No source evidence recorded.</p>:<div className="detail-list">{businessDetail.sources.map(s=><div className="detail-list-row" key={s.id}><div><b>{s.source_name}</b><a href={s.source_url} target="_blank" rel="noreferrer">{s.source_url}</a><span>{s.collection_method} · {s.evidence_summary||'No summary'}</span></div><span className="status-chip draft">{s.status}</span></div>)}</div>}
+          <form className="detail-form" onSubmit={saveSource}>
+            <b>Add a research source</b>
+            <label>Source name<input required value={sourceForm.source_name} onChange={e=>setSourceForm({...sourceForm,source_name:e.target.value})}/></label>
+            <label>Source URL<input type="url" required value={sourceForm.source_url} onChange={e=>setSourceForm({...sourceForm,source_url:e.target.value})} placeholder="https://..."/></label>
+            <div className="form-row"><label>Collection method<select value={sourceForm.collection_method} onChange={e=>setSourceForm({...sourceForm,collection_method:e.target.value})}><option value="manual">Manual research</option><option value="owner_provided">Owner provided</option><option value="permitted_public_page">Permitted public page</option><option value="referral">Referral</option></select></label><label>Evidence summary<input value={sourceForm.evidence_summary} onChange={e=>setSourceForm({...sourceForm,evidence_summary:e.target.value})} placeholder="Observable fact / issue"/></label></div>
+            <button className="secondary-button" disabled={loading}>Save source as unverified</button>
+          </form>
+        </div>
+        <div className="detail-section">
+          <div className="detail-section-heading"><h3>Lead qualification</h3><span>Explainable 0–100 model</span></div>
+          <form className="detail-form" onSubmit={saveScore}>
+            <div className="score-grid">{[
+              ['needFit','Service need fit · 30%'],['businessPotential','Business potential · 25%'],['digitalGap','Digital gap · 20%'],['contactability','Contactability · 15%'],['marketFit','Market fit · 10%'],
+            ].map(([key,label])=><label key={key}>{label}<input type="number" min="0" max="100" value={scoreForm[key as keyof typeof scoreForm]} onChange={e=>setScoreForm({...scoreForm,[key]:Number(e.target.value)})}/></label>)}</div>
+            <button className="secondary-button" disabled={loading}>Calculate and record score</button>
+          </form>
+        </div>
+        {member?.role==='owner'&&businessDetail.contacts.length>0&&<div className="detail-section permission-section">
+          <div className="detail-section-heading"><h3>Contact permission evidence</h3><span>Owner only</span></div>
+          <p className="form-hint">Only record an explicit, current permission you have independently verified. A public email or phone number is not consent. This action does not send anything.</p>
+          <form className="detail-form" onSubmit={recordPermission}>
+            <label>Contact<select required value={permissionForm.contact_id} onChange={e=>setPermissionForm({...permissionForm,contact_id:e.target.value})}><option value="">Select contact</option>{businessDetail.contacts.map(c=><option value={c.id} key={c.id}>{c.display_name||c.business_email||c.business_phone||c.id}</option>)}</select></label>
+            <div className="form-row"><label>Channel<select value={permissionForm.channel} onChange={e=>setPermissionForm({...permissionForm,channel:e.target.value})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label><label>Purpose<input required value={permissionForm.purpose} onChange={e=>setPermissionForm({...permissionForm,purpose:e.target.value})}/></label></div>
+            <label>Evidence reference<input required minLength={8} value={permissionForm.evidence_ref} onChange={e=>setPermissionForm({...permissionForm,evidence_ref:e.target.value})} placeholder="Form submission / documented request reference"/></label>
+            <button className="secondary-button" disabled={loading}>Record verified permission</button>
+          </form>
+        </div>}
+        <div className="detail-section">
+          <div className="detail-section-heading"><h3>Activity history</h3><span>{businessDetail.events.length} events</span></div>
+          <div className="detail-list">{businessDetail.events.slice(0,10).map(event=><div className="detail-list-row" key={event.id}><div><b>{event.event_type.replaceAll('_',' ')}</b><span>{event.created_at}</span></div></div>)}</div>
+        </div>
+        <div className="modal-actions"><button className="secondary-button" onClick={()=>setBusinessDetail(null)}>Close profile</button></div>
+      </section>
+    </div>}
 
     {showService&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowService(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="service-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">SERVICE CATALOG</div><h2 id="service-title">Add a service</h2></div><button className="icon-button" onClick={()=>setShowService(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveService} className="stack-form"><label>Service name<input required value={serviceForm.name} onChange={e=>setServiceForm({...serviceForm,name:e.target.value})}/></label><label>Category<select value={serviceForm.category} onChange={e=>setServiceForm({...serviceForm,category:e.target.value})}><option value="development">Development</option><option value="automation">Automation</option><option value="creative">Creative</option><option value="marketing">Marketing</option></select></label><label>Description<textarea value={serviceForm.description} onChange={e=>setServiceForm({...serviceForm,description:e.target.value})}/></label><div className="form-row"><label>Minimum price<input type="number" min="0" value={serviceForm.price_min} onChange={e=>setServiceForm({...serviceForm,price_min:e.target.value})}/></label><label>Maximum price<input type="number" min="0" value={serviceForm.price_max} onChange={e=>setServiceForm({...serviceForm,price_max:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowService(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Save draft'}</button></div></form></section></div>}
   </main>;
