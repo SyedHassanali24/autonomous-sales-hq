@@ -3,49 +3,47 @@
 **Repository:** autonomous-sales-hq  
 **Tagline:** Your AI-powered growth desk.
 
-A free-first, human-supervised sales operations platform for a digital agency. It discovers business opportunities through permitted sources, researches needs, qualifies leads, prepares transparent outreach, manages conversations and follow-ups, generates proposals, and tracks a verified first paid sale.
-
-> Phase 1 foundation is under development. D1 is provisioned and initialized. The Worker has not yet been deployed. Agents are disabled, packages remain drafts and outbound messaging is paused.
+A free-first, human-supervised sales operations platform for a digital agency. It discovers opportunities through permitted sources, researches service needs, qualifies leads, prepares transparent outreach, manages conversations and follow-ups, generates proposals, and tracks a verified first paid sale.
 
 ## Locked decisions
-- Completely separate from AFSANA; no AFSANA repositories or Cloudflare projects are modified.
+
+- Completely separate from AFSANA.
 - Initial market: Karachi, Pakistan; first niche: independent restaurants and cafes.
 - First offer: Restaurant Digital Starter — responsive site, menu, gallery, location and enquiry route. Scope and price require owner approval.
 - Ten role-based agents: ORBIT, SCOUT, LENS, SIGNAL, ECHO, RELAY, CLOSER, PULSE, STUDIO and BEACON.
 - One lightweight orchestrator; not ten always-on AI workers.
-- Default mode: Assisted. All agents disabled and global outbound pause enabled.
+- Default mode: Assisted; all agents disabled and outbound globally paused.
 - Cloudflare Workers + Static Assets, D1, React, TypeScript, Vite and Hono.
-- No R2 dependency, paid lead database, mandatory paid AI API or unsolicited bulk outreach in the MVP.
+- Authentication: Cloudflare Access identity, with D1 membership and application RBAC. Passwords are not stored in this project.
+- Cloudflare Zero Trust Free currently supports up to 50 users; verify the current limit before expanding.
 
-## Stack and requirements
+## Stack
+
 - Node.js 22.23.0 or later.
 - React 19, Vite 8, TypeScript and Hono.
-- Cloudflare CLI (`cf`) and `cloudflare.config.ts`.
-- Dedicated D1 database: `autonomous-sales-hq`, APAC.
-- GitHub Actions CI for typecheck, tests and Cloudflare build.
+- Cloudflare CLI (cf) and cloudflare.config.ts.
+- Dedicated D1 database: autonomous-sales-hq, APAC.
 
 ## Local development
-```bash
-npm install
-npm run dev
-```
+
+    npm install
+    npm run dev
 
 ## Checks
-```bash
-npm run typecheck
-npm test
-npm run build
-```
 
-## Deployment
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Production deployment is manual and requires the `CLOUDFLARE_API_TOKEN` GitHub Actions secret. Never put the token in Git or chat.
+    npm run typecheck
+    npm test
+    npm run build
 
-## Safety boundaries
-- `/api/health` is the only implemented API endpoint in this foundation.
-- Other API routes return `501` until their phase is implemented.
-- Authentication and RBAC must be completed before private CRM data is served.
-- Every outbound action must verify channel-specific permission evidence, suppression lists and owner approval during the MVP.
-- Never commit passwords, API keys, customer records, private messages or unredacted logs to this public repository.
-- AI assistants must identify themselves transparently and must not impersonate a human employee.
+## Deploy
 
-A sale is counted only after customer acceptance and independently verified payment.
+See docs/DEPLOYMENT.md. Protect the Worker with Cloudflare Access before use. Private API routes fail closed when Access identity is missing. Add only approved member emails to the Access policy and manage application roles in the dashboard.
+
+## Safety
+
+- /api/health is the only public API endpoint.
+- Private APIs require a validated Cloudflare Access identity and an active D1 membership.
+- No passwords, API keys, customer records, private messages or raw lead lists in this public repository.
+- Outbound requires channel permission evidence, suppression checks and owner approval.
+- AI assistants disclose that they are AI and never impersonate human employees.
+- A sale is counted only after accepted scope and independently verified payment.

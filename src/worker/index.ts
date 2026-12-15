@@ -1,41 +1,383 @@
 import { Hono } from 'hono';
 
-type Bindings = {
-  DB: D1Database;
-  ASSETS: { fetch(request: Request): Promise<Response> };
+type AccessIdentity = { email?: string; name?: string; user_uuid?: string; groups?: string[] };
+type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
+type MemberRole = 'owner' | 'admin' | 'operator' | 'viewer';
+type Member = {
+  id: string; email: string; display_name: string; role: MemberRole;
+  status: 'active' | 'disabled'; created_at: string;
 };
+type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> } };
+type Variables = { identity: AccessIdentity; member: Member };
 
-const api = new Hono<{ Bindings: Bindings }>();
+const api = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+const stages = new Set(['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed']);
+const priorities = new Set(['high','medium','low']);
+const assignableRoles = new Set(['admin','operator','viewer']);
+
+const SELECT_MEMBER = 'SELECT id, email, display_name, role, status, created_at FROM members WHERE email = ? COLLATE NOCASE LIMIT 1';
+const SELECT_MEMBER_BY_ID = 'SELECT id, email, display_name, role, status, created_at FROM members WHERE id = ?';
+const AUDIT_INSERT = 'INSERT INTO audit_log (id, actor_member_id, action, entity_type, entity_id, metadata_json) VALUES (?, ?, ?, ?, ?, ?)';
+
+function normalizeEmail(value: string): string { return value.trim().toLowerCase(); }
+function validEmail(value: string): boolean { return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value); }
+function validText(value: unknown, min: number, max: number): value is string {
+  return typeof value === 'string' && value.trim().length >= min && value.trim().length <= max;
+}
+function canWriteOrigin(request: Request): boolean {
+  const origin = request.headers.get('origin');
+  return !!origin && origin === new URL(request.url).origin;
+}
+function parseWebsite(value: unknown): { url: string | null; domain: string | null } | null {
+  if (value === undefined || value === null || value === '') return { url: null, domain: null };
+  if (typeof value !== 'string' || value.length > 500) return null;
+  try {
+    const candidate = value.trim().startsWith('http') ? value.trim() : 'https://' + value.trim();
+    const parsed = new URL(candidate);
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname.includes('.')) return null;
+    parsed.hash = '';
+    parsed.search = '';
+    return { url: parsed.toString().replace(/\/$/, ''), domain: parsed.hostname.toLowerCase().replace(/^www\./, '') };
+  } catch { return null; }
+}
+async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
+  const length = Number(request.headers.get('content-length') || 0);
+  if (length > 16_384) return null;
+  try {
+    const text = await request.text();
+    if (!text || text.length > 16_384) return null;
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  } catch { return null; }
+}
+async function audit(db: D1Database, actor: Member, action: string, entityType: string, entityId: string | null, metadata: Record<string, unknown> = {}) {
+  await db.prepare(AUDIT_INSERT).bind(crypto.randomUUID(), actor.id, action, entityType, entityId, JSON.stringify(metadata)).run();
+}
+function permits(member: Member, roles: MemberRole[]): boolean { return roles.includes(member.role); }
 
 api.get('/health', (c) => c.json({
-  app: 'Autonomous Sales HQ',
-  phase: 1,
-  outbound: 'paused',
-  agents: 'disabled',
-  timestamp: new Date().toISOString(),
+  app: 'Autonomous Sales HQ', phase: 2, auth: 'cloudflare_access',
+  outbound: 'paused', agents: 'disabled', timestamp: new Date().toISOString(),
 }));
 
-api.all('*', (c) => c.json({
-  error: 'PHASE_NOT_IMPLEMENTED',
-  message: 'This API route is not enabled in the foundation release.',
-}, 501));
+// Cloudflare Access is the identity provider. No request-supplied email is trusted.
+api.use('*', async (c, next) => {
+  if (c.req.path === '/health') return next();
+  const access = (c.executionCtx as AccessExecutionContext).access;
+  if (!access || typeof access.getIdentity !== 'function') {
+    return c.json({ error: 'ACCESS_NOT_CONFIGURED', message: 'Cloudflare Access protection is required.' }, 401);
+  }
+  let identity: AccessIdentity | null;
+  try { identity = await access.getIdentity(); }
+  catch { return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }, 401); }
+  const email = identity?.email ? normalizeEmail(identity.email) : '';
+  if (!validEmail(email)) return c.json({ error: 'ACCESS_IDENTITY_INVALID' }, 401);
+  c.set('identity', { ...identity, email });
+
+  if (c.req.path === '/auth/state' || c.req.path === '/auth/bootstrap') return next();
+
+  const member = await c.env.DB.prepare(SELECT_MEMBER).bind(email).first<Member>();
+  if (!member || member.status !== 'active') {
+    return c.json({ error: 'MEMBER_NOT_AUTHORIZED', message: 'Your email is not an active workspace member.' }, 403);
+  }
+  c.set('member', member);
+
+  if (['POST','PUT','PATCH','DELETE'].includes(c.req.method)) {
+    if (!canWriteOrigin(c.req.raw)) return c.json({ error: 'INVALID_ORIGIN' }, 403);
+    if (c.req.method !== 'DELETE' && !c.req.header('content-type')?.toLowerCase().includes('application/json')) {
+      return c.json({ error: 'JSON_CONTENT_TYPE_REQUIRED' }, 400);
+    }
+    if (Number(c.req.header('content-length') || 0) > 16_384) return c.json({ error: 'REQUEST_TOO_LARGE' }, 413);
+  }
+  return next();
+});
+
+api.get('/auth/state', async (c) => {
+  const identity = c.get('identity');
+  const member = await c.env.DB.prepare(SELECT_MEMBER).bind(identity.email!).first<Member>();
+  if (member?.status === 'active') return c.json({ state: 'authenticated', member });
+  const owner = await c.env.DB.prepare("SELECT id FROM members WHERE role = 'owner' AND status = 'active' LIMIT 1").first<{ id: string }>();
+  if (!owner) return c.json({ state: 'bootstrap_required', identity: { email: identity.email, name: identity.name || '' } });
+  return c.json({ error: 'MEMBER_NOT_AUTHORIZED' }, 403);
+});
+
+api.post('/auth/bootstrap', async (c) => {
+  const identity = c.get('identity');
+  if (!canWriteOrigin(c.req.raw)) return c.json({ error: 'INVALID_ORIGIN' }, 403);
+  const body = await readJsonObject(c.req.raw);
+  const displayName = body && validText(body.display_name, 2, 80)
+    ? body.display_name.trim()
+    : (identity.name?.trim() || identity.email!.split('@')[0]);
+
+  const owner = await c.env.DB.prepare("SELECT id FROM members WHERE role = 'owner' AND status = 'active' LIMIT 1").first<{ id: string }>();
+  if (owner) return c.json({ error: 'OWNER_ALREADY_CONFIGURED' }, 409);
+
+  const id = crypto.randomUUID();
+  try {
+    await c.env.DB.prepare(
+      "INSERT INTO members (id, email, display_name, role, status) VALUES (?, ?, ?, 'owner', 'active')",
+    ).bind(id, identity.email!, displayName).run();
+  } catch { return c.json({ error: 'OWNER_BOOTSTRAP_CONFLICT' }, 409); }
+
+  const member = await c.env.DB.prepare(SELECT_MEMBER_BY_ID).bind(id).first<Member>();
+  await c.env.DB.prepare(
+    "INSERT INTO workspace_settings(setting_key, value_json) VALUES ('owner_bootstrapped', 'true') ON CONFLICT(setting_key) DO UPDATE SET value_json = 'true', updated_at = CURRENT_TIMESTAMP",
+  ).run();
+  await c.env.DB.prepare(AUDIT_INSERT).bind(crypto.randomUUID(), id, 'owner_bootstrap', 'member', id, '{}').run();
+  return c.json({ state: 'authenticated', member }, 201);
+});
+
+api.get('/auth/me', (c) => c.json({ member: c.get('member') }));
+
+api.get('/team/members', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const result = await c.env.DB.prepare(
+    "SELECT id,email,display_name,role,status,created_at FROM members ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, display_name",
+  ).all<Member>();
+  return c.json({ members: result.results || [] });
+});
+
+api.post('/team/members', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
+  const body = await readJsonObject(c.req.raw);
+  if (!body || !validText(body.email, 3, 254) || !validEmail(body.email.trim())) return c.json({ error: 'VALID_EMAIL_REQUIRED' }, 400);
+  if (!validText(body.display_name, 2, 80)) return c.json({ error: 'DISPLAY_NAME_REQUIRED' }, 400);
+  if (typeof body.role !== 'string' || !assignableRoles.has(body.role)) return c.json({ error: 'INVALID_MEMBER_ROLE' }, 400);
+  const id = crypto.randomUUID();
+  try {
+    await c.env.DB.prepare(
+      "INSERT INTO members(id,email,display_name,role,status,invited_by_member_id) VALUES(?,?,?,?, 'active', ?)",
+    ).bind(id, normalizeEmail(body.email), body.display_name.trim(), body.role, actor.id).run();
+  } catch { return c.json({ error: 'MEMBER_ALREADY_EXISTS' }, 409); }
+  await audit(c.env.DB, actor, 'member_added', 'member', id, { role: body.role });
+  const created = await c.env.DB.prepare(SELECT_MEMBER_BY_ID).bind(id).first<Member>();
+  return c.json({
+    member: created,
+    note: 'Add this exact email to the Cloudflare Access allow policy before the member signs in.',
+  }, 201);
+});
+
+api.patch('/team/members/:id', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
+  const id = c.req.param('id');
+  const target = await c.env.DB.prepare(SELECT_MEMBER_BY_ID).bind(id).first<Member>();
+  if (!target) return c.json({ error: 'MEMBER_NOT_FOUND' }, 404);
+  if (target.role === 'owner') return c.json({ error: 'OWNER_ROLE_PROTECTED' }, 400);
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  if (body.status !== undefined && !['active','disabled'].includes(String(body.status))) return c.json({ error: 'INVALID_MEMBER_STATUS' }, 400);
+  if (body.role !== undefined && (typeof body.role !== 'string' || !assignableRoles.has(body.role))) return c.json({ error: 'INVALID_MEMBER_ROLE' }, 400);
+  const nextRole = typeof body.role === 'string' ? body.role : target.role;
+  const nextStatus = typeof body.status === 'string' ? body.status : target.status;
+  await c.env.DB.prepare("UPDATE members SET role=?, status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(nextRole, nextStatus, id).run();
+  await audit(c.env.DB, actor, 'member_updated', 'member', id, { role: nextRole, status: nextStatus });
+  return c.json({ success: true });
+});
+
+api.get('/services', async (c) => {
+  const result = await c.env.DB.prepare(
+    'SELECT id,name,slug,category,status,description,currency,price_min,price_max,delivery_days_min,delivery_days_max,inclusions_json,exclusions_json FROM services ORDER BY name',
+  ).all();
+  return c.json({ services: result.results || [] });
+});
+
+api.post('/services', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const body = await readJsonObject(c.req.raw);
+  if (!body || !validText(body.name, 2, 100) || !validText(body.category, 2, 40)) return c.json({ error: 'SERVICE_NAME_AND_CATEGORY_REQUIRED' }, 400);
+  const slug = (validText(body.slug, 2, 100) ? body.slug : body.name)
+    .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (!slug) return c.json({ error: 'INVALID_SERVICE_SLUG' }, 400);
+  const id = crypto.randomUUID();
+  try {
+    await c.env.DB.prepare(
+      'INSERT INTO services(id,name,slug,category,description,currency,price_min,price_max) VALUES(?,?,?,?,?,?,?,?)',
+    ).bind(
+      id, body.name.trim(), slug, body.category.trim(),
+      typeof body.description === 'string' ? body.description.trim().slice(0,2000) : '',
+      body.currency === 'USD' ? 'USD' : 'PKR',
+      typeof body.price_min === 'number' && Number.isInteger(body.price_min) && body.price_min >= 0 ? body.price_min : null,
+      typeof body.price_max === 'number' && Number.isInteger(body.price_max) && body.price_max >= 0 ? body.price_max : null,
+    ).run();
+  } catch { return c.json({ error: 'SERVICE_SLUG_ALREADY_EXISTS' }, 409); }
+  await audit(c.env.DB, actor, 'service_created', 'service', id);
+  return c.json({ id, status: 'draft' }, 201);
+});
+
+api.patch('/services/:id', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const id = c.req.param('id');
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  const existing = await c.env.DB.prepare('SELECT id FROM services WHERE id=?').bind(id).first();
+  if (!existing) return c.json({ error: 'SERVICE_NOT_FOUND' }, 404);
+  const updates: string[] = [];
+  const values: (string | number | null)[] = [];
+  if (body.name !== undefined) {
+    if (!validText(body.name, 2, 100)) return c.json({ error: 'INVALID_SERVICE_NAME' }, 400);
+    updates.push('name=?'); values.push(body.name.trim());
+  }
+  if (body.description !== undefined) {
+    if (typeof body.description !== 'string' || body.description.length > 2000) return c.json({ error: 'INVALID_DESCRIPTION' }, 400);
+    updates.push('description=?'); values.push(body.description.trim());
+  }
+  if (body.status !== undefined) {
+    if (!['draft','active','archived'].includes(String(body.status))) return c.json({ error: 'INVALID_SERVICE_STATUS' }, 400);
+    updates.push('status=?'); values.push(String(body.status));
+  }
+  for (const field of ['price_min','price_max'] as const) {
+    if (body[field] !== undefined) {
+      const value = body[field];
+      if (value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < 0)) return c.json({ error: 'INVALID_PRICE' }, 400);
+      updates.push(field + '=?'); values.push(value as number | null);
+    }
+  }
+  if (!updates.length) return c.json({ error: 'NO_CHANGES' }, 400);
+  values.push(id);
+  await c.env.DB.prepare('UPDATE services SET ' + updates.join(',') + ' WHERE id=?').bind(...values).run();
+  await audit(c.env.DB, actor, 'service_updated', 'service', id, { fields: updates.map((x) => x.split('=')[0]) });
+  return c.json({ success: true });
+});
+
+api.get('/crm/businesses', async (c) => {
+  const q = (c.req.query('q') || '').trim().slice(0,100);
+  const stage = c.req.query('stage');
+  const limit = Math.max(1, Math.min(100, Number(c.req.query('limit') || 50)));
+  const offset = Math.max(0, Number(c.req.query('offset') || 0));
+  const clauses: string[] = [];
+  const values: (string | number)[] = [];
+  if (q) {
+    clauses.push('(b.name LIKE ? OR b.industry LIKE ? OR b.city LIKE ? OR b.domain LIKE ?)');
+    const pattern = '%' + q.replace(/[%_]/g, '') + '%';
+    values.push(pattern, pattern, pattern, pattern);
+  }
+  if (stage && stages.has(stage)) { clauses.push('b.pipeline_stage=?'); values.push(stage); }
+  const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
+  const count = await c.env.DB.prepare('SELECT COUNT(*) AS total FROM businesses b' + where).bind(...values).first<{total:number}>();
+  const result = await c.env.DB.prepare(
+    'SELECT b.id,b.name,b.website_url,b.domain,b.industry,b.city,b.country_code,b.pipeline_stage,b.priority,b.created_at,b.updated_at,' +
+    '(SELECT ls.score FROM lead_scores ls WHERE ls.business_id=b.id ORDER BY ls.scored_at DESC LIMIT 1) AS score ' +
+    'FROM businesses b' + where + ' ORDER BY b.updated_at DESC LIMIT ? OFFSET ?',
+  ).bind(...values, limit, offset).all();
+  return c.json({ businesses: result.results || [], total: count?.total || 0, limit, offset });
+});
+
+api.post('/crm/businesses', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const body = await readJsonObject(c.req.raw);
+  if (!body || !validText(body.name, 2, 120) || !validText(body.industry, 2, 80)) return c.json({ error: 'BUSINESS_NAME_AND_INDUSTRY_REQUIRED' }, 400);
+  if (body.city !== undefined && body.city !== null && !validText(body.city, 2, 100)) return c.json({ error: 'INVALID_CITY' }, 400);
+  const website = parseWebsite(body.website_url);
+  if (!website) return c.json({ error: 'INVALID_WEBSITE_URL' }, 400);
+  const country = typeof body.country_code === 'string' && /^[A-Z]{2}$/i.test(body.country_code) ? body.country_code.toUpperCase() : 'PK';
+  const name = body.name.trim();
+  const normalized = name.toLowerCase();
+  const city = typeof body.city === 'string' ? body.city.trim() : null;
+  const duplicate = await c.env.DB.prepare(
+    "SELECT id FROM businesses WHERE (domain IS NOT NULL AND ? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?) LIMIT 1",
+  ).bind(website.domain, website.domain, normalized, city, country).first<{id:string}>();
+  if (duplicate) return c.json({ error: 'POSSIBLE_DUPLICATE', existing_id: duplicate.id }, 409);
+  const stage = typeof body.pipeline_stage === 'string' && stages.has(body.pipeline_stage) ? body.pipeline_stage : 'new';
+  const priority = typeof body.priority === 'string' && priorities.has(body.priority) ? body.priority : 'low';
+  const id = crypto.randomUUID();
+  try {
+    await c.env.DB.prepare(
+      'INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority) VALUES(?,?,?,?,?,?,?,?,?,?)',
+    ).bind(id,name,normalized,website.domain,website.url,body.industry.trim(),city,country,stage,priority).run();
+  } catch { return c.json({ error: 'BUSINESS_ALREADY_EXISTS' }, 409); }
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'created',?)",
+  ).bind(crypto.randomUUID(),id,actor.id,JSON.stringify({source:'manual'})).run();
+  await audit(c.env.DB, actor, 'business_created', 'business', id, { industry: body.industry.trim() });
+  return c.json({ id, name, website_url: website.url, pipeline_stage: stage, priority }, 201);
+});
+
+api.get('/crm/businesses/:id', async (c) => {
+  const id = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT * FROM businesses WHERE id=?').bind(id).first();
+  if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
+  const [contacts,sources,events,score] = await Promise.all([
+    c.env.DB.prepare('SELECT * FROM contacts WHERE business_id=? ORDER BY rowid').bind(id).all(),
+    c.env.DB.prepare('SELECT * FROM sources WHERE business_id=? ORDER BY captured_at DESC').bind(id).all(),
+    c.env.DB.prepare('SELECT * FROM lead_events WHERE business_id=? ORDER BY created_at DESC LIMIT 50').bind(id).all(),
+    c.env.DB.prepare('SELECT * FROM lead_scores WHERE business_id=? ORDER BY scored_at DESC LIMIT 1').bind(id).first(),
+  ]);
+  return c.json({ business, contacts:contacts.results || [], sources:sources.results || [], events:events.results || [], latest_score:score || null });
+});
+
+api.patch('/crm/businesses/:id', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const id = c.req.param('id');
+  const current = await c.env.DB.prepare('SELECT * FROM businesses WHERE id=?').bind(id).first<Record<string,unknown>>();
+  if (!current) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  const updates: string[] = [];
+  const values: (string | null)[] = [];
+  if (body.name !== undefined) {
+    if (!validText(body.name, 2, 120)) return c.json({ error: 'INVALID_BUSINESS_NAME' }, 400);
+    updates.push('name=?','normalized_name=?'); values.push(body.name.trim(),body.name.trim().toLowerCase());
+  }
+  if (body.industry !== undefined) {
+    if (!validText(body.industry, 2, 80)) return c.json({ error: 'INVALID_INDUSTRY' }, 400);
+    updates.push('industry=?'); values.push(body.industry.trim());
+  }
+  if (body.city !== undefined) {
+    if (body.city !== null && !validText(body.city, 2, 100)) return c.json({ error: 'INVALID_CITY' }, 400);
+    updates.push('city=?'); values.push(typeof body.city === 'string' ? body.city.trim() : null);
+  }
+  if (body.website_url !== undefined) {
+    const website = parseWebsite(body.website_url);
+    if (!website) return c.json({ error: 'INVALID_WEBSITE_URL' }, 400);
+    updates.push('website_url=?','domain=?'); values.push(website.url,website.domain);
+  }
+  if (body.pipeline_stage !== undefined) {
+    if (typeof body.pipeline_stage !== 'string' || !stages.has(body.pipeline_stage)) return c.json({ error: 'INVALID_PIPELINE_STAGE' }, 400);
+    updates.push('pipeline_stage=?'); values.push(body.pipeline_stage);
+  }
+  if (body.priority !== undefined) {
+    if (typeof body.priority !== 'string' || !priorities.has(body.priority)) return c.json({ error: 'INVALID_PRIORITY' }, 400);
+    updates.push('priority=?'); values.push(body.priority);
+  }
+  if (!updates.length) return c.json({ error: 'NO_CHANGES' }, 400);
+  updates.push('updated_at=CURRENT_TIMESTAMP');
+  values.push(id);
+  await c.env.DB.prepare('UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?').bind(...values).run();
+  const nextStage = typeof body.pipeline_stage === 'string' ? body.pipeline_stage : current.pipeline_stage;
+  if (nextStage !== current.pipeline_stage) {
+    await c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'stage_changed',?)",
+    ).bind(crypto.randomUUID(),id,actor.id,JSON.stringify({from:current.pipeline_stage,to:nextStage})).run();
+  }
+  await audit(c.env.DB, actor, 'business_updated', 'business', id, { fields:Object.keys(body) });
+  return c.json({ success: true });
+});
+
+api.all('*', (c) => c.json({ error:'NOT_FOUND', message:'API route not found.' },404));
 
 function withSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
-  headers.set('x-content-type-options', 'nosniff');
-  headers.set('referrer-policy', 'strict-origin-when-cross-origin');
-  headers.set('x-frame-options', 'DENY');
-  headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  headers.set('x-content-type-options','nosniff');
+  headers.set('referrer-policy','strict-origin-when-cross-origin');
+  headers.set('x-frame-options','DENY');
+  headers.set('permissions-policy','camera=(), microphone=(), geolocation=()');
+  headers.set('cache-control','no-store');
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 
 export default {
-  async fetch(request: Request, env: Bindings): Promise<Response> {
+  async fetch(request: Request, env: Bindings, executionCtx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       const path = url.pathname.slice(4) || '/';
       const apiRequest = new Request(new URL(path + url.search, request.url), request);
-      return withSecurityHeaders(await api.fetch(apiRequest, env));
+      return withSecurityHeaders(await api.fetch(apiRequest,env,executionCtx));
     }
     return withSecurityHeaders(await env.ASSETS.fetch(request));
   },

@@ -1,0 +1,44 @@
+# Authentication and team access
+
+## Architecture
+
+Authentication is delegated to Cloudflare Access. The Worker reads the identity that Cloudflare Access has already validated via ctx.access.getIdentity(). D1 stores workspace membership, display name, role and status; this project does not store passwords or create a second session cookie.
+
+The application fails closed:
+- No Access identity → HTTP 401.
+- Authenticated identity without an active D1 membership → HTTP 403.
+- Active member → APIs are available according to their application role.
+- API writes require a same-origin request and JSON content type.
+
+Cloudflare Access protects the Worker at the edge. Protect the entire Worker (production and preview), not only a UI path. Cloudflare Zero Trust Free currently allows up to 50 users; verify the plan limit before adding a larger team.
+
+## First owner setup
+
+1. Deploy the Worker foundation.
+2. In Cloudflare Zero Trust, enable an identity provider such as One-time PIN email.
+3. Go to Workers & Pages → autonomous-sales-hq → Access → Protect this Worker behind Access.
+4. Select production and preview traffic.
+5. Create an Allow policy limited to the owner's exact sign-in email. Never use Everyone during first-owner setup.
+6. Visit the Worker URL and complete Cloudflare Access sign-in.
+7. The dashboard presents first-owner bootstrap only while D1 has no active owner. The Access identity supplies the owner email; no browser-supplied email is trusted.
+8. Complete bootstrap. A unique D1 index prevents two active owners.
+
+## Team members
+
+The owner can add admin, operator and viewer membership records in the Team view. Adding an email to D1 does not automatically make it pass Cloudflare Access. Add that exact email to the Worker's Access Allow policy before the member signs in.
+
+Roles:
+- Owner: full workspace control and member management.
+- Admin: CRM and service management; cannot manage members or transfer ownership.
+- Operator: read and update business records.
+- Viewer: read-only workspace access.
+
+The owner cannot be disabled or demoted through the team API. Owner transfer and recovery require a separate audited maintenance process.
+
+## Logout and sessions
+
+Cloudflare Access controls the authentication session and its duration. The app logout link uses /cdn-cgi/access/logout. The app does not create or store a second session token.
+
+## Local development
+
+Without Cloudflare Access, private APIs intentionally return 401. Do not weaken this guard to make local preview appear authenticated. Use Cloudflare's documented local Access identity emulation only in a non-production development environment.
