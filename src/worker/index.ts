@@ -6,6 +6,7 @@ import { validateProposalApprovalNote, validateProposalInput } from '../shared/p
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { isAllowedAgentTask } from '../shared/taskPolicy';
+import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -597,6 +598,17 @@ api.get('/crm/businesses/:id', async (c) => {
     events:events.results || [], permissions:permissions.results || [],
     deals:deals.results || [], discoveries:discoveries.results || [], latest_score:score || null,
   });
+});
+
+api.get('/crm/businesses/:id/closer-summary', async (c) => {
+  const businessId = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT id,name FROM businesses WHERE id=?').bind(businessId).first<{id:string;name:string}>();
+  if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
+  const discovery = await c.env.DB.prepare(
+    'SELECT interaction_date,decision_maker_status,interest_level,confirmed_need,requested_scope,timeline,budget_context,proposal_requested,proposal_request_evidence,next_step,follow_up_on FROM discovery_records WHERE business_id=? ORDER BY interaction_date DESC,created_at DESC LIMIT 1',
+  ).bind(businessId).first<CloserDiscovery>();
+  if (!discovery) return c.json({ error: 'DISCOVERY_REQUIRED', message: 'CLOSER needs a real recorded customer discovery interaction.' }, 409);
+  return c.json({ business, summary: buildCloserSummary(discovery) });
 });
 
 api.post('/crm/businesses/:id/discoveries', async (c) => {
