@@ -6,6 +6,7 @@ import {
   Inbox, Layers3, LogOut, Plus, Search, ShieldCheck, Sparkles,
   Users, Zap, X, RefreshCw, LockKeyhole, Globe2, BriefcaseBusiness, Settings,
 } from 'lucide-react';
+import RestaurantDemo from './RestaurantDemo';
 
 type Member = { id:string; email:string; display_name:string; role:'owner'|'admin'|'operator'|'viewer'; status:'active'|'disabled' };
 type AgencyProfile = { id:number; display_name:string; legal_name:string|null; website_url:string|null; business_email:string|null; business_phone:string|null; country_code:string; timezone:string; identity_verified:number; updated_at:string };
@@ -137,7 +138,8 @@ function AccessGate({state,onBootstrap,busy,error}:{state:AppState;onBootstrap:(
   return <div className="gate-screen"><div className="gate-card"><div className="gate-icon"><ShieldCheck size={24}/></div><h1>Cloudflare Access is required.</h1><p>This private workspace only accepts identities verified by Cloudflare Access. Protect the Worker in Cloudflare before using CRM or team features.</p><div className="gate-steps"><span>1. Deploy the Worker.</span><span>2. Protect the Worker with Access.</span><span>3. Sign in with your approved email.</span></div><a className="text-link" href="https://developers.cloudflare.com/workers/configuration/cloudflare-access/" target="_blank" rel="noreferrer">Access setup guide <Globe2 size={14}/></a></div></div>;
 }
 
-export default function App() {
+function DashboardApp() {
+  const isRestaurantDemoRoute = window.location.pathname === '/demo/restaurant-starter';
   const [auth,setAuth]=useState<AppState>('loading');
   const [member,setMember]=useState<Member|null>(null);
   const [agencyProfile,setAgencyProfile]=useState<AgencyProfile|null>(null);
@@ -301,7 +303,7 @@ export default function App() {
   }
 
   useEffect(()=>{ void checkAccess(); },[]);
-  useEffect(()=>{ if(auth==='ready') void refreshWorkspace(); },[auth,member?.id]);
+  useEffect(()=>{ if(auth==='ready'&&!isRestaurantDemoRoute) void refreshWorkspace(); },[auth,member?.id,isRestaurantDemoRoute]);
 
   async function bootstrap() {
     setLoading(true); setError('');
@@ -753,6 +755,8 @@ export default function App() {
 
   if(auth!=='ready') return <AccessGate state={auth} onBootstrap={bootstrap} busy={loading} error={error}/>;
 
+  if(isRestaurantDemoRoute) return <RestaurantDemo />;
+
   const myRole=member?.role||'viewer';
   const canManage= myRole==='owner'||myRole==='admin';
   const canManageTeam=myRole==='owner';
@@ -1188,4 +1192,10 @@ export default function App() {
 
     {showService&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowService(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="service-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">SERVICE CATALOG</div><h2 id="service-title">Add a service</h2></div><button className="icon-button" onClick={()=>setShowService(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveService} className="stack-form"><label>Service name<input required value={serviceForm.name} onChange={e=>setServiceForm({...serviceForm,name:e.target.value})}/></label><label>Category<select value={serviceForm.category} onChange={e=>setServiceForm({...serviceForm,category:e.target.value})}><option value="development">Development</option><option value="automation">Automation</option><option value="creative">Creative</option><option value="marketing">Marketing</option></select></label><label>Description<textarea value={serviceForm.description} onChange={e=>setServiceForm({...serviceForm,description:e.target.value})}/></label><div className="form-row"><label>Minimum price<input type="number" min="0" value={serviceForm.price_min} onChange={e=>setServiceForm({...serviceForm,price_min:e.target.value})}/></label><label>Maximum price<input type="number" min="0" value={serviceForm.price_max} onChange={e=>setServiceForm({...serviceForm,price_max:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowService(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Save draft'}</button></div></form></section></div>}
   </main>;
+}
+
+
+// All routes pass through the same Cloudflare Access identity check.
+export default function App() {
+  return <DashboardApp />;
 }
