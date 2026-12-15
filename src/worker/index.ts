@@ -5,6 +5,7 @@ import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput } from '../shared/proposals';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 import { hasCompleteLeadEvidence } from '../shared/scoring';
+import { isAllowedAgentTask } from '../shared/taskPolicy';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -85,7 +86,7 @@ type Member = {
 };
 type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> } };
 type AgentRow = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
-type TaskRow = { id:string; agent_id:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; idempotency_key:string; run_after:string; lease_until:string|null; attempts:number; last_error_code:string|null; claim_token:string|null; max_attempts:number; completed_at:string|null };
+type TaskRow = { id:string; agent_id:string; agent_role:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; idempotency_key:string; run_after:string; lease_until:string|null; attempts:number; last_error_code:string|null; claim_token:string|null; max_attempts:number; completed_at:string|null };
 type Variables = { identity: AccessIdentity; member: Member };
 
 const api = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -1221,7 +1222,7 @@ async function runDryRunTask(env:Bindings, task:TaskRow, now:Date):Promise<void>
   await env.DB.prepare("INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES(?,?,?,'running',?)")
     .bind(runId,task.agent_id,task.id,'Bounded dry-run started; no AI, discovery, or outbound communication.').run();
   try {
-    if (task.task_type !== 'dry_run') throw new Error('TASK_TYPE_NOT_ALLOWED');
+    if (!isAllowedAgentTask(task.agent_role,task.task_type)) throw new Error('TASK_TYPE_NOT_ALLOWED');
     const result={mode:'dry_run',agent_id:task.agent_id,task_id:task.id,processed_at:now.toISOString(),lead_discovery:'not_run',ai_calls:0,outbound_messages:0,summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.'};
     const output=JSON.stringify(result);
     const completedAt=new Date().toISOString();
@@ -1275,7 +1276,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
   const leaseUntil=new Date(scheduledAt.getTime()+120_000).toISOString();
   await env.DB.prepare("UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND task_type='dry_run' AND run_after<=? AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.task_type='dry_run' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)")
     .bind(claimToken,leaseUntil,nowIso,nowIso).run();
-  const claimed=await env.DB.prepare("SELECT * FROM tasks WHERE status='running' AND claim_token=? AND task_type='dry_run' ORDER BY priority ASC,run_after ASC")
+  const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? AND t.task_type='dry_run' ORDER BY t.priority ASC,t.run_after ASC")
     .bind(claimToken).all<TaskRow>();
   for (const task of claimed.results||[]) await runDryRunTask(env,task,scheduledAt);
 }
