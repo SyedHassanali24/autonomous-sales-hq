@@ -188,6 +188,7 @@ export default function App() {
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:''});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
+  const [registryReviewNotes,setRegistryReviewNotes]=useState<Record<string,string>>({});
   const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
   const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string}>>({});
   const [search,setSearch]=useState('');
@@ -732,15 +733,21 @@ export default function App() {
   }
 
   async function reviewRegistrySource(source:RegistrySource,status:'under_review'|'approved'|'blocked',automationAllowed=false) {
+    const reviewNotes=registryReviewNotes[source.id]||'';
+    const minimum=status==='approved'?40:20;
+    if(reviewNotes.trim().length<minimum) {
+      setError(status==='approved'?'Approval needs at least 40 characters explaining the terms and permitted use.':'Add a review reason of at least 20 characters.');
+      return;
+    }
     setLoading(true); setError(''); setSuccess('');
     try {
       await api('/compliance/sources/'+source.id,{method:'PATCH',body:JSON.stringify({
-        status,automation_allowed:automationAllowed,
-        review_notes:status==='approved'?'Reviewed by workspace owner.':status==='blocked'?'Blocked by workspace owner.':'Returned for review.',
+        status,automation_allowed:automationAllowed,review_notes:reviewNotes,
       })});
-      setSuccess('Source review status updated.');
+      setRegistryReviewNotes({...registryReviewNotes,[source.id]:''});
+      setSuccess('Source review status updated with an evidence note.');
       await refreshWorkspace();
-    } catch(e) { setError(e instanceof Error?e.message:'Could not update source review.'); }
+    } catch(e) { setError(e instanceof Error?e.message:'Could not update source.'); }
     finally { setLoading(false); }
   }
 
@@ -925,7 +932,11 @@ export default function App() {
             <div className="registry-main"><div><b>{source.name}</b><a href={source.base_url} target="_blank" rel="noreferrer">{source.base_url}</a><span>{source.source_type.replaceAll('_',' ')} · {source.access_method.replaceAll('_',' ')}</span>{source.terms_url&&<a href={source.terms_url} target="_blank" rel="noreferrer">Terms of use</a>}</div><span className={'status-chip '+source.status}>{source.status.replaceAll('_',' ')}</span></div>
             <div className="registry-meta"><span>Rate limit: {source.rate_limit_per_minute}/min</span><span>Daily quota: {source.daily_limit}</span><span>Automation: {source.automation_allowed?'enabled':'off'}</span></div>
             {canManageTeam&&<div className="registry-actions">
-              <button className="secondary-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'under_review',false)}>Review</button>
+              <label className="registry-review-note">Owner review evidence
+                <textarea value={registryReviewNotes[source.id]||''} onChange={e=>setRegistryReviewNotes({...registryReviewNotes,[source.id]:e.target.value})} placeholder="Record what terms you checked, permitted use, restrictions and why this source is suitable." rows={3} maxLength={2000}/>
+                <small>40+ characters to approve; 20+ to return or block. Generic approval notes are rejected.</small>
+              </label>
+              <button className="secondary-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'under_review',false)}>Return to review</button>
               <button className="secondary-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'approved',false)}>Approve manual use</button>
               {source.access_method==='documented_api'&&source.terms_url&&<button className="secondary-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'approved',true)}>Approve API automation</button>}
               <button className="text-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'blocked',false)}>Block source</button>
