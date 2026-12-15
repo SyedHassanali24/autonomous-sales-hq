@@ -63,10 +63,13 @@ async function getAccessIdentity(request: Request): Promise<AccessIdentity | nul
   const publicKey = await crypto.subtle.importKey(
     'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
   );
+  const signatureBytes = decodeBase64Url(parts[2]);
+  const signatureBuffer = new ArrayBuffer(signatureBytes.byteLength);
+  new Uint8Array(signatureBuffer).set(signatureBytes);
   const valid = await crypto.subtle.verify(
     'RSASSA-PKCS1-v1_5',
     publicKey,
-    decodeBase64Url(parts[2]),
+    signatureBuffer,
     new TextEncoder().encode(parts[0] + '.' + parts[1]),
   );
   if (!valid) return null;
