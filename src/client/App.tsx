@@ -9,6 +9,7 @@ import {
 type Member = { id:string; email:string; display_name:string; role:'owner'|'admin'|'operator'|'viewer'; status:'active'|'disabled' };
 type Business = { id:string; name:string; website_url:string|null; domain:string|null; industry:string; city:string|null; pipeline_stage:string; priority:string; score:number|null };
 type Service = { id:string; name:string; category:string; status:string; description:string; currency:string; price_min:number|null; price_max:number|null };
+type RegistrySource = { id:string; name:string; base_url:string; source_type:string; terms_url:string|null; access_method:string; status:'under_review'|'approved'|'blocked'; automation_allowed:number; rate_limit_per_minute:number; daily_limit:number; review_notes:string|null };
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string };
@@ -61,6 +62,7 @@ export default function App() {
   const [businesses,setBusinesses]=useState<Business[]>([]);
   const [services,setServices]=useState<Service[]>([]);
   const [team,setTeam]=useState<TeamMember[]>([]);
+  const [registrySources,setRegistrySources]=useState<RegistrySource[]>([]);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
@@ -72,6 +74,7 @@ export default function App() {
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
+  const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
   const [search,setSearch]=useState('');
   const [businessForm,setBusinessForm]=useState({name:'',website_url:'',industry:'Restaurant',city:'Karachi'});
   const [memberForm,setMemberForm]=useState({email:'',display_name:'',role:'operator'});
@@ -80,12 +83,14 @@ export default function App() {
   async function refreshWorkspace() {
     setLoading(true); setError('');
     try {
-      const [leadData,serviceData] = await Promise.all([
+      const [leadData,serviceData,sourceData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
+        api<{sources:RegistrySource[]}>('/compliance/sources'),
       ]);
       setBusinesses(leadData.businesses);
       setServices(serviceData.services);
+      setRegistrySources(sourceData.sources);
       if(member?.role==='owner'||member?.role==='admin') {
         const teamData=await api<{members:TeamMember[]}>('/team/members');
         setTeam(teamData.members);
@@ -246,6 +251,34 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+
+  async function saveRegistrySource(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/compliance/sources',{method:'POST',body:JSON.stringify({
+        ...registryForm,rate_limit_per_minute:Number(registryForm.rate_limit_per_minute),
+        daily_limit:Number(registryForm.daily_limit),
+      })});
+      setRegistryForm({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
+      setSuccess('Source added for owner review. Automation remains disabled.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not add source.'); }
+    finally { setLoading(false); }
+  }
+
+  async function reviewRegistrySource(source:RegistrySource,status:'under_review'|'approved'|'blocked',automationAllowed=false) {
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/compliance/sources/'+source.id,{method:'PATCH',body:JSON.stringify({
+        status,automation_allowed:automationAllowed,
+        review_notes:status==='approved'?'Reviewed by workspace owner.':status==='blocked'?'Blocked by workspace owner.':'Returned for review.',
+      })});
+      setSuccess('Source review status updated.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not update source review.'); }
+    finally { setLoading(false); }
+  }
+
   if(auth!=='ready') return <AccessGate state={auth} onBootstrap={bootstrap} busy={loading} error={error}/>;
 
   const myRole=member?.role||'viewer';
@@ -323,6 +356,31 @@ export default function App() {
           <div className="panel-heading"><div><div className="eyebrow">CUSTOMER RELATIONSHIPS</div><h2>Business pipeline</h2><p className="panel-subtitle">{businesses.length} business records · manual and approved-source entries</p></div><button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={16}/> Add business</button></div>
           <div className="table-toolbar"><div className="search-field"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search business, industry or city"/></div><button className="secondary-button" onClick={()=>void refreshWorkspace()}><RefreshCw size={15}/> Refresh</button></div>
           {filtered.length===0?<div className="empty-state"><Building2 size={27}/><b>No businesses found</b><span>Add your first prospect manually. Agents are still paused.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>BUSINESS</th><th>INDUSTRY</th><th>LOCATION</th><th>STAGE</th><th>PRIORITY</th></tr></thead><tbody>{filtered.map(b=><tr key={b.id}><td><button type="button" className="text-button business-open" onClick={()=>void openBusiness(b.id)}>{b.name}</button><span>{b.domain||'No website added'}</span></td><td>{b.industry}</td><td>{b.city||'—'}</td><td><select value={b.pipeline_stage} onChange={e=>void updateStage(b.id,e.target.value)} disabled={myRole==='viewer'}>{['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed'].map(s=><option value={s} key={s}>{s.replace('_',' ')}</option>)}</select></td><td><span className={'priority '+b.priority}>{b.priority}</span></td></tr>)}</tbody></table></div>}
+        </section>}
+
+
+        {section==='Compliance'&&<section className="panel data-panel">
+          <div className="panel-heading"><div><div className="eyebrow">PERMITTED DATA GOVERNANCE</div><h2>Source registry</h2><p className="panel-subtitle">Only owner-approved documented APIs may later be enabled for automated discovery.</p></div><span className="count-pill">{registrySources.length} SOURCES</span></div>
+          <div className="safety-note"><ShieldCheck size={17}/><span>New sources start under review. Public availability alone does not grant commercial reuse or marketing permission.</span></div>
+          {registrySources.length===0?<div className="empty-state"><Globe2 size={28}/><b>No sources registered</b><span>Add a source and review its terms before any discovery adapter is connected.</span></div>:<div className="registry-list">{registrySources.map(source=><article className="registry-card" key={source.id}>
+            <div className="registry-main"><div><b>{source.name}</b><a href={source.base_url} target="_blank" rel="noreferrer">{source.base_url}</a><span>{source.source_type.replaceAll('_',' ')} · {source.access_method.replaceAll('_',' ')}</span>{source.terms_url&&<a href={source.terms_url} target="_blank" rel="noreferrer">Terms of use</a>}</div><span className={'status-chip '+source.status}>{source.status.replaceAll('_',' ')}</span></div>
+            <div className="registry-meta"><span>Rate limit: {source.rate_limit_per_minute}/min</span><span>Daily quota: {source.daily_limit}</span><span>Automation: {source.automation_allowed?'enabled':'off'}</span></div>
+            {canManageTeam&&<div className="registry-actions">
+              <button className="secondary-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'under_review',false)}>Review</button>
+              <button className="secondary-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'approved',false)}>Approve manual use</button>
+              {source.access_method==='documented_api'&&source.terms_url&&<button className="secondary-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'approved',true)}>Approve API automation</button>}
+              <button className="text-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'blocked',false)}>Block source</button>
+            </div>}
+          </article>)}</div>}
+          {myRole==='owner'&&<form className="registry-form" onSubmit={saveRegistrySource}>
+            <div className="detail-section-heading"><h3>Register a source</h3><span>Owner only</span></div>
+            <div className="form-row"><label>Source name<input required value={registryForm.name} onChange={e=>setRegistryForm({...registryForm,name:e.target.value})} placeholder="Official website / directory"/></label><label>Base URL<input type="url" required value={registryForm.base_url} onChange={e=>setRegistryForm({...registryForm,base_url:e.target.value})} placeholder="https://example.org"/></label></div>
+            <div className="form-row"><label>Source type<select value={registryForm.source_type} onChange={e=>setRegistryForm({...registryForm,source_type:e.target.value})}><option value="official_website">Official website</option><option value="directory">Business directory</option><option value="open_dataset">Open dataset</option><option value="referral">Referral source</option><option value="manual_import">Manual import</option><option value="search_api">Search API</option></select></label><label>Access method<select value={registryForm.access_method} onChange={e=>setRegistryForm({...registryForm,access_method:e.target.value})}><option value="manual_research">Manual research</option><option value="documented_api">Documented API</option><option value="owner_provided">Owner provided</option><option value="manual_import">Manual import</option></select></label></div>
+            <label>Terms / usage policy URL (required for documented API)<input type="url" value={registryForm.terms_url} onChange={e=>setRegistryForm({...registryForm,terms_url:e.target.value})} placeholder="https://example.org/terms"/></label>
+            <div className="form-row"><label>Rate limit per minute<input type="number" min="1" max="60" value={registryForm.rate_limit_per_minute} onChange={e=>setRegistryForm({...registryForm,rate_limit_per_minute:e.target.value})}/></label><label>Daily item limit<input type="number" min="0" max="1000" value={registryForm.daily_limit} onChange={e=>setRegistryForm({...registryForm,daily_limit:e.target.value})}/></label></div>
+            <p className="form-hint">Registration does not approve a source. It starts under review with automation disabled. Approving automation requires a documented API and an HTTPS terms URL.</p>
+            <button className="primary-button" disabled={loading}><Plus size={15}/> Register source for review</button>
+          </form>}
         </section>}
 
         {section==='Services'&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WHAT YOUR AGENCY SELLS</div><h2>Service catalog</h2><p className="panel-subtitle">All new services are saved as drafts until reviewed.</p></div>{canManage&&<button className="primary-button" onClick={()=>setShowService(true)}><Plus size={16}/> Add service</button>}</div><div className="service-grid">{services.map(s=><article className="service-card" key={s.id}><div className="service-top"><span className="service-icon"><BriefcaseBusiness size={17}/></span><span className={'status-chip '+s.status}>{s.status}</span></div><h3>{s.name}</h3><p>{s.description}</p><span className="service-category">{s.category}</span></article>)}</div></section>}

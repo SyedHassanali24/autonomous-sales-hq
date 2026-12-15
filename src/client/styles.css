@@ -105,3 +105,18 @@
 @media(max-width:760px){.detail-modal{padding:15px}.score-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail-summary{grid-template-columns:1fr 1fr 1fr}.detail-list-row{align-items:flex-start;flex-direction:column}}
 
 .permission-section .form-hint{margin-bottom:4px}
+
+.safety-note{display:flex;align-items:center;gap:10px;border:1px solid rgba(139,124,255,.22);background:rgba(139,124,255,.06);border-radius:8px;color:#aab5cb;padding:11px;font-size:10px;line-height:1.5;margin:15px 0}
+.registry-list{display:grid;gap:10px;margin:16px 0}
+.registry-card{border:1px solid #2b354a;background:#0c1423;border-radius:10px;padding:14px}
+.registry-main{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.registry-main>div{display:grid;gap:5px;min-width:0}
+.registry-main b{font-size:11px;color:#e5ebf6}
+.registry-main a{font-size:9px;color:#a99eff;overflow-wrap:anywhere}
+.registry-main span{font-size:9px;color:#8693a9;text-transform:capitalize}
+.registry-meta{display:flex;flex-wrap:wrap;gap:15px;margin-top:12px;color:#8b98af;font-size:9px}
+.registry-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.registry-actions .secondary-button{padding:7px 9px;font-size:9px}
+.registry-form{border:1px solid #2a354b;background:rgba(9,15,27,.55);border-radius:10px;padding:15px;margin-top:20px;display:grid;gap:12px}
+.registry-form label{display:grid;gap:6px;color:#9aa7bd;font-size:9px}
+.registry-form input,.registry-form select{width:100%;min-width:0;border:1px solid #303b53;background:#0b1322;color:#e5ebf6;border-radius:7px;padding:9px;font-size:10px}
