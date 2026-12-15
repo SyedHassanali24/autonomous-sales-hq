@@ -4,6 +4,8 @@ ALTER TABLE deals ADD COLUMN payment_evidence_ref TEXT;
 ALTER TABLE deals ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'unverified';
 ALTER TABLE deals ADD COLUMN verified_by_member_id TEXT REFERENCES members(id);
 ALTER TABLE deals ADD COLUMN verified_at TEXT;
+ALTER TABLE deals ADD COLUMN created_at TEXT;
+UPDATE deals SET created_at=COALESCE(paid_at,CURRENT_TIMESTAMP) WHERE created_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_deals_business_status ON deals(business_id,status,created_at);
 

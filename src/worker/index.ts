@@ -643,7 +643,7 @@ api.post('/crm/businesses/:id/deals', async (c) => {
   }
   const id=crypto.randomUUID();
   await c.env.DB.prepare(
-    "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status) VALUES(?,?,?,'pending_payment',?,?,?,'unverified')",
+    "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) VALUES(?,?,?,'pending_payment',?,?,?,'unverified',CURRENT_TIMESTAMP)",
   ).bind(id,businessId,proposalId,body.value_minor,currency,body.customer_acceptance_ref.trim()).run();
   await c.env.DB.prepare("UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(businessId).run();
   await c.env.DB.prepare(
@@ -664,7 +664,7 @@ api.post('/crm/deals/:id/verify-payment', async (c) => {
   if(deal.status==='won') return c.json({error:'DEAL_ALREADY_VERIFIED'},409);
   const body=await readJsonObject(c.req.raw);
   if(!body || typeof body.payment_evidence_ref!=='string') return c.json({error:'PAYMENT_EVIDENCE_REQUIRED'},400);
-  const paidAt=typeof body.paid_at==='string'?body.paid_at:new Date().toISOString();
+  const paidAt=typeof body.paid_at==='string' && body.paid_at.trim()?body.paid_at:new Date().toISOString();
   const complete=isSaleVerificationComplete({
     acceptanceReference:deal.customer_acceptance_ref||'',
     paymentEvidenceReference:body.payment_evidence_ref,
