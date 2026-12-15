@@ -74,8 +74,12 @@ describe('Cloudflare Access JWT verification', () => {
     const fetcher = jwksFetcher(pair);
     const expired = await signedToken(issuer, 'app', pair, { exp: Math.floor(Date.now() / 1000) - 1 });
     const future = await signedToken(issuer, 'app', pair, { nbf: Math.floor(Date.now() / 1000) + 60 });
+    const malformedNbfString = await signedToken(issuer, 'app', pair, { nbf: 'not-a-number' });
+    const malformedNbfNull = await signedToken(issuer, 'app', pair, { nbf: null });
     await expect(verifyCloudflareAccessJwt(expired, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
     await expect(verifyCloudflareAccessJwt(future, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(malformedNbfString, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(malformedNbfNull, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
   });
 
   it('rejects a token whose signature does not match the issuer signing key', async () => {
