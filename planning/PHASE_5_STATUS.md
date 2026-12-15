@@ -7,9 +7,14 @@
 - Optional columns: `city`, `website_url`, `country_code`, `business_email`, `business_phone`, `source_url`.
 - Quoted commas, escaped quotes, UTF-8 BOM and CRLF input are supported.
 - Existing businesses and duplicates within the same batch are skipped.
-- Each batch and business record retain import provenance.
+- Each batch, business record and audit event retain import provenance.
+- The import records and its audit event are committed together in one D1 batch.
 - Imported contact permission remains unknown; records are not eligible for outbound contact merely because a public email or phone is present.
 - No email, WhatsApp, phone call, AI discovery or customer message is triggered by import.
 
 ## Verification state
-Implementation source is prepared in this change. D1 migration `0007_manual_csv_import_provenance` must only be applied after the matching `main` commit passes CI. The Worker is not considered live until the separate Cloudflare deployment and Access gates are completed.
+- Manual CSV implementation is on `main`; CI passed TypeScript checks, unit tests and the Cloudflare production build on commit `5e3ee4d985e924875065b3e0894941c975c102a4`.
+- D1 migration `0007_manual_csv_import_provenance` was applied and verified on 2026-12-15. Its recorded checksum matches the migration blob in GitHub.
+- The D1 `lead_import_batches` table and `businesses.import_batch_id` column are present.
+- Agent and outbound global pauses remain enabled; no agents are enabled and no lead import batches have been created.
+- The Worker is not considered live until the separate Cloudflare deployment and Access gates are completed.

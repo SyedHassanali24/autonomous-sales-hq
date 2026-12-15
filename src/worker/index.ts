@@ -396,10 +396,11 @@ api.post('/crm/import/manual', async (c) => {
     }
   }
 
+  statements.push(c.env.DB.prepare(AUDIT_INSERT).bind(
+    crypto.randomUUID(),actor.id,'business_csv_imported','lead_import_batch',batchId,
+    JSON.stringify({total_rows:totalRows,created_rows:prepared.length,duplicate_rows:duplicateCount,invalid_rows:invalidCount}),
+  ));
   await c.env.DB.batch(statements);
-  await audit(c.env.DB,actor,'business_csv_imported','lead_import_batch',batchId,{
-    total_rows:totalRows,created_rows:prepared.length,duplicate_rows:duplicateCount,invalid_rows:invalidCount,
-  });
   return c.json({
     id:batchId,total_rows:totalRows,created_count:prepared.length,
     duplicate_count:duplicateCount,invalid_count:invalidCount,
