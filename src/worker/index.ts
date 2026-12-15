@@ -47,10 +47,10 @@ function parseWebsite(value: unknown): { url: string | null; domain: string | nu
 }
 async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
   const length = Number(request.headers.get('content-length') || 0);
-  if (length > 16_384) return null;
+  if (length > 65_536) return null;
   try {
     const text = await request.text();
-    if (!text || text.length > 16_384) return null;
+    if (!text || text.length > 65_536) return null;
     const value: unknown = JSON.parse(text);
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch { return null; }
@@ -92,7 +92,7 @@ api.use('*', async (c, next) => {
     if (c.req.method !== 'DELETE' && !c.req.header('content-type')?.toLowerCase().includes('application/json')) {
       return c.json({ error: 'JSON_CONTENT_TYPE_REQUIRED' }, 400);
     }
-    if (Number(c.req.header('content-length') || 0) > 16_384) return c.json({ error: 'REQUEST_TOO_LARGE' }, 413);
+    if (Number(c.req.header('content-length') || 0) > 65_536) return c.json({ error: 'REQUEST_TOO_LARGE' }, 413);
   }
   return next();
 });
@@ -247,6 +247,164 @@ api.patch('/services/:id', async (c) => {
   await c.env.DB.prepare('UPDATE services SET ' + updates.join(',') + ' WHERE id=?').bind(...values).run();
   await audit(c.env.DB, actor, 'service_updated', 'service', id, { fields: updates.map((x) => x.split('=')[0]) });
   return c.json({ success: true });
+});
+
+
+api.get('/crm/imports', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const result = await c.env.DB.prepare(
+    'SELECT id,file_name,source_description,total_rows,created_rows,duplicate_rows,invalid_rows,created_at FROM lead_import_batches ORDER BY created_at DESC LIMIT 20',
+  ).all();
+  return c.json({ imports: result.results || [] });
+});
+
+api.post('/crm/import/manual', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const body = await readJsonObject(c.req.raw);
+  if (!body || !Array.isArray(body.rows) || body.rows.length < 1 || body.rows.length > 15) {
+    return c.json({ error: 'CSV_ROWS_MUST_BE_BETWEEN_1_AND_15' }, 400);
+  }
+  const fileName = validText(body.file_name, 1, 120)
+    ? body.file_name.trim().replace(/[\\/]/g, '_')
+    : 'business-import.csv';
+  const sourceDescription = typeof body.source_description === 'string' && body.source_description.trim().length
+    ? body.source_description.trim().slice(0, 240)
+    : null;
+
+  type ImportRow = {
+    name: string; normalizedName: string; industry: string; city: string | null;
+    country: string; websiteUrl: string | null; domain: string | null;
+    email: string | null; phone: string | null; sourceUrl: string | null;
+  };
+  const prepared: ImportRow[] = [];
+  const seenDomains = new Set<string>();
+  const seenIdentities = new Set<string>();
+  let duplicateCount = 0;
+  let invalidCount = 0;
+
+  for (const raw of body.rows as unknown[]) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      invalidCount++;
+      continue;
+    }
+    const row = raw as Record<string, unknown>;
+    if (!validText(row.name, 2, 120) || !validText(row.industry, 2, 80)) {
+      invalidCount++;
+      continue;
+    }
+    const name = row.name.trim();
+    const normalizedName = name.toLowerCase();
+    const industry = row.industry.trim();
+    const city = typeof row.city === 'string' && row.city.trim() ? row.city.trim() : null;
+    if (city && !validText(city, 2, 100)) {
+      invalidCount++;
+      continue;
+    }
+    const country = typeof row.country_code === 'string' && /^[A-Z]{2}$/i.test(row.country_code.trim())
+      ? row.country_code.trim().toUpperCase()
+      : 'PK';
+    const website = parseWebsite(row.website_url);
+    if (!website) {
+      invalidCount++;
+      continue;
+    }
+    const email = typeof row.business_email === 'string' && row.business_email.trim()
+      ? row.business_email.trim().toLowerCase()
+      : null;
+    const phone = typeof row.business_phone === 'string' && row.business_phone.trim()
+      ? row.business_phone.trim()
+      : null;
+    if ((email && !validEmail(email)) || (phone && (phone.length < 7 || phone.length > 40))) {
+      invalidCount++;
+      continue;
+    }
+
+    let sourceUrl: string | null = null;
+    if (typeof row.source_url === 'string' && row.source_url.trim()) {
+      try {
+        const parsed = new URL(row.source_url.trim());
+        if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.')) {
+          invalidCount++;
+          continue;
+        }
+        sourceUrl = parsed.toString();
+      } catch {
+        invalidCount++;
+        continue;
+      }
+    } else if (website.url?.startsWith('https://')) {
+      sourceUrl = website.url;
+    }
+
+    const identityKey = normalizedName + '|' + (city || '').toLowerCase() + '|' + country;
+    if ((website.domain && seenDomains.has(website.domain)) || seenIdentities.has(identityKey)) {
+      duplicateCount++;
+      continue;
+    }
+    const existing = await c.env.DB.prepare(
+      "SELECT id FROM businesses WHERE (? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?) LIMIT 1",
+    ).bind(website.domain, website.domain, normalizedName, city, country).first<{id:string}>();
+    if (existing) {
+      duplicateCount++;
+      seenIdentities.add(identityKey);
+      if (website.domain) seenDomains.add(website.domain);
+      continue;
+    }
+    seenIdentities.add(identityKey);
+    if (website.domain) seenDomains.add(website.domain);
+    prepared.push({
+      name, normalizedName, industry, city, country,
+      websiteUrl: website.url, domain: website.domain,
+      email, phone, sourceUrl,
+    });
+  }
+
+  const totalRows = body.rows.length;
+  const batchId = crypto.randomUUID();
+  const statements: D1PreparedStatement[] = [
+    c.env.DB.prepare(
+      'INSERT INTO lead_import_batches(id,file_name,source_description,total_rows,created_rows,duplicate_rows,invalid_rows,imported_by_member_id) VALUES(?,?,?,?,?,?,?,?)',
+    ).bind(batchId,fileName,sourceDescription,totalRows,prepared.length,duplicateCount,invalidCount,actor.id),
+  ];
+
+  for (const row of prepared) {
+    const businessId = crypto.randomUUID();
+    statements.push(c.env.DB.prepare(
+      'INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority,import_batch_id) VALUES(?,?,?,?,?,?,?,?,\'new\',\'low\',?)',
+    ).bind(businessId,row.name,row.normalizedName,row.domain,row.websiteUrl,row.industry,row.city,row.country,batchId));
+    statements.push(c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'imported',?)",
+    ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({
+      import_batch_id:batchId, file_name:fileName, source_description:sourceDescription,
+      contact_permission:'unknown', source_status:'unverified',
+    })));
+    if (row.email || row.phone) {
+      statements.push(c.env.DB.prepare(
+        'INSERT INTO contacts(id,business_id,business_email,business_phone,public_source_url) VALUES(?,?,?,?,?)',
+      ).bind(crypto.randomUUID(),businessId,row.email,row.phone,row.sourceUrl));
+    }
+    if (row.sourceUrl) {
+      statements.push(c.env.DB.prepare(
+        "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status) VALUES(?,?,?,?,'manual_import',?,'unverified')",
+      ).bind(
+        crypto.randomUUID(),businessId,row.sourceUrl,
+        ('CSV import · ' + fileName).slice(0,120),
+        sourceDescription || 'Imported from a manually supplied CSV; not independently verified.',
+      ));
+    }
+  }
+
+  await c.env.DB.batch(statements);
+  await audit(c.env.DB,actor,'business_csv_imported','lead_import_batch',batchId,{
+    total_rows:totalRows,created_rows:prepared.length,duplicate_rows:duplicateCount,invalid_rows:invalidCount,
+  });
+  return c.json({
+    id:batchId,total_rows:totalRows,created_count:prepared.length,
+    duplicate_count:duplicateCount,invalid_count:invalidCount,
+    note:'Manual import only. No message was sent; contact permissions remain unknown.',
+  },201);
 });
 
 api.get('/crm/businesses', async (c) => {

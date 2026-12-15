@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { parseBusinessCsv } from '../shared/csv';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
   CirclePause, Command, Compass, FileText, Gauge, Handshake,
@@ -21,6 +22,7 @@ type Overview = {total_businesses:number;qualified_businesses:number;open_opport
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; run_after:string; attempts:number; max_attempts:number; last_error_code:string|null; completed_at:string|null };
 type SchedulerStatus = { globally_paused:boolean; enabled_agents:number; queued:number; running:number; succeeded:number; failed:number; mode:string; cron_interval_minutes:number };
+type ImportBatch = { id:string; file_name:string; source_description:string|null; total_rows:number; created_rows:number; duplicate_rows:number; invalid_rows:number; created_at:string };
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';
 
 async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -85,6 +87,12 @@ export default function App() {
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
   const [showBusiness,setShowBusiness]=useState(false);
+  const [showImport,setShowImport]=useState(false);
+  const [importFileName,setImportFileName]=useState('');
+  const [importSourceDescription,setImportSourceDescription]=useState('Owner-provided business list');
+  const [importPreview,setImportPreview]=useState<ReturnType<typeof parseBusinessCsv>|null>(null);
+  const [importError,setImportError]=useState('');
+  const [importBatches,setImportBatches]=useState<ImportBatch[]>([]);
   const [showMember,setShowMember]=useState(false);
   const [showService,setShowService]=useState(false);
   const [businessDetail,setBusinessDetail]=useState<BusinessDetail|null>(null);
@@ -126,8 +134,12 @@ export default function App() {
       }));
       setPackageMap(Object.fromEntries(packageResults));
       if(member?.role==='owner'||member?.role==='admin') {
-        const teamData=await api<{members:TeamMember[]}>('/team/members');
+        const [teamData,importData]=await Promise.all([
+          api<{members:TeamMember[]}>('/team/members'),
+          api<{imports:ImportBatch[]}>('/crm/imports'),
+        ]);
         setTeam(teamData.members);
+        setImportBatches(importData.imports);
       }
     } catch(e) { setError(e instanceof Error?e.message:'Could not load workspace data.'); }
     finally { setLoading(false); }
@@ -159,6 +171,45 @@ export default function App() {
       setMember(result.member); setAuth('ready');
     } catch(e) { setError(e instanceof Error?e.message:'Owner setup failed.'); }
     finally { setLoading(false); }
+  }
+
+
+  async function chooseImportFile(file:File|null) {
+    setImportError('');
+    setImportPreview(null);
+    setImportFileName('');
+    if(!file) return;
+    if(!file.name.toLowerCase().endsWith('.csv')) { setImportError('Please choose a .csv file.'); return; }
+    if(file.size>65_536) { setImportError('CSV file must be 64 KB or smaller.'); return; }
+    try {
+      const parsed=parseBusinessCsv(await file.text());
+      setImportFileName(file.name.slice(0,120));
+      setImportPreview(parsed);
+    } catch(e) {
+      setImportError(e instanceof Error?e.message:'Could not read this CSV file.');
+    }
+  }
+
+  async function submitCsvImport(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!importPreview || !importFileName) return;
+    setLoading(true); setError(''); setSuccess(''); setImportError('');
+    try {
+      const result=await api<{created_count:number;duplicate_count:number;invalid_count:number}>('/crm/import/manual',{
+        method:'POST',
+        body:JSON.stringify({
+          file_name:importFileName,
+          source_description:importSourceDescription,
+          rows:importPreview.rows,
+        }),
+      });
+      setSuccess(`CSV import complete: ${result.created_count} added, ${result.duplicate_count} duplicates skipped, ${result.invalid_count} invalid rows skipped. No messages were sent.`);
+      setShowImport(false);
+      setImportPreview(null); setImportFileName('');
+      await refreshWorkspace();
+    } catch(e) {
+      setImportError(e instanceof Error?e.message:'CSV import failed.');
+    } finally { setLoading(false); }
   }
 
   async function saveBusiness(event:FormEvent<HTMLFormElement>) {
@@ -560,9 +611,10 @@ export default function App() {
         </section>}
 
         {section==='Leads & CRM'&&<section className="panel data-panel">
-          <div className="panel-heading"><div><div className="eyebrow">CUSTOMER RELATIONSHIPS</div><h2>Business pipeline</h2><p className="panel-subtitle">{businesses.length} business records · manual and approved-source entries</p></div><button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={16}/> Add business</button></div>
+          <div className="panel-heading"><div><div className="eyebrow">CUSTOMER RELATIONSHIPS</div><h2>Business pipeline</h2><p className="panel-subtitle">{businesses.length} business records · manual and approved-source entries</p></div><div className="crm-actions">{canManage&&<button className="secondary-button" onClick={()=>{setImportError('');setImportPreview(null);setShowImport(true);}}><FileText size={15}/> Import CSV</button>}<button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={16}/> Add business</button></div></div>
           <div className="table-toolbar"><div className="search-field"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search business, industry or city"/></div><button className="secondary-button" onClick={()=>void refreshWorkspace()}><RefreshCw size={15}/> Refresh</button></div>
           {filtered.length===0?<div className="empty-state"><Building2 size={27}/><b>No businesses found</b><span>Add your first prospect manually. Agents are still paused.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>BUSINESS</th><th>INDUSTRY</th><th>LOCATION</th><th>STAGE</th><th>PRIORITY</th></tr></thead><tbody>{filtered.map(b=><tr key={b.id}><td><button type="button" className="text-button business-open" onClick={()=>void openBusiness(b.id)}>{b.name}</button><span>{b.domain||'No website added'}</span></td><td>{b.industry}</td><td>{b.city||'—'}</td><td><select value={b.pipeline_stage} onChange={e=>void updateStage(b.id,e.target.value)} disabled={myRole==='viewer'}>{['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed'].map(s=><option value={s} key={s}>{s.replace('_',' ')}</option>)}</select></td><td><span className={'priority '+b.priority}>{b.priority}</span></td></tr>)}</tbody></table></div>}
+          {canManage&&<div className="import-history"><div className="detail-section-heading"><h3>Recent CSV imports</h3><span>{importBatches.length} batches</span></div>{importBatches.length===0?<p className="muted">No CSV imports yet.</p>:<div className="import-history-list">{importBatches.slice(0,5).map(batch=><div className="import-history-row" key={batch.id}><div><b>{batch.file_name}</b><span>{batch.created_at}{batch.source_description?' · '+batch.source_description:''}</span></div><span>{batch.created_rows} added · {batch.duplicate_rows} duplicates · {batch.invalid_rows} invalid</span></div>)}</div>}</div>}
         </section>}
 
 
@@ -599,6 +651,20 @@ export default function App() {
         <footer><span><Command size={14}/> AUTONOMOUS SALES HQ</span><span>FREE-FIRST · ACCESS-PROTECTED · HUMAN-SUPERVISED</span><span>PHASE 2</span></footer>
       </div>
     </section>
+
+
+    {showImport&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowImport(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="csv-import-title" onClick={e=>e.stopPropagation()}>
+      <div className="modal-heading"><div><div className="eyebrow">MANUAL LEAD INTAKE · OWNER / ADMIN</div><h2 id="csv-import-title">Import businesses from CSV</h2><p className="panel-subtitle">No discovery automation or customer outreach is triggered.</p></div><button className="icon-button" onClick={()=>setShowImport(false)} aria-label="Close"><X size={17}/></button></div>
+      <form className="stack-form" onSubmit={submitCsvImport}>
+        <label>CSV file<input type="file" accept=".csv,text/csv" onChange={e=>void chooseImportFile(e.currentTarget.files?.[0]||null)}/></label>
+        {importFileName&&<p className="form-hint">Selected: {importFileName} · {importPreview?.totalRows||0} data rows</p>}
+        <label>Source description<input maxLength={240} value={importSourceDescription} onChange={e=>setImportSourceDescription(e.target.value)} placeholder="Owner-provided business list"/></label>
+        {importPreview&&<div className="csv-preview"><b>{importPreview.totalRows} rows detected</b><span>Rows with missing or invalid fields and duplicate businesses will be skipped and counted in the result.</span><span>Required columns: name, industry.</span><span>Optional: city, website_url, country_code, business_email, business_phone, source_url.</span></div>}
+        {importError&&<div className="form-error">{importError}</div>}
+        <p className="form-hint">Maximum 15 rows per batch and 64 KB per file. Imported contacts retain unknown permission status. A public email or phone is not consent.</p>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowImport(false)}>Cancel</button><button className="primary-button" disabled={loading||!importPreview||importPreview.totalRows===0}>{loading?'Importing…':'Import CSV'}</button></div>
+      </form>
+    </section></div>}
 
     {showBusiness&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowBusiness(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="business-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">NEW CRM RECORD</div><h2 id="business-title">Add a business</h2></div><button className="icon-button" onClick={()=>setShowBusiness(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveBusiness} className="stack-form"><label>Business name<input required minLength={2} value={businessForm.name} onChange={e=>setBusinessForm({...businessForm,name:e.target.value})}/></label><label>Website (optional)<input value={businessForm.website_url} onChange={e=>setBusinessForm({...businessForm,website_url:e.target.value})} placeholder="https://example.com"/></label><div className="form-row"><label>Industry<input required value={businessForm.industry} onChange={e=>setBusinessForm({...businessForm,industry:e.target.value})}/></label><label>City<input value={businessForm.city} onChange={e=>setBusinessForm({...businessForm,city:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowBusiness(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Save business'}</button></div></form></section></div>}
 

@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { parseBusinessCsv } from '../src/shared/csv';
+
+describe('manual business CSV parser', () => {
+  it('supports quoted commas, escaped quotes, BOM and CRLF', () => {
+    const csv = '\uFEFFname,industry,city,website_url,business_email\r\n"Harbour, House","Cafe","Karachi",https://harbour.example,"hello@example.com"\r\n"Quote ""Room""","Restaurant","Lahore",https://quote.example,';
+    const parsed = parseBusinessCsv(csv);
+    expect(parsed.totalRows).toBe(2);
+    expect(parsed.rows[0].name).toBe('Harbour, House');
+    expect(parsed.rows[1].name).toBe('Quote "Room"');
+    expect(parsed.rows[0].business_email).toBe('hello@example.com');
+  });
+
+  it('maps supported aliases and leaves omitted optional columns empty', () => {
+    const parsed = parseBusinessCsv('company,category,town,phone\nCafe One,Cafe,Karachi,+923001234567');
+    expect(parsed.rows[0]).toMatchObject({
+      name:'Cafe One',industry:'Cafe',city:'Karachi',
+      business_phone:'+923001234567',website_url:'',source_url:'',
+    });
+  });
+
+  it('rejects missing required headers and malformed quotes', () => {
+    expect(() => parseBusinessCsv('name,city\nCafe One,Karachi')).toThrow('CSV_REQUIRED_HEADERS_MISSING');
+    expect(() => parseBusinessCsv('name,industry\n"Unclosed,Cafe')).toThrow('CSV_UNCLOSED_QUOTE');
+    expect(() => parseBusinessCsv('name,industry\nCafe "One,Cafe')).toThrow('CSV_INVALID_QUOTE');
+  });
+
+  it('rejects files above the size and row limits', () => {
+    expect(() => parseBusinessCsv('name,industry\n' + 'x'.repeat(65_536))).toThrow('CSV_FILE_TOO_LARGE');
+    const rows = Array.from({length:16},(_,i)=>'Cafe '+i+',Restaurant').join('\n');
+    expect(() => parseBusinessCsv('name,industry\n' + rows)).toThrow('CSV_TOO_MANY_ROWS');
+  });
+
+  it('keeps incomplete rows for server-side validation instead of silently importing them', () => {
+    const parsed = parseBusinessCsv('name,industry,city\nCafe One,Restaurant,Karachi\n,');
+    expect(parsed.totalRows).toBe(2);
+    expect(parsed.rows[1].name).toBe('');
+    expect(parsed.rows[1].industry).toBe('');
+  });
+});
