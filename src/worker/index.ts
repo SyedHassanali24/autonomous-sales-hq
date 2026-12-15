@@ -359,6 +359,156 @@ api.patch('/crm/businesses/:id', async (c) => {
   return c.json({ success: true });
 });
 
+
+api.post('/crm/businesses/:id/contacts', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const businessId = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT id FROM businesses WHERE id=?').bind(businessId).first();
+  if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  const email = typeof body.business_email === 'string' ? body.business_email.trim().toLowerCase() : null;
+  const phone = typeof body.business_phone === 'string' ? body.business_phone.trim() : null;
+  if (!email && !phone) return c.json({ error: 'BUSINESS_EMAIL_OR_PHONE_REQUIRED' }, 400);
+  if (email && !validEmail(email)) return c.json({ error: 'INVALID_BUSINESS_EMAIL' }, 400);
+  if (phone && (phone.length < 7 || phone.length > 40)) return c.json({ error: 'INVALID_BUSINESS_PHONE' }, 400);
+  if (body.display_name !== undefined && body.display_name !== null && !validText(body.display_name, 2, 120)) return c.json({ error: 'INVALID_CONTACT_NAME' }, 400);
+  if (body.role_title !== undefined && body.role_title !== null && !validText(body.role_title, 2, 100)) return c.json({ error: 'INVALID_CONTACT_ROLE' }, 400);
+  let sourceUrl: string | null = null;
+  if (body.public_source_url !== undefined && body.public_source_url !== null && body.public_source_url !== '') {
+    if (typeof body.public_source_url !== 'string' || body.public_source_url.length > 500) return c.json({ error: 'INVALID_SOURCE_URL' }, 400);
+    try {
+      const parsed = new URL(body.public_source_url);
+      if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.')) return c.json({ error: 'SOURCE_URL_MUST_BE_HTTPS' }, 400);
+      sourceUrl = parsed.toString();
+    } catch { return c.json({ error: 'INVALID_SOURCE_URL' }, 400); }
+  }
+  const id = crypto.randomUUID();
+  try {
+    await c.env.DB.prepare(
+      'INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES(?,?,?,?,?,?,?)',
+    ).bind(
+      id,businessId,
+      typeof body.display_name === 'string' ? body.display_name.trim() : null,
+      typeof body.role_title === 'string' ? body.role_title.trim() : null,
+      email,phone,sourceUrl,
+    ).run();
+  } catch { return c.json({ error: 'CONTACT_ALREADY_EXISTS_OR_INVALID' }, 409); }
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'contact_added',?)",
+  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({contact_id:id,has_email:!!email,has_phone:!!phone})).run();
+  await audit(c.env.DB,actor,'contact_added','contact',id,{business_id:businessId});
+  return c.json({id,business_id:businessId,contact_permission:'unknown'},201);
+});
+
+api.post('/crm/businesses/:id/sources', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const businessId = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT id FROM businesses WHERE id=?').bind(businessId).first();
+  if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
+  const body = await readJsonObject(c.req.raw);
+  if (!body || !validText(body.source_name,2,120) || !validText(body.collection_method,3,50)) {
+    return c.json({ error: 'SOURCE_NAME_AND_METHOD_REQUIRED' }, 400);
+  }
+  if (typeof body.source_url !== 'string' || body.source_url.length > 1000) return c.json({ error: 'SOURCE_URL_REQUIRED' }, 400);
+  let sourceUrl: URL;
+  try {
+    sourceUrl = new URL(body.source_url);
+    if (!['https:','http:'].includes(sourceUrl.protocol) || !sourceUrl.hostname.includes('.')) return c.json({ error: 'INVALID_SOURCE_URL' }, 400);
+    sourceUrl.hash = '';
+  } catch { return c.json({ error: 'INVALID_SOURCE_URL' }, 400); }
+  if (!['manual','owner_provided','permitted_public_page','referral'].includes(body.collection_method)) {
+    return c.json({ error: 'INVALID_COLLECTION_METHOD' }, 400);
+  }
+  if (body.evidence_summary !== undefined && body.evidence_summary !== null && (typeof body.evidence_summary !== 'string' || body.evidence_summary.length > 2000)) {
+    return c.json({ error: 'INVALID_EVIDENCE_SUMMARY' }, 400);
+  }
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare(
+    "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status) VALUES(?,?,?,?,?,?,'unverified')",
+  ).bind(id,businessId,sourceUrl.toString(),body.source_name.trim(),body.collection_method,typeof body.evidence_summary === 'string' ? body.evidence_summary.trim() : null).run();
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'source_added',?)",
+  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:id,status:'unverified'})).run();
+  await audit(c.env.DB,actor,'source_added','source',id,{business_id:businessId,method:body.collection_method});
+  return c.json({id,business_id:businessId,status:'unverified'},201);
+});
+
+api.post('/crm/businesses/:id/score', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const businessId = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT id FROM businesses WHERE id=?').bind(businessId).first();
+  if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
+  const body = await readJsonObject(c.req.raw);
+  const fields = ['needFit','businessPotential','digitalGap','contactability','marketFit'] as const;
+  if (!body || fields.some(field => typeof body[field] !== 'number' || !Number.isFinite(body[field]) || Number(body[field]) < 0 || Number(body[field]) > 100)) {
+    return c.json({ error: 'ALL_SCORE_FACTORS_MUST_BE_NUMBERS_FROM_0_TO_100' }, 400);
+  }
+  const factors = {
+    needFit:Number(body.needFit),
+    businessPotential:Number(body.businessPotential),
+    digitalGap:Number(body.digitalGap),
+    contactability:Number(body.contactability),
+    marketFit:Number(body.marketFit),
+  };
+  const score = Math.round(
+    factors.needFit * 0.30 + factors.businessPotential * 0.25 +
+    factors.digitalGap * 0.20 + factors.contactability * 0.15 +
+    factors.marketFit * 0.10
+  );
+  const priority = score >= 80 ? 'high' : score >= 55 ? 'medium' : 'low';
+  const id = crypto.randomUUID();
+  const explanation = 'Need fit 30%, business potential 25%, observable digital gap 20%, contactability 15%, market fit 10%. Score is research fit, not verified buying intent.';
+  await c.env.DB.prepare(
+    'INSERT INTO lead_scores(id,business_id,score,priority,factors_json,explanation) VALUES(?,?,?,?,?,?)',
+  ).bind(id,businessId,score,priority,JSON.stringify(factors),explanation).run();
+  await c.env.DB.prepare('UPDATE businesses SET priority=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(priority,businessId).run();
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'lead_scored',?)",
+  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({score,priority,factors})).run();
+  await audit(c.env.DB,actor,'lead_scored','business',businessId,{score,priority});
+  return c.json({score,priority,factors,explanation},201);
+});
+
+api.post('/crm/contacts/:id/permissions', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
+  const contactId = c.req.param('id');
+  const contact = await c.env.DB.prepare('SELECT id,business_id FROM contacts WHERE id=?').bind(contactId).first<{id:string;business_id:string}>();
+  if (!contact) return c.json({ error: 'CONTACT_NOT_FOUND' }, 404);
+  const body = await readJsonObject(c.req.raw);
+  if (!body || !['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
+  if (!validText(body.purpose,3,120) || !validText(body.evidence_ref,8,500)) return c.json({ error: 'PURPOSE_AND_EVIDENCE_REFERENCE_REQUIRED' }, 400);
+  const permissionId = crypto.randomUUID();
+  await c.env.DB.prepare(
+    "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) VALUES(?,?,?,?,?,'granted',CURRENT_TIMESTAMP)",
+  ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim()).run();
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_evidence_recorded',?)",
+  ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,channel:body.channel,purpose:body.purpose.trim()})).run();
+  await audit(c.env.DB,actor,'contact_permission_recorded','contact_permission',permissionId,{channel:body.channel});
+  return c.json({id:permissionId,status:'granted'},201);
+});
+
+api.patch('/crm/contacts/:id/permissions/:permissionId/withdraw', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const permissionId = c.req.param('permissionId');
+  const record = await c.env.DB.prepare(
+    'SELECT cp.id,c.business_id,cp.channel FROM contact_permissions cp JOIN contacts c ON c.id=cp.contact_id WHERE cp.id=? AND cp.contact_id=?',
+  ).bind(permissionId,c.req.param('id')).first<{id:string;business_id:string;channel:string}>();
+  if (!record) return c.json({ error: 'PERMISSION_RECORD_NOT_FOUND' }, 404);
+  await c.env.DB.prepare("UPDATE contact_permissions SET status='withdrawn',revoked_at=CURRENT_TIMESTAMP WHERE id=?").bind(permissionId).run();
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_withdrawn',?)",
+  ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})).run();
+  await audit(c.env.DB,actor,'contact_permission_withdrawn','contact_permission',permissionId,{channel:record.channel});
+  return c.json({success:true});
+});
+
 api.all('*', (c) => c.json({ error:'NOT_FOUND', message:'API route not found.' },404));
 
 function withSecurityHeaders(response: Response): Response {
