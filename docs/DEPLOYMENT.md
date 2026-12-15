@@ -19,11 +19,11 @@ This confirms that the dashboard foundation is deployed and protected. It does *
 
 1. Open the repository's GitHub Actions tab.
 2. Select `Deploy to Cloudflare`.
-3. Run the workflow on `main` when an intentional production release is ready.
+3. Use **Run workflow** and select the `main` branch only.
 4. Confirm type-check, tests, build, dry run and deployment all pass.
 5. Verify the production Worker URL and sign-in after deployment.
 
-Deployment is manual by design. Pushing to `main` does not automatically publish production.
+Deployment is manual by design. Routine pushes to `main` do not publish production. The workflow also has a job-level guard: a manual dispatch from a feature branch is skipped and cannot deploy feature-branch code to the production Worker or its production D1 database. Do not use this production workflow to create previews; previews require a separately named Worker and isolated D1 database.
 
 ## GitHub secret and token handling
 
