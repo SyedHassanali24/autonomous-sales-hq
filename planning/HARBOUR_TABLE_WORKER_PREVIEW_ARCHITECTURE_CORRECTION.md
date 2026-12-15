@@ -100,3 +100,28 @@ The following foundation work is now complete on `feat/harbour-table-demo`:
 - Only then run the manual UI/network QA checklist. Do not merge or deploy production as part of this Preview task.
 
 No production database, production Access policy, production Worker route, or production deployment was changed by this Preview setup.
+
+
+## Preview deployment completed — 15 December 2026
+
+The branch-only GitHub Actions workflow completed successfully for commit `982a5fa65363931ab9037be538685e421ec353c1`.
+
+- Preview name/slug: `harbour-table-demo`
+- Preview ID: `c2125407bcb34ffc87372dca4f1154bc`
+- Stable Preview URL: `https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`
+- Unique deployment ID: `43a52a45-1ef6-4568-80f9-bb7bd7b907b9`
+- Unique deployment URL: `https://43a52a45-autonomous-sales-hq.eastwala12.workers.dev`
+- Preview deployment annotations identify the exact Git commit above.
+- Deployed Preview environment reports `APP_ENV=preview`.
+- Deployed Preview D1 binding reports `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- Deployed Preview Access audience reports `3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b`, matching the Preview-only Access application.
+- The Preview deployment response contains only the configured D1 and static asset bindings; the source config sets `triggers: []` when `isPreview` is true. Cloudflare documents that Cron Triggers target production and do not invoke Preview scheduled handlers.
+- GitHub CI passed on the deployment commit for both push and pull_request events: dependency install, type generation/typecheck, unit tests, and Cloudflare production build. The separate Preview workflow also passed.
+
+### Remaining manual verification
+
+- The Access application is configured with a `preview_worker` destination and owner-only Allow policy. Interactive browser login/denial testing has not yet been performed in this environment.
+- Open the stable Preview URL while signed in through the configured owner identity.
+- Complete the responsive, keyboard, 200% zoom, screen-reader, owner/non-owner, dashboard regression, and network QA checklist.
+- Re-check D1 counts after manual QA; do not enter real customer or prospect data.
+- Keep PR #27 draft; no production merge or deploy.
