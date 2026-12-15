@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Free-first, human-supervised AI sales operations platform",
-  "engines": { "node": ">=22.18.0" },
+  "engines": { "node": ">=22.23.0" },
   "scripts": {
     "dev": "cf dev",
     "typecheck": "cf workers types && tsc --noEmit",

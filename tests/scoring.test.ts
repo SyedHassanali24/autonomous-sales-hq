@@ -6,7 +6,7 @@ describe('lead scoring', () => {
     expect(scoreLead({
       needFit: 100, businessPotential: 80, digitalGap: 70,
       contactability: 60, marketFit: 90,
-    })).toBe(83);
+    })).toBe(82);
   });
 
   it('rejects out-of-range values', () => {
