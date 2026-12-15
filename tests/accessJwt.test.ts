@@ -37,6 +37,9 @@ function jwksFetcher(pair: CryptoKeyPair) {
     status: 200, headers: { 'content-type': 'application/json' },
   });
 }
+function unsignedMalformedJsonToken(header: unknown, payload: unknown): string {
+  return encodeJson(header) + '.' + encodeJson(payload) + '.AA';
+}
 
 describe('Cloudflare Access JWT verification', () => {
   it('accepts a valid token with the configured issuer and audience', async () => {
@@ -47,14 +50,19 @@ describe('Cloudflare Access JWT verification', () => {
       .resolves.toEqual({ email: 'owner@example.com', name: undefined, user_uuid: undefined });
   });
 
-  it('rejects malformed tokens and unsupported signing algorithms', async () => {
+  it('rejects malformed token structure, JSON shapes and unsupported signing algorithms', async () => {
     const issuer = 'https://preview.example.cloudflareaccess.com';
     const pair = await keyPair();
     const unsupported = await signedToken(issuer, 'preview-app', pair, {}, 'HS256');
     const config = { issuer, audience: 'preview-app' };
-    await expect(verifyCloudflareAccessJwt('not.a.jwt', config, jwksFetcher(pair))).resolves.toBeNull();
-    await expect(verifyCloudflareAccessJwt('only.two', config, jwksFetcher(pair))).resolves.toBeNull();
-    await expect(verifyCloudflareAccessJwt(unsupported, config, jwksFetcher(pair))).resolves.toBeNull();
+    const fetcher = jwksFetcher(pair);
+    await expect(verifyCloudflareAccessJwt('not.a.jwt', config, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt('only.two', config, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(unsupported, config, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(unsignedMalformedJsonToken(null, { iss: issuer }), config, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(unsignedMalformedJsonToken([], { iss: issuer }), config, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(unsignedMalformedJsonToken({ alg: 'RS256', kid: 'x' }, null), config, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(unsignedMalformedJsonToken({ alg: 'RS256', kid: 'x' }, []), config, fetcher)).resolves.toBeNull();
   });
 
   it('rejects issuer and audience mismatches before fetching signing keys', async () => {
@@ -68,7 +76,7 @@ describe('Cloudflare Access JWT verification', () => {
     expect(fetchCount).toBe(0);
   });
 
-  it('rejects expired and not-yet-valid tokens', async () => {
+  it('rejects expired, non-finite and not-yet-valid time claims', async () => {
     const issuer = 'https://time-check.example.cloudflareaccess.com';
     const pair = await keyPair();
     const fetcher = jwksFetcher(pair);
@@ -76,10 +84,12 @@ describe('Cloudflare Access JWT verification', () => {
     const future = await signedToken(issuer, 'app', pair, { nbf: Math.floor(Date.now() / 1000) + 60 });
     const malformedNbfString = await signedToken(issuer, 'app', pair, { nbf: 'not-a-number' });
     const malformedNbfNull = await signedToken(issuer, 'app', pair, { nbf: null });
+    const malformedExpString = await signedToken(issuer, 'app', pair, { exp: 'not-a-number' });
     await expect(verifyCloudflareAccessJwt(expired, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
     await expect(verifyCloudflareAccessJwt(future, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
     await expect(verifyCloudflareAccessJwt(malformedNbfString, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
     await expect(verifyCloudflareAccessJwt(malformedNbfNull, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(malformedExpString, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
   });
 
   it('rejects a token whose signature does not match the issuer signing key', async () => {
