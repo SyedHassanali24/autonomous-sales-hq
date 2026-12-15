@@ -28,6 +28,17 @@ type Overview = {total_businesses:number;qualified_businesses:number;open_opport
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; run_after:string; attempts:number; max_attempts:number; last_error_code:string|null; completed_at:string|null };
 type SchedulerStatus = { globally_paused:boolean; enabled_agents:number; queued:number; running:number; succeeded:number; failed:number; mode:string; cron_interval_minutes:number };
+type BeaconReport = {
+  generated_at:string;
+  businesses:{total:number;by_stage:{stage:string;total:number}[]};
+  discovery_records:{total:number};
+  proposals:{by_status:{status:string;total:number}[]};
+  deals:{by_status_and_verification:{status:string;verification_status:string;total:number}[];verified_revenue:{currency:string;total_minor:number;deals:number}[]};
+  execution:{tasks_by_status:{status:string;total:number}[];agent_runs_by_status:{status:string;total:number}[]};
+  agents:{total:number;enabled:number};
+  catalog:{active_services:number;active_packages:number};
+  notes:string[];
+};
 type ImportBatch = { id:string; file_name:string; source_description:string|null; total_rows:number; created_rows:number; duplicate_rows:number; invalid_rows:number; created_at:string };
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';
 
@@ -141,6 +152,7 @@ export default function App() {
   const [agents,setAgents]=useState<Agent[]>([]);
   const [agentTasks,setAgentTasks]=useState<AgentTask[]>([]);
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
+  const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
   const [agentWakeTimes,setAgentWakeTimes]=useState<Record<string,string>>({});
   const [overview,setOverview]=useState<Overview>({total_businesses:0,qualified_businesses:0,open_opportunities:0,verified_revenue:{PKR_minor:0,PKR_deals:0,USD_minor:0,USD_deals:0},pending_payment_deals:0,active_services:0});
   const [loading,setLoading]=useState(false);
@@ -172,7 +184,7 @@ export default function App() {
   async function refreshWorkspace() {
     setLoading(true); setError('');
     try {
-      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         api<{sources:RegistrySource[]}>('/compliance/sources'),
@@ -182,6 +194,7 @@ export default function App() {
         api<SchedulerStatus>('/scheduler/status'),
         api<{proposals:Proposal[]}>('/proposals'),
         api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness'),
+        api<BeaconReport>('/agents/beacon/report'),
       ]);
       setBusinesses(leadData.businesses);
       setProposals(proposalData.proposals);
@@ -193,6 +206,7 @@ export default function App() {
       setAgents(agentData.agents);
       setAgentTasks(taskData.tasks);
       setSchedulerStatus(schedulerData);
+      setBeaconReport(beaconData);
       setAgentWakeTimes((current)=>Object.fromEntries(agentData.agents.map(agent=>[agent.id,current[agent.id]||safeWakeTime(agent.schedule_json)])));
       const packageResults=await Promise.all(serviceData.services.map(async service=>{
         const result=await api<{packages:ServicePackage[]}>('/services/'+service.id+'/packages');
@@ -742,6 +756,26 @@ export default function App() {
           </section>
         </>}
 
+
+        {section==='Analytics'&&<>
+          <section className="notice"><div className="notice-icon"><ChartNoAxesCombined size={20}/></div><div><b>BEACON · Read-only reporting</b><span>Live workspace counts only. No AI calls, task creation, external research or customer contact.</span></div><span className="notice-tag">READ ONLY</span></section>
+          {!beaconReport?<section className="panel"><p className="muted">Loading BEACON report…</p></section>:<>
+            <section className="metrics-grid">
+              <Metric label="BUSINESSES" value={String(beaconReport.businesses.total)} note="Records in the sales pipeline" icon={Building2}/>
+              <Metric label="DISCOVERY RECORDS" value={String(beaconReport.discovery_records.total)} note="Genuine customer interactions recorded" icon={Handshake}/>
+              <Metric label="AGENT RUNS" value={String(beaconReport.execution.agent_runs_by_status.reduce((sum,item)=>sum+item.total,0))} note={beaconReport.agents.enabled+" agents currently enabled"} icon={Bot}/>
+              <Metric label="VERIFIED REVENUE" value={beaconReport.deals.verified_revenue.map(item=>item.currency+' '+(item.total_minor/100).toLocaleString()).join(' · ')||'PKR 0'} note={beaconReport.deals.verified_revenue.reduce((sum,item)=>sum+item.deals,0)+" owner-verified paid deals"} icon={ChartNoAxesCombined}/>
+            </section>
+            <section className="content-grid">
+              <article className="panel"><div className="panel-heading"><div><div className="eyebrow">SALES FUNNEL</div><h2>Businesses by stage</h2></div></div><div className="detail-list">{beaconReport.businesses.by_stage.length?beaconReport.businesses.by_stage.map(item=><div className="detail-list-row" key={item.stage}><div><b>{item.stage.replaceAll('_',' ')}</b><span>CRM pipeline</span></div><strong>{item.total}</strong></div>):<p className="muted">No business records yet.</p>}</div></article>
+              <article className="panel"><div className="panel-heading"><div><div className="eyebrow">PROPOSALS & DEALS</div><h2>Commercial progress</h2></div></div><div className="detail-list">{beaconReport.proposals.by_status.map(item=><div className="detail-list-row" key={'p-'+item.status}><div><b>Proposal · {item.status}</b><span>Proposal records</span></div><strong>{item.total}</strong></div>)}{beaconReport.deals.by_status_and_verification.map(item=><div className="detail-list-row" key={'d-'+item.status+'-'+item.verification_status}><div><b>Deal · {item.status}</b><span>{item.verification_status} payment</span></div><strong>{item.total}</strong></div>)}{beaconReport.proposals.by_status.length===0&&beaconReport.deals.by_status_and_verification.length===0&&<p className="muted">No proposals or deals recorded.</p>}</div></article>
+              <article className="panel"><div className="panel-heading"><div><div className="eyebrow">AUTOMATION HEALTH</div><h2>Task activity</h2></div></div><div className="detail-list">{beaconReport.execution.tasks_by_status.map(item=><div className="detail-list-row" key={item.status}><div><b>{item.status.replaceAll('_',' ')}</b><span>Tasks</span></div><strong>{item.total}</strong></div>)}{beaconReport.execution.agent_runs_by_status.map(item=><div className="detail-list-row" key={'r-'+item.status}><div><b>{item.status.replaceAll('_',' ')}</b><span>Agent runs</span></div><strong>{item.total}</strong></div>)}{beaconReport.execution.tasks_by_status.length===0&&beaconReport.execution.agent_runs_by_status.length===0&&<p className="muted">No task or agent-run activity.</p>}</div></article>
+              <article className="panel"><div className="panel-heading"><div><div className="eyebrow">SERVICE CATALOG</div><h2>Active offers</h2></div></div><div className="scheduler-metrics"><div><span>ACTIVE SERVICES</span><b>{beaconReport.catalog.active_services}</b></div><div><span>ACTIVE PACKAGES</span><b>{beaconReport.catalog.active_packages}</b></div><div><span>AGENT ROLES</span><b>{beaconReport.agents.total}</b></div><div><span>ENABLED</span><b>{beaconReport.agents.enabled}</b></div></div></article>
+            </section>
+            <div className="panel-foot">Generated {new Date(beaconReport.generated_at).toLocaleString()} · Revenue counts only deals marked Won with owner-verified payment.</div>
+            <button className="secondary-button" onClick={()=>void refreshWorkspace()} disabled={loading}><RefreshCw size={15}/> Refresh report</button>
+          </>}
+        </>}
 
         {section==='AI Agents'&&<section className="agent-console">
           <article className="panel scheduler-control-panel">
