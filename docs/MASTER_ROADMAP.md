@@ -2,6 +2,10 @@
 
 ## Identity and locked decisions
 - Product: Autonomous Sales HQ; repository: autonomous-sales-hq.
+- Agency: Brandwala Digital Studio.
+- Agency tagline: Technology that moves your business forward.
+- Founder: Syed Hassan Ali, Founder & CEO.
+- Autonomous Sales HQ is the internal sales-operations platform; Brandwala Digital Studio is the customer-facing agency brand.
 - Tagline: Your AI-powered growth desk.
 - Theme: midnight navy, slate, electric violet, cyan and restrained success green.
 - Initial market: Karachi, Pakistan; first niche: independent restaurants and cafes.

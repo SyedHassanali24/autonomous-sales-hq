@@ -1,15 +1,18 @@
-# Autonomous Sales HQ
+# Brandwala Digital Studio — Sales HQ
 
-**Repository:** autonomous-sales-hq  
-**Tagline:** Your AI-powered growth desk.
+**Agency:** Brandwala Digital Studio  
+**Agency tagline:** Technology that moves your business forward.  
+**Platform:** Autonomous Sales HQ  
+**Platform tagline:** Your AI-powered growth desk.  
+**Repository:** autonomous-sales-hq
 
 A free-first, human-supervised sales operations platform for a small digital agency. It is designed to discover opportunities through permitted sources, research business needs, qualify leads, prepare transparent outreach, manage conversations and follow-ups, build scoped proposals, and track the first verified paid sale.
 
-> Phase 1–3 foundation is in source and CI-tested. Dedicated D1 schema is applied. The Worker is not yet deployed. Cloudflare Access organization/provider are configured, but the Worker-specific Access application and exact owner Allow policy are pending. Agents remain disabled and outbound remains paused.
+> The Cloudflare Worker is deployed and protected by Cloudflare Access. The Static Assets identity fallback was fixed and deployed on 2026-12-15; CI and the deployment workflow passed for the current main release. Agents remain disabled and global outbound remains paused.
 
 ## Locked decisions
 - Completely separate from AFSANA. No AFSANA repository, Worker or database is modified.
-- Initial market: Karachi, Pakistan; first niche: independent restaurants and cafes.
+- Agency: Brandwala Digital Studio, founded by Syed Hassan Ali. Initial market: Karachi, Pakistan; first niche: independent restaurants and cafes.
 - First offer hypothesis: Restaurant Digital Starter — responsive site, menu, gallery, location and enquiry route. Exact scope and price require owner approval.
 - Ten role-based workflows: ORBIT, SCOUT, LENS, SIGNAL, ECHO, RELAY, CLOSER, PULSE, STUDIO and BEACON.
 - One lightweight orchestrator; not ten always-on AI workers.
@@ -28,11 +31,11 @@ A free-first, human-supervised sales operations platform for a small digital age
 
 ## Database and status
 - Dedicated D1 database: autonomous-sales-hq, APAC.
-- Migrations 0001–0005 applied and recorded. Current schema includes CRM, membership, source registry, deals and service packages.
+- Migrations 0001–0007 are in the repository; migration 0007 for manual CSV import provenance was applied and verified on 2026-12-15. Current schema includes CRM, membership, source registry, deals, service packages and import provenance.
 - All ten agents are seeded but disabled.
 - Five base service categories exist as drafts; no package is published.
-- No live leads, contacts, customer payment evidence or outbound message records have been added.
-- GitHub Actions CI: latest verified build at commit 0c811d7.
+- Lead records and import batches must be checked against live D1 before campaign planning; no customer payment evidence should be counted unless independently verified. Outbound remains paused.
+- GitHub Actions CI and Cloudflare deployment passed for main commit `f013063c25a5c7ee4a86a83bf5587ec5dca171d1` on 2026-12-15.
 
 ## Stack
 - Node.js 22.23.0 or later.
@@ -54,7 +57,7 @@ npm run build
 ```
 
 ## Deployment
-See docs/DEPLOYMENT.md. The manual Cloudflare deploy workflow requires the GitHub Actions secret CLOUDFLARE_API_TOKEN. Never put the token in Git or chat. After deployment, protect the Worker with Cloudflare Access using the owner's exact sign-in email.
+See docs/DEPLOYMENT.md. Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/. The manual/CI Cloudflare deploy workflow uses the GitHub Actions secret `CLOUDFLARE_API_TOKEN`; never put the token in Git or chat. Cloudflare Access protects the private workspace using the owner's approved sign-in identity.
 
 ## Safety boundaries
 - Private APIs fail closed without a Cloudflare Access identity and active D1 membership.
