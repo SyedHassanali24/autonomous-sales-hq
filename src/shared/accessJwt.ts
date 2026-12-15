@@ -37,12 +37,18 @@ export async function verifyCloudflareAccessJwt(
   let header: AccessJwtHeader;
   let payload: AccessJwtPayload;
   try {
-    header = decodeJwtPart<AccessJwtHeader>(parts[0]);
-    payload = decodeJwtPart<AccessJwtPayload>(parts[1]);
+    const decodedHeader: unknown = decodeJwtPart<unknown>(parts[0]);
+    const decodedPayload: unknown = decodeJwtPart<unknown>(parts[1]);
+    if (
+      decodedHeader === null || typeof decodedHeader !== 'object' || Array.isArray(decodedHeader) ||
+      decodedPayload === null || typeof decodedPayload !== 'object' || Array.isArray(decodedPayload)
+    ) return null;
+    header = decodedHeader as AccessJwtHeader;
+    payload = decodedPayload as AccessJwtPayload;
   } catch {
     return null;
   }
-  if (header.alg !== 'RS256' || !header.kid) return null;
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || header.kid.length === 0) return null;
 
   const now = Math.floor(Date.now() / 1000);
   const audienceMatches = Array.isArray(payload.aud)
@@ -52,8 +58,9 @@ export async function verifyCloudflareAccessJwt(
     payload.iss !== issuer ||
     !audienceMatches ||
     typeof payload.exp !== 'number' ||
+    !Number.isFinite(payload.exp) ||
     payload.exp <= now ||
-    (payload.nbf !== undefined && (typeof payload.nbf !== 'number' || payload.nbf > now)) ||
+    (payload.nbf !== undefined && (typeof payload.nbf !== 'number' || !Number.isFinite(payload.nbf) || payload.nbf > now)) ||
     typeof payload.email !== 'string'
   ) return null;
 
