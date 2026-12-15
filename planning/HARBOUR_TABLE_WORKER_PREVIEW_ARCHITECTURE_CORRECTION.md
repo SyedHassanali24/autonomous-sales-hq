@@ -49,3 +49,23 @@ A Worker Preview is isolated only to the extent that its bindings and integratio
 - Production deployment: NOT authorized or performed.
 
 Keep PR #27 draft. Do not merge or deploy to production. This correction supersedes the earlier suggestion that a separate Worker is the only safe preview architecture; the required invariant is separate Preview resources and verified configuration, not a particular Worker naming scheme.
+
+
+## Live Cloudflare verification — 15 December 2026
+
+A read-only Cloudflare API inspection was completed after the above plan was written. It materially changes the risk assessment:
+
+- The Worker reports Worker Previews as enabled and exposes the Preview URL: `https://6a04114c-autonomous-sales-hq.eastwala12.workers.dev`.
+- The active deployment is `7ff15657-eff5-48d7-b4ff-8145972cc914`, created 2026-12-15T12:34:29Z, serving version `6a04114c-8a66-40ad-859e-9183004ff323` at 100%.
+- The deployed version metadata explicitly reports `has_preview: true`.
+- Most importantly, the deployed version's `DB` D1 binding is `dfbfb388-1e4a-454c-975f-9d66e3dc8428`, the same production D1 ID hardcoded in `cloudflare.config.ts`. This is confirmed, not merely a theoretical risk.
+- The Worker settings also report a `*/15 * * * *` scheduled trigger. Preview-specific schedule isolation has not been independently confirmed.
+- Cloudflare's Worker diagram does not show an Access policy protecting the Preview URL; Access protection is therefore unverified and the URL must be treated as public.
+
+### Immediate safety gate
+
+Do not open the Preview for demo use, submit forms, create test users, or run any write-capable QA. Do not use it with synthetic data while it is attached to production D1. No production database query or write was made during this inspection.
+
+Before further Preview use, first make Preview configuration select a separately created synthetic D1, explicitly disable scheduled triggers and external integrations in Preview, verify Access protection, and inspect the newly deployed version's actual bindings through the Cloudflare API. The existing live Preview must not be assumed safe merely because it has a preview hostname.
+
+**No Cloudflare configuration, deployment, database, Access policy, or production resource was changed during this inspection.**
