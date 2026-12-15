@@ -120,3 +120,15 @@
 .registry-form{border:1px solid #2a354b;background:rgba(9,15,27,.55);border-radius:10px;padding:15px;margin-top:20px;display:grid;gap:12px}
 .registry-form label{display:grid;gap:6px;color:#9aa7bd;font-size:9px}
 .registry-form input,.registry-form select{width:100%;min-width:0;border:1px solid #303b53;background:#0b1322;color:#e5ebf6;border-radius:7px;padding:9px;font-size:10px}
+
+.deal-list{display:grid;gap:9px}
+.deal-card{border:1px solid #2d3850;border-radius:9px;background:#0b1322;padding:12px}
+.deal-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.deal-header>div{display:grid;gap:4px}
+.deal-header b{font-size:13px;color:#e7edf6}
+.deal-header span,.deal-evidence span{font-size:9px;color:#8b98af;text-transform:capitalize}
+.deal-evidence{display:grid;gap:4px;margin-top:11px}
+.deal-verify{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px;margin-top:12px;padding-top:11px;border-top:1px solid #273249}
+.deal-verify label{display:grid;gap:5px;color:#9aa7bd;font-size:9px}
+.deal-verify input{width:100%;min-width:0;background:#0b1322;border:1px solid #303b53;border-radius:7px;padding:8px;color:#e5ebf6;font-size:10px}
+@media(max-width:760px){.deal-verify{grid-template-columns:1fr}}

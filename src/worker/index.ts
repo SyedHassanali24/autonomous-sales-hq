@@ -303,17 +303,18 @@ api.get('/crm/businesses/:id', async (c) => {
   const id = c.req.param('id');
   const business = await c.env.DB.prepare('SELECT * FROM businesses WHERE id=?').bind(id).first();
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
-  const [contacts,sources,events,score,permissions] = await Promise.all([
+  const [contacts,sources,events,score,permissions,deals] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM contacts WHERE business_id=? ORDER BY rowid').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM sources WHERE business_id=? ORDER BY captured_at DESC').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_events WHERE business_id=? ORDER BY created_at DESC LIMIT 50').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_scores WHERE business_id=? ORDER BY scored_at DESC LIMIT 1').bind(id).first(),
     c.env.DB.prepare('SELECT cp.id,cp.contact_id,cp.channel,cp.purpose,cp.status,cp.evidence_ref,cp.captured_at,cp.expires_at,cp.revoked_at FROM contact_permissions cp JOIN contacts ct ON ct.id=cp.contact_id WHERE ct.business_id=? ORDER BY cp.captured_at DESC').bind(id).all(),
+    c.env.DB.prepare('SELECT id,business_id,proposal_id,status,value_minor,currency,paid_at,customer_acceptance_ref,payment_evidence_ref,verification_status,verified_by_member_id,verified_at,created_at FROM deals WHERE business_id=? ORDER BY created_at DESC').bind(id).all(),
   ]);
   return c.json({
     business, contacts:contacts.results || [], sources:sources.results || [],
     events:events.results || [], permissions:permissions.results || [],
-    latest_score:score || null,
+    deals:deals.results || [], latest_score:score || null,
   });
 });
 

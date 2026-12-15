@@ -14,7 +14,8 @@ type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
-type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
+type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
+type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';
 
 async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -75,6 +76,8 @@ export default function App() {
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
+  const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:''});
+  const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string}>>({});
   const [search,setSearch]=useState('');
   const [businessForm,setBusinessForm]=useState({name:'',website_url:'',industry:'Restaurant',city:'Karachi'});
   const [memberForm,setMemberForm]=useState({email:'',display_name:'',role:'operator'});
@@ -251,6 +254,39 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+
+
+  async function createAcceptedDeal(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!businessDetail) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/businesses/'+businessDetail.business.id+'/deals',{method:'POST',body:JSON.stringify({
+        value_minor:Math.round(Number(acceptedDealForm.amount)*100),
+        currency:acceptedDealForm.currency,
+        customer_acceptance_ref:acceptedDealForm.customer_acceptance_ref,
+      })});
+      setAcceptedDealForm({amount:'',currency:'PKR',customer_acceptance_ref:''});
+      setSuccess('Accepted project recorded. It remains pending payment and is not counted as revenue.');
+      await openBusiness(businessDetail.business.id);
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not record accepted project.'); }
+    finally { setLoading(false); }
+  }
+
+  async function verifyDealPayment(dealId:string) {
+    if(!businessDetail || member?.role!=='owner') return;
+    const evidence=paymentEvidence[dealId];
+    if(!evidence?.payment_evidence_ref.trim()) { setError('Payment evidence reference is required.'); return; }
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/deals/'+dealId+'/verify-payment',{method:'POST',body:JSON.stringify(evidence)});
+      setSuccess('Owner-verified payment recorded. This deal is now Won.');
+      await openBusiness(businessDetail.business.id);
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not verify payment.'); }
+    finally { setLoading(false); }
+  }
 
   async function saveRegistrySource(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoading(true); setError(''); setSuccess('');
@@ -455,6 +491,23 @@ export default function App() {
             <button className="secondary-button" disabled={loading}>Record verified permission</button>
           </form>
         </div>}
+
+        <div className="detail-section">
+          <div className="detail-section-heading"><h3>Accepted projects & payment</h3><span>{businessDetail.deals.length} deals</span></div>
+          {businessDetail.deals.length===0?<p className="muted">No accepted project recorded. A proposal or verbal interest is not a sale.</p>:<div className="deal-list">{businessDetail.deals.map(deal=><article className="deal-card" key={deal.id}>
+            <div className="deal-header"><div><b>{deal.currency} {(deal.value_minor/100).toLocaleString()}</b><span>{deal.status.replaceAll('_',' ')} · {deal.verification_status}</span></div><span className={'status-chip '+(deal.status==='won'?'active':'draft')}>{deal.status==='won'?'PAID / VERIFIED':'PENDING PAYMENT'}</span></div>
+            <div className="deal-evidence"><span>Acceptance: {deal.customer_acceptance_ref||'Not recorded'}</span>{deal.payment_evidence_ref&&<span>Payment reference: {deal.payment_evidence_ref}</span>}{deal.paid_at&&<span>Paid: {deal.paid_at}</span>}</div>
+            {deal.status!=='won'&&member?.role==='owner'&&<div className="deal-verify"><label>Payment evidence reference<input value={paymentEvidence[deal.id]?.payment_evidence_ref||''} onChange={e=>setPaymentEvidence({...paymentEvidence,[deal.id]:{payment_evidence_ref:e.target.value,paid_at:paymentEvidence[deal.id]?.paid_at||new Date().toISOString()}})} placeholder="Bank transfer / receipt reference"/></label><label>Payment date<input type="datetime-local" value={paymentEvidence[deal.id]?.paid_at?new Date(paymentEvidence[deal.id].paid_at).toISOString().slice(0,16):''} onChange={e=>setPaymentEvidence({...paymentEvidence,[deal.id]:{payment_evidence_ref:paymentEvidence[deal.id]?.payment_evidence_ref||'',paid_at:new Date(e.target.value).toISOString()}})}/></label><button className="secondary-button" disabled={loading} onClick={()=>void verifyDealPayment(deal.id)}>Verify payment & mark Won</button></div>}
+          </article>)}</div>}
+          {(member?.role==='owner'||member?.role==='admin')&&<form className="detail-form" onSubmit={createAcceptedDeal}>
+            <b>Record customer acceptance</b>
+            <p className="form-hint">Use a reference to the accepted proposal, signed scope or written confirmation. This creates a pending-payment deal, not revenue.</p>
+            <div className="form-row"><label>Accepted project value (PKR/USD)<input type="number" min="1" step="0.01" required value={acceptedDealForm.amount} onChange={e=>setAcceptedDealForm({...acceptedDealForm,amount:e.target.value})}/></label><label>Currency<select value={acceptedDealForm.currency} onChange={e=>setAcceptedDealForm({...acceptedDealForm,currency:e.target.value})}><option value="PKR">PKR</option><option value="USD">USD</option></select></label></div>
+            <label>Customer acceptance reference<input required minLength={8} value={acceptedDealForm.customer_acceptance_ref} onChange={e=>setAcceptedDealForm({...acceptedDealForm,customer_acceptance_ref:e.target.value})} placeholder="Accepted proposal / signed scope reference"/></label>
+            <button className="secondary-button" disabled={loading}>Record accepted project</button>
+          </form>}
+        </div>
+
         <div className="detail-section">
           <div className="detail-section-heading"><h3>Activity history</h3><span>{businessDetail.events.length} events</span></div>
           <div className="detail-list">{businessDetail.events.slice(0,10).map(event=><div className="detail-list-row" key={event.id}><div><b>{event.event_type.replaceAll('_',' ')}</b><span>{event.created_at}</span></div></div>)}</div>
