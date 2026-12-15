@@ -10,6 +10,7 @@ import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
 import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
+import { validateSourceReview } from '../shared/lens';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -884,6 +885,29 @@ api.post('/crm/businesses/:id/sources', async (c) => {
   ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:id,status:'unverified'})).run();
   await audit(c.env.DB,actor,'source_added','source',id,{business_id:businessId,method:body.collection_method});
   return c.json({id,business_id:businessId,status:'unverified'},201);
+});
+
+api.patch('/crm/businesses/:id/sources/:sourceId/review', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
+  const businessId = c.req.param('id');
+  const sourceId = c.req.param('sourceId');
+  const source = await c.env.DB.prepare(
+    'SELECT id,business_id,status,evidence_summary FROM sources WHERE id=? AND business_id=?',
+  ).bind(sourceId,businessId).first<{id:string;business_id:string;status:string;evidence_summary:string|null}>();
+  if (!source) return c.json({ error: 'SOURCE_NOT_FOUND' }, 404);
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  const review = validateSourceReview({status:body.status,review_note:body.review_note,evidence_summary:source.evidence_summary});
+  if (!review) return c.json({ error: 'INVALID_SOURCE_REVIEW', message: 'Choose verified or rejected, write a review note of at least 12 characters, and provide a specific evidence summary of at least 20 characters before marking verified.' }, 400);
+  await c.env.DB.prepare(
+    'UPDATE sources SET status=?,review_note=?,reviewed_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND business_id=?',
+  ).bind(review.status,review.review_note,actor.id,sourceId,businessId).run();
+  await c.env.DB.prepare(
+    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'source_reviewed',?)",
+  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:sourceId,status:review.status})).run();
+  await audit(c.env.DB,actor,'source_reviewed','source',sourceId,{business_id:businessId,status:review.status});
+  return c.json({success:true,source_id:sourceId,status:review.status,reviewed_at:new Date().toISOString()});
 });
 
 api.post('/crm/businesses/:id/score', async (c) => {
