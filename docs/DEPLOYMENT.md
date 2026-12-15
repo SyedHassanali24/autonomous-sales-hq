@@ -1,62 +1,62 @@
 # Cloudflare deployment
 
-## Current resources
-- Worker name: `autonomous-sales-hq` (not deployed yet).
-- D1 database: `autonomous-sales-hq`.
-- D1 UUID is pinned in `cloudflare.config.ts`.
-- Database region: APAC.
-- All seeded agents are disabled; global outbound pause is enabled.
+## Current production state — verified 2026-12-15
 
-## One-time GitHub secret
+- Worker: `autonomous-sales-hq`.
+- Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
+- Static Assets are attached to the Worker.
+- D1 database: `autonomous-sales-hq` (APAC), bound as `DB`.
+- Cloudflare Access application exists for this Worker.
+- Access uses Email One-Time PIN and a 12-hour session.
+- The current Access Allow policy is owner-only. Do not broaden it to Everyone.
+- D1 currently contains 30 application tables, 10 seeded agents, five researched business records and five contact records.
+- The latest main commit's CI and Deploy to Cloudflare workflows both completed successfully on 2026-12-15.
+- All agents remain disabled and global outbound remains paused.
 
-This repository is public. Never commit an API token, place it in source code, or send it in chat.
+This confirms that the dashboard foundation is deployed and protected. It does **not** mean the first-sale workflow is complete or that automated outreach is enabled.
 
-1. Open Cloudflare Dashboard → My Profile → API Tokens → Create Token.
-2. Create a custom token for this project. To create the first Worker, use the Workers product-level `Admin` role at the account scope. Cloudflare requires product-level Admin to create a new Worker; `Editor` is enough only after the Worker exists.
-3. Do not grant R2, KV, zone/DNS, billing or unrelated permissions. The D1 database already exists and is bound; deployment does not require separate permission to query D1.
-4. Copy the token once.
-5. Open GitHub repository → Settings → Secrets and variables → Actions → New repository secret.
-6. Name it `CLOUDFLARE_API_TOKEN` and paste the token as the secret value.
+## GitHub deployment workflow
 
-Cloudflare account ID is pinned in `cloudflare.config.ts`, so a separate account ID secret is not needed.
-
-## Deploy
-
-1. Open the GitHub Actions tab.
+1. Open the repository's GitHub Actions tab.
 2. Select `Deploy to Cloudflare`.
-3. Select `Run workflow` on `main`.
-4. The workflow installs dependencies, type-checks, runs tests, builds, performs a deployment dry run, and then deploys.
-5. Review the completed run and the Worker URL printed by Cloudflare.
+3. Run the workflow on `main` when an intentional production release is ready.
+4. Confirm type-check, tests, build, dry run and deployment all pass.
+5. Verify the production Worker URL and sign-in after deployment.
 
 Deployment is manual by design. Pushing to `main` does not automatically publish production.
 
-## Reduce token scope after the first deployment
+## GitHub secret and token handling
 
-After the first Worker is created, revoke the broad creation token and replace the GitHub secret with a token scoped to the individual `autonomous-sales-hq` Worker using the Workers `Editor` role. Future deployments then do not need account-wide Worker-creation permission.
+- The workflow uses the repository Actions secret `CLOUDFLARE_API_TOKEN`.
+- Never commit an API token, put it in source code, or send it in chat.
+- The Cloudflare account ID is pinned in `cloudflare.config.ts`; a separate account-ID secret is not required.
+- Use the least-privilege token that supports the existing Worker deployment. Do not grant R2, KV, zone/DNS, billing or unrelated permissions.
+- If the secret needs rotation, update it in GitHub repository → Settings → Secrets and variables → Actions. Do not paste the token into an issue or commit.
 
-## Release gates
-- The dashboard foundation may deploy, but it is not yet a usable CRM product.
-- Authentication and RBAC must be completed before private lead/contact data is stored or exposed.
-- `/api/health` is implemented; other API routes intentionally return `501`.
-- No discovery, outreach, email, WhatsApp, follow-up or sales agents are activated by deployment.
-- Do not enable outbound communication until channel integrations, permission evidence, suppression checks, owner approval and end-to-end tests exist.
+## Access and membership
 
-## Required after first deployment: enable Cloudflare Access
+- Keep the existing Cloudflare Access application and owner-only Allow policy in place.
+- Do not create an Everyone policy or expose the private workspace publicly.
+- Staff access requires both the appropriate Cloudflare Access allow-list entry and an active D1 membership/role.
+- Remove access from both layers when a staff member should no longer enter the workspace.
+- Keep the app's D1 role/permission checks in addition to the Cloudflare Access gate.
 
-1. Open Workers & Pages → autonomous-sales-hq → Access.
-2. Choose Protect this Worker behind Access and protect production and preview traffic.
-3. Enable the One-time PIN email identity provider if you do not already have a sign-in provider.
-4. Create an Allow policy containing only the owner's exact sign-in email for initial setup. Do not use Everyone for first-owner bootstrap.
-5. Visit the Worker URL, sign in and complete the owner bootstrap in the dashboard.
-6. When adding staff in the Team view, also add each exact email to the Worker's Access Allow policy. D1 membership then controls their app role.
+## Release and sales-safety gates
 
-The account currently reports that Access is not enabled; complete the Access setup in the dashboard after the Worker is deployed. The Access identity guard deliberately returns 401 until Access is configured.
+- The current deployment is a supervised operations workspace, not an autonomous mass-outreach system.
+- All ten agents are seeded but paused; global outbound is disabled.
+- Public business contact details are not marketing consent.
+- Do not activate email, WhatsApp, follow-up or any outbound channel until channel-specific permission evidence, suppression checks, owner approval and end-to-end tests are implemented and verified.
+- Do not publish or quote the Restaurant Digital Starter until the owner approves its exact scope, price, delivery capacity, payment/cancellation terms, support boundary, business identity and applicable tax treatment.
+- The draft PKR 45,000 / 10–14 working-day values are planning placeholders only.
+- A proposal is not a sale. Count revenue only after accepted scope and independently verified cleared payment.
 
+## First-sale readiness
 
-## Zero Trust organization now initialized
+The current CRM contains five researched business records and five contact records, but no discovery records, contact permissions, conversations, proposals or deals as of the latest live D1 audit on 2026-12-15.
 
-- Organization: Autonomous Sales HQ.
-- Access login domain: `sparkling-hall-9f28.cloudflareaccess.com`.
-- Identity provider: `Email One-Time PIN` (configured).
-- Session duration: 12 hours.
-- No Access application or Allow policy exists yet. After the Worker is deployed, create an Access application for its workers.dev hostname and add only the initial owner's exact email to the Allow policy. Do not configure an Everyone policy.
+Follow:
+- `planning/RESTAURANT_OFFER_APPROVAL_CHECKLIST.md` before activating or quoting the offer.
+- `planning/FIRST_SALE_PLAYBOOK.md` for discovery, permission evidence, qualification, proposal review, acceptance, payment verification and delivery handover.
+
+The immediate next real-world step is one respectful discovery conversation with an owner or authorized manager. Record only customer-confirmed facts and channel-specific permission evidence. If the customer is not interested or permission is unclear, stop and record that outcome.
