@@ -125,3 +125,18 @@ The branch-only GitHub Actions workflow completed successfully for commit `982a5
 - Complete the responsive, keyboard, 200% zoom, screen-reader, owner/non-owner, dashboard regression, and network QA checklist.
 - Re-check D1 counts after manual QA; do not enter real customer or prospect data.
 - Keep PR #27 draft; no production merge or deploy.
+
+
+## Latest Preview deployment and workflow optimization — 15 December 2026
+
+After the initial successful deployment, the Preview workflow was restricted to app/source/config/dependency changes so planning-only documentation edits do not cause unnecessary Preview redeploys.
+
+The workflow-filter commit `eecb5c987958ec0acd1069ace8bf7305abe277e6` was deployed successfully as Preview deployment #3:
+- Preview ID: `c2125407bcb34ffc87372dca4f1154bc`
+- Stable Preview URL: `https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`
+- Latest unique deployment URL: `https://85864051-autonomous-sales-hq.eastwala12.workers.dev`
+- Deployment ID: `85864051-4a26-4818-b5cb-96ba50efba59`
+- Commit annotation: `eecb5c987958ec0acd1069ace8bf7305abe277e6`
+- Latest deployed environment again reports `APP_ENV=preview`, the dedicated Preview D1 ID and the Preview-only Access audience.
+
+The latest Preview deployment workflow succeeded, and CI passed on the same commit for push and pull_request events. The Preview workflow now skips planning-only edits; CI still runs on documentation changes.
