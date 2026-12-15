@@ -24,6 +24,7 @@ export default function RestaurantDemo(){
   const money=(value:number)=>'PKR '+value.toLocaleString('en-PK');
   return <div className="restaurant-demo">
     <div className="demo-ribbon">CONCEPT DEMO · FICTIONAL SAMPLE RESTAURANT</div>
+    <a className="rd-skip-link" href="#rd-main-content">Skip to content</a>
     <header className="rd-header">
       <a className="rd-brand" href="#home" aria-label="Harbour Table home"><span className="rd-brand-mark"><Utensils size={18}/></span><span>HARBOUR <b>TABLE</b><small>GOOD FOOD, GOOD COMPANY</small></span></a>
       <button className="rd-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="rd-navigation" onClick={()=>setMenuOpen(v=>!v)}>{menuOpen?'Close':'Menu'}</button>
@@ -32,7 +33,7 @@ export default function RestaurantDemo(){
         <a className="rd-nav-cta" href="#menu" onClick={()=>setMenuOpen(false)}>Explore menu <ArrowRight size={15}/></a>
       </nav>
     </header>
-    <main>
+    <main id="rd-main-content">
       <section className="rd-hero" id="home">
         <div className="rd-hero-copy">
           <p className="rd-kicker">A FICTIONAL KARACHI DINING CONCEPT</p>
@@ -50,7 +51,7 @@ export default function RestaurantDemo(){
         <div className="rd-dishes" aria-live="polite">{visible.map((dish,i)=><article className="rd-dish" key={dish.name}><div className="rd-dish-number">{String(i+1).padStart(2,'0')}</div><div className="rd-dish-copy"><h3>{dish.name}</h3><p>{dish.description}</p><span>{dish.category}</span></div><strong>{money(dish.price)}</strong></article>)}</div>
         <p className="rd-menu-disclaimer">All menu items and prices are fictional sample content and do not represent a real restaurant.</p>
       </section>
-      <section className="rd-visit" id="visit"><div><div className="rd-section-label">03 / FIND YOUR TABLE</div><h2>We’ll save you<br/><em>a seat.</em></h2><p>This is placeholder information for the concept demo. No real address, phone number or opening hours are provided.</p></div><div className="rd-visit-card"><div><MapPin size={19}/><span><b>Location</b><small>Demo data — no real location</small></span></div><div><Clock3 size={19}/><span><b>Opening hours</b><small>Sample only — hours not confirmed</small></span></div><button type="button" disabled aria-disabled="true">Enquiries unavailable in demo</button><small className="rd-disabled-note">No messages or bookings can be sent from this page.</small></div></section>
+      <section className="rd-visit" id="visit"><div><div className="rd-section-label">03 / FIND YOUR TABLE</div><h2>Make room for<br/><em>good moments.</em></h2><p>This is placeholder information for the concept demo. No real address, phone number or opening hours are provided.</p></div><div className="rd-visit-card"><div><MapPin size={19}/><span><b>Location</b><small>Demo data — no real location</small></span></div><div><Clock3 size={19}/><span><b>Opening hours</b><small>Sample only — hours not confirmed</small></span></div><button type="button" disabled aria-disabled="true">Enquiries unavailable in demo</button><small className="rd-disabled-note">No messages or bookings can be sent from this page.</small></div></section>
     </main>
     <footer className="rd-footer"><a className="rd-brand" href="#home"><span className="rd-brand-mark"><Utensils size={17}/></span><span>HARBOUR <b>TABLE</b><small>GOOD FOOD, GOOD COMPANY</small></span></a><span>FICTIONAL CONCEPT DEMO · NOT A CUSTOMER WEBSITE</span><a href="#home">Back to top ↑</a></footer>
   </div>;
