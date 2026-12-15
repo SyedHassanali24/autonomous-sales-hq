@@ -4,6 +4,7 @@ import * as entrypoint from './src/worker/index.ts' with { type: 'cf-worker' };
 const PRODUCTION_DATABASE_ID = 'dfbfb388-1e4a-454c-975f-9d66e3dc8428';
 const PREVIEW_DATABASE_ID = '5498bec6-1d49-4ce7-89c5-f61761670ad2';
 const PRODUCTION_ACCESS_AUDIENCE = 'e7e82e4f69057f19cc55567fd41e313a62b482e57564242ccde508e837554344';
+const PREVIEW_ACCESS_AUDIENCE = '3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b';
 
 export default defineConfig(({ isPreview }) => ({
   accountId: 'eb104cb2498331e8ace489bbf746dc15',
@@ -21,7 +22,7 @@ export default defineConfig(({ isPreview }) => ({
       }),
       ASSETS: bindings.assets(),
       APP_ENV: bindings.text(isPreview ? 'preview' : 'production'),
-      ACCESS_AUDIENCE: bindings.text(PRODUCTION_ACCESS_AUDIENCE),
+      ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_ACCESS_AUDIENCE : PRODUCTION_ACCESS_AUDIENCE),
     },
     assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
     observability: { enabled: true, logs: { enabled: true, headSamplingRate: 1, persist: true }, traces: { enabled: true, headSamplingRate: 0.1, persist: true } },
