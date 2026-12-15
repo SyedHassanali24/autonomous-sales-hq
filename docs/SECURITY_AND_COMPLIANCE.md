@@ -4,13 +4,17 @@
 This repository is public. Never commit passwords, API tokens, Cloudflare account identifiers, personal customer data, private messages, raw contact lists or unredacted logs. Use platform secret storage and redacted logs.
 
 ## Authentication before private CRM APIs
-- Use modern password hashing; never store plaintext passwords.
-- Use secure, HttpOnly, SameSite cookies and appropriate CSRF protection.
-- Enforce server-side authorization on every private endpoint.
-- Add login rate limits and abuse controls.
-- Support session revocation and owner recovery.
-- Log security events without storing secrets or full private message bodies.
-- Separate development, preview and production data.
+
+- Use Cloudflare Access as the identity provider and protect the entire Worker (production and preview).
+- The Worker reads only the identity already validated by Cloudflare Access; it never trusts an email or member ID supplied by the browser.
+- D1 stores workspace membership, application role and status. This application does not store passwords or create a second session token.
+- An authenticated identity without an active D1 membership is denied with HTTP 403.
+- The first owner can be bootstrapped only while the workspace has no active owner. Protect the Worker with an Access Allow policy restricted to the owner's exact email before bootstrap.
+- Enforce server-side RBAC on every private endpoint. Owner controls member access; admins manage services and CRM; operators manage business records; viewers are read-only.
+- Require same-origin checks for writes, JSON content type, small request-body limits and audit events.
+- Cloudflare Access manages browser session expiry and logout; app logout uses the Access logout endpoint.
+- Keep Access provider configuration and any API tokens out of the public repository.
+
 
 ## Lead discovery and privacy
 - Use only sources whose terms and access methods permit the intended use.

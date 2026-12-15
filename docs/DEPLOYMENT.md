@@ -40,3 +40,14 @@ After the first Worker is created, revoke the broad creation token and replace t
 - `/api/health` is implemented; other API routes intentionally return `501`.
 - No discovery, outreach, email, WhatsApp, follow-up or sales agents are activated by deployment.
 - Do not enable outbound communication until channel integrations, permission evidence, suppression checks, owner approval and end-to-end tests exist.
+
+## Required after first deployment: enable Cloudflare Access
+
+1. Open Workers & Pages → autonomous-sales-hq → Access.
+2. Choose Protect this Worker behind Access and protect production and preview traffic.
+3. Enable the One-time PIN email identity provider if you do not already have a sign-in provider.
+4. Create an Allow policy containing only the owner's exact sign-in email for initial setup. Do not use Everyone for first-owner bootstrap.
+5. Visit the Worker URL, sign in and complete the owner bootstrap in the dashboard.
+6. When adding staff in the Team view, also add each exact email to the Worker's Access Allow policy. D1 membership then controls their app role.
+
+The account currently reports that Access is not enabled; complete the Access setup in the dashboard after the Worker is deployed. The Access identity guard deliberately returns 401 until Access is configured.

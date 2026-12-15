@@ -54,8 +54,8 @@ Dashboard shell, repository, CI, Worker health endpoint, D1 schema, scoring and 
 Exit: clean install, typecheck, tests and build pass. Outbound remains disabled.
 
 ### Phase 2 — Identity and access
-Secure owner login, password hashing, sessions, RBAC, rate limits, revocation and audit.
-Exit: unauthenticated users cannot access private API data.
+Cloudflare Access identity, D1 membership records, first-owner bootstrap, role-based API authorization, same-origin write checks and audit events. Passwords and second session cookies are not stored by this application.
+Exit: requests without a Cloudflare Access identity receive 401; authenticated identities without an active D1 membership receive 403; owner/admin/operator/viewer capabilities are enforced server-side.
 
 ### Phase 3 — CRM and services
 Lead CRUD, deduplication, client profile, source provenance, service packages, pricing and pipeline.
