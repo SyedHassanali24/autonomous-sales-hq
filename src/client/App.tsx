@@ -18,6 +18,9 @@ type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
 type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type Overview = {total_businesses:number;qualified_businesses:number;open_opportunities:number;verified_revenue:{PKR_minor:number;PKR_deals:number;USD_minor:number;USD_deals:number};pending_payment_deals:number;active_services:number};
+type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
+type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; run_after:string; attempts:number; max_attempts:number; last_error_code:string|null; completed_at:string|null };
+type SchedulerStatus = { globally_paused:boolean; enabled_agents:number; queued:number; running:number; succeeded:number; failed:number; mode:string; cron_interval_minutes:number };
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';
 
 async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -32,6 +35,10 @@ async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
     throw new Error(message);
   }
   return data as T;
+}
+
+function safeWakeTime(scheduleJson:string):string {
+  try { const value=JSON.parse(scheduleJson||'{}') as {wake_time?:string}; return value.wake_time||'09:00'; } catch { return '09:00'; }
 }
 
 const navigation = [
@@ -69,6 +76,10 @@ export default function App() {
   const [packageForm,setPackageForm]=useState({name:'',description:'',price:'',currency:'PKR',scope:'',deliveryMin:'',deliveryMax:''});
   const [team,setTeam]=useState<TeamMember[]>([]);
   const [registrySources,setRegistrySources]=useState<RegistrySource[]>([]);
+  const [agents,setAgents]=useState<Agent[]>([]);
+  const [agentTasks,setAgentTasks]=useState<AgentTask[]>([]);
+  const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
+  const [agentWakeTimes,setAgentWakeTimes]=useState<Record<string,string>>({});
   const [overview,setOverview]=useState<Overview>({total_businesses:0,qualified_businesses:0,open_opportunities:0,verified_revenue:{PKR_minor:0,PKR_deals:0,USD_minor:0,USD_deals:0},pending_payment_deals:0,active_services:0});
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
@@ -92,16 +103,23 @@ export default function App() {
   async function refreshWorkspace() {
     setLoading(true); setError('');
     try {
-      const [leadData,serviceData,sourceData,overviewData] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         api<{sources:RegistrySource[]}>('/compliance/sources'),
         api<Overview>('/analytics/overview'),
+        api<{agents:Agent[]}>('/agents'),
+        api<{tasks:AgentTask[]}>('/tasks?limit=40'),
+        api<SchedulerStatus>('/scheduler/status'),
       ]);
       setBusinesses(leadData.businesses);
       setServices(serviceData.services);
       setRegistrySources(sourceData.sources);
       setOverview(overviewData);
+      setAgents(agentData.agents);
+      setAgentTasks(taskData.tasks);
+      setSchedulerStatus(schedulerData);
+      setAgentWakeTimes((current)=>Object.fromEntries(agentData.agents.map(agent=>[agent.id,current[agent.id]||safeWakeTime(agent.schedule_json)])));
       const packageResults=await Promise.all(serviceData.services.map(async service=>{
         const result=await api<{packages:ServicePackage[]}>('/services/'+service.id+'/packages');
         return [service.id,result.packages] as const;
@@ -181,6 +199,56 @@ export default function App() {
     setError(''); setSuccess('');
     try { await api('/crm/businesses/'+id,{method:'PATCH',body:JSON.stringify({pipeline_stage:stage})}); await refreshWorkspace(); }
     catch(e) { setError(e instanceof Error?e.message:'Could not update lead.'); }
+  }
+
+
+  async function updateAgent(agent:Agent,enabled:boolean) {
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/agents/'+agent.id,{method:'PATCH',body:JSON.stringify({
+        enabled,
+        wake_time:agentWakeTimes[agent.id]||safeWakeTime(agent.schedule_json),
+        timezone:agent.timezone||'Asia/Karachi',
+      })});
+      setSuccess(enabled?'Agent enabled in dry-run mode. No external action is permitted.':'Agent paused.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not update agent.'); }
+    finally { setLoading(false); }
+  }
+
+  async function runAgentNow(agent:Agent) {
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/agents/'+agent.id+'/run-now',{method:'POST',body:JSON.stringify({})});
+      setSuccess('Dry-run task queued. It will be processed by the 15-minute scheduler.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not queue dry-run task.'); }
+    finally { setLoading(false); }
+  }
+
+  async function toggleGlobalScheduler() {
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const action=schedulerStatus.globally_paused?'resume':'stop-all';
+      await api('/scheduler/'+action,{method:'POST',body:JSON.stringify({})});
+      setSuccess(schedulerStatus.globally_paused?'Scheduler resumed. All agents remain individually paused until you enable them.':'STOP ALL completed. All agents and queued/running tasks were paused or cancelled.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not update scheduler state.'); }
+    finally { setLoading(false); }
+  }
+
+  async function cancelAgentTask(task:AgentTask) {
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/tasks/'+task.id+'/cancel',{method:'POST',body:JSON.stringify({})});
+      setSuccess('Queued task cancelled.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not cancel task.'); }
+    finally { setLoading(false); }
   }
 
   async function updateMember(id:string,status:string) {
@@ -454,6 +522,43 @@ export default function App() {
           </section>
         </>}
 
+
+        {section==='AI Agents'&&<section className="agent-console">
+          <article className="panel scheduler-control-panel">
+            <div className="scheduler-control-heading">
+              <div><div className="eyebrow">AUTONOMOUS TASK ENGINE · PHASE 4</div><h2>Scheduler control</h2><p className="panel-subtitle">One lightweight Cron wake-up every 15 minutes · agent times use their saved timezone.</p></div>
+              <span className={'status-chip '+(schedulerStatus.globally_paused?'disabled':'active')}>{schedulerStatus.globally_paused?'STOPPED':'READY'}</span>
+            </div>
+            <div className="scheduler-metrics">
+              <div><span>ENABLED AGENTS</span><b>{schedulerStatus.enabled_agents}</b></div>
+              <div><span>QUEUED</span><b>{schedulerStatus.queued}</b></div>
+              <div><span>RUNNING</span><b>{schedulerStatus.running}</b></div>
+              <div><span>SUCCEEDED</span><b>{schedulerStatus.succeeded}</b></div>
+              <div><span>FAILED</span><b>{schedulerStatus.failed}</b></div>
+            </div>
+            <div className="safety-note"><ShieldCheck size={17}/><span><b>Dry-run only:</b> scheduler tasks perform an internal heartbeat. No AI model calls, websites, lead discovery, emails, WhatsApp messages or customer contact.</span></div>
+            {member?.role==='owner'&&<div className="scheduler-actions"><button className={schedulerStatus.globally_paused?'primary-button':'danger-button'} disabled={loading} onClick={()=>void toggleGlobalScheduler()}>{schedulerStatus.globally_paused?'Resume scheduler':'STOP ALL'}</button><span>{schedulerStatus.globally_paused?'Resume does not enable agents. Enable each agent separately.':'STOP ALL disables every agent and cancels queued/running tasks.'}</span></div>}
+          </article>
+
+          <article className="panel data-panel">
+            <div className="panel-heading"><div><div className="eyebrow">ROLE-BASED WORKFLOWS</div><h2>Agent schedules</h2><p className="panel-subtitle">Default wake time 09:00 Asia/Karachi. All ten roles start disabled.</p></div><span className="count-pill">{agents.length} AGENTS</span></div>
+            <div className="agent-schedule-grid">{agents.map(agent=><article className="agent-schedule-card" key={agent.id}>
+              <div className="agent-schedule-top"><span className="agent-mark">{agent.name}</span><span className={'status-chip '+(agent.enabled?'active':'disabled')}>{agent.enabled?'DRY-RUN ON':'PAUSED'}</span></div>
+              <b>{agent.role.replaceAll('_',' ')}</b><p>{agent.description}</p>
+              <div className="agent-schedule-setting"><label>Daily wake time ({agent.timezone||'Asia/Karachi'})<input type="time" value={agentWakeTimes[agent.id]||safeWakeTime(agent.schedule_json)} onChange={e=>setAgentWakeTimes({...agentWakeTimes,[agent.id]:e.target.value})} disabled={member?.role!=='owner'}/></label></div>
+              {member?.role==='owner'&&<div className="agent-schedule-actions">
+                <button className="secondary-button" disabled={loading} onClick={()=>void updateAgent(agent,agent.enabled!==1)}>{agent.enabled?'Pause agent':'Enable dry-run'}</button>
+                <button className="text-button" disabled={loading||agent.enabled!==1||schedulerStatus.globally_paused} onClick={()=>void runAgentNow(agent)}>Run now</button>
+              </div>}
+            </article>)}</div>
+          </article>
+
+          <article className="panel data-panel">
+            <div className="panel-heading"><div><div className="eyebrow">TASK HISTORY</div><h2>Recent scheduler tasks</h2><p className="panel-subtitle">Every task uses an idempotency key and a bounded retry limit.</p></div><button className="secondary-button" onClick={()=>void refreshWorkspace()}><RefreshCw size={15}/> Refresh</button></div>
+            {agentTasks.length===0?<div className="empty-state"><CalendarClock size={26}/><b>No tasks yet</b><span>Enable a dry-run agent and resume the scheduler, or queue a manual run.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>AGENT</th><th>TYPE</th><th>STATUS</th><th>ATTEMPTS</th><th>RUN AFTER</th><th>ACTION</th></tr></thead><tbody>{agentTasks.map(task=><tr key={task.id}><td><b>{task.agent_name}</b><span>{task.id.slice(0,8)}</span></td><td>{task.task_type}</td><td><span className={'status-chip '+(task.status==='succeeded'?'active':task.status==='failed'?'disabled':'draft')}>{task.status}</span></td><td>{task.attempts}/{task.max_attempts}</td><td>{task.run_after}</td><td>{task.status==='queued'&&member?.role==='owner'?<button className="text-button" onClick={()=>void cancelAgentTask(task)}>Cancel</button>:<span className="muted">—</span>}</td></tr>)}</tbody></table></div>}
+          </article>
+        </section>}
+
         {section==='Leads & CRM'&&<section className="panel data-panel">
           <div className="panel-heading"><div><div className="eyebrow">CUSTOMER RELATIONSHIPS</div><h2>Business pipeline</h2><p className="panel-subtitle">{businesses.length} business records · manual and approved-source entries</p></div><button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={16}/> Add business</button></div>
           <div className="table-toolbar"><div className="search-field"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search business, industry or city"/></div><button className="secondary-button" onClick={()=>void refreshWorkspace()}><RefreshCw size={15}/> Refresh</button></div>
@@ -489,7 +594,7 @@ export default function App() {
 
         {section==='Team'&&canManageTeam&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WORKSPACE ACCESS</div><h2>Team members</h2><p className="panel-subtitle">Cloudflare Access verifies identity; this list controls app permissions.</p></div><button className="primary-button" onClick={()=>setShowMember(true)}><Plus size={16}/> Add member</button></div><div className="table-scroll"><table className="data-table"><thead><tr><th>MEMBER</th><th>ROLE</th><th>STATUS</th><th>ACCESS</th></tr></thead><tbody>{team.map(t=><tr key={t.id}><td><b>{t.display_name}</b><span>{t.email}</span></td><td>{t.role}</td><td><span className={'status-chip '+t.status}>{t.status}</span></td><td>{t.role==='owner'?<span className="muted">Protected</span>:<button className="text-button" onClick={()=>void updateMember(t.id,t.status==='active'?'disabled':'active')}>{t.status==='active'?'Disable':'Activate'}</button>}</td></tr>)}</tbody></table></div><div className="panel-foot access-note"><ShieldCheck size={15}/> New members must also be included in the Worker's Cloudflare Access allow policy.</div></section>}
 
-        {!['Overview','Leads & CRM','Services','Team'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
+        {!['Overview','Leads & CRM','Services','Team','AI Agents'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
 
         <footer><span><Command size={14}/> AUTONOMOUS SALES HQ</span><span>FREE-FIRST · ACCESS-PROTECTED · HUMAN-SUPERVISED</span><span>PHASE 2</span></footer>
       </div>
