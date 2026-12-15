@@ -29,7 +29,10 @@ New → Researched → Qualified → Approval → Contacted → Interested → P
 Introduce Brandwala Digital Studio and the AI assistant transparently, mention one verifiable digital opportunity, ask one useful business outcome question, and offer a human handover. Never imply the AI is a human employee.
 
 ## Proposal and payment controls
-- Proposals use an active service package and approved scope.
+- A proposal draft requires a saved discovery record with a confirmed decision-maker and explicit customer request for a proposal.
+- Proposals use an active service package and active service; the quoted price is snapshotted from that package.
+- Owner approval is internal only. It does not send, share or notify the customer. Obtain separate, explicit permission for any electronic sharing/follow-up.
+- Confirm tax classification and invoice treatment with SRB/accountant before customer issue; do not guess or silently add a tax rate.
 - The owner records a customer acceptance reference when the customer accepts the scope.
 - The deal remains pending payment until the owner independently verifies payment evidence.
 - Do not store card numbers, bank credentials or payment secrets. Store only a safe evidence reference and paid date.
