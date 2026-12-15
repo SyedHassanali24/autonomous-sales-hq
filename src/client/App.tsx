@@ -172,6 +172,7 @@ export default function App() {
   const [contactForm,setContactForm]=useState({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
+  const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
   const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
@@ -443,7 +444,7 @@ export default function App() {
     if(!businessDetail) return;
     setLoading(true); setError(''); setSuccess('');
     try {
-      await api('/crm/businesses/'+businessDetail.business.id+'/score',{method:'POST',body:JSON.stringify(scoreForm)});
+      await api('/crm/businesses/'+businessDetail.business.id+'/score',{method:'POST',body:JSON.stringify({...scoreForm,evidence:scoreEvidence})});
       setSuccess('Lead score recorded with its factors and explanation.');
       await openBusiness(businessDetail.business.id);
       await refreshWorkspace();
@@ -1030,12 +1031,16 @@ export default function App() {
           </form>}
         </div>
         <div className="detail-section">
-          <div className="detail-section-heading"><h3>Lead qualification</h3><span>Explainable 0–100 model</span></div>
+          <div className="detail-section-heading"><h3>SIGNAL · Evidence-based qualification</h3><span>Explainable 0–100 model</span></div>
+          <p className="form-hint">Har factor ke liye score aur evidence note/reference lazmi hai. Agar koi baat maloom nahi, guess na karein—pehle research ya discovery record karein. Notes owner-entered hain, independently verified nahi. Contactability marketing permission nahi hoti.</p>
           <form className="detail-form" onSubmit={saveScore}>
             <div className="score-grid">{[
-              ['needFit','Service need fit · 30%'],['businessPotential','Business potential · 25%'],['digitalGap','Digital gap · 20%'],['contactability','Contactability · 15%'],['marketFit','Market fit · 10%'],
-            ].map(([key,label])=><label key={key}>{label}<input type="number" min="0" max="100" value={scoreForm[key as keyof typeof scoreForm]} onChange={e=>setScoreForm({...scoreForm,[key]:Number(e.target.value)})}/></label>)}</div>
-            <button className="secondary-button" disabled={loading}>Calculate and record score</button>
+              ['needFit','Service need fit · 30%'],['businessPotential','Business potential · 25%'],['digitalGap','Observable digital gap · 20%'],['contactability','Contact route availability · 15%'],['marketFit','Market fit · 10%'],
+            ].map(([key,label])=><div className="score-evidence-field" key={key}>
+              <label>{label}<input type="number" min="0" max="100" required value={scoreForm[key as keyof typeof scoreForm]} onChange={e=>setScoreForm({...scoreForm,[key]:Number(e.target.value)})}/></label>
+              <label>Evidence note / reference<textarea required minLength={8} maxLength={1000} rows={2} value={scoreEvidence[key as keyof typeof scoreEvidence]} onChange={e=>setScoreEvidence({...scoreEvidence,[key]:e.target.value})} placeholder="Observed fact, source URL, ya discovery record reference"/></label>
+            </div>)}</div>
+            <button className="secondary-button" disabled={loading}>Calculate and record evidence-based score</button>
           </form>
         </div>
         {member?.role==='owner'&&businessDetail.contacts.length>0&&<div className="detail-section permission-section">
