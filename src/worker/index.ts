@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { canAutomateSource } from '../shared/sources';
 import { isSaleVerificationComplete } from '../shared/saleVerification';
+import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -10,6 +11,8 @@ type Member = {
   status: 'active' | 'disabled'; created_at: string;
 };
 type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> } };
+type AgentRow = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
+type TaskRow = { id:string; agent_id:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; idempotency_key:string; run_after:string; lease_until:string|null; attempts:number; last_error_code:string|null; claim_token:string|null; max_attempts:number; completed_at:string|null };
 type Variables = { identity: AccessIdentity; member: Member };
 
 const api = new Hono<{ Bindings: Bindings; Variables: Variables }>();
@@ -777,6 +780,173 @@ api.get('/analytics/overview', async (c) => {
   });
 });
 
+async function settingValue(db:D1Database, key:string):Promise<string|null> {
+  const row=await db.prepare('SELECT value_json FROM workspace_settings WHERE setting_key=?').bind(key).first<{value_json:string}>();
+  if (!row) return null;
+  try { return JSON.parse(row.value_json) as string; } catch { return row.value_json; }
+}
+
+async function runDryRunTask(env:Bindings, task:TaskRow, now:Date):Promise<void> {
+  const runId=crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES(?,?,?,'running',?)")
+    .bind(runId,task.agent_id,task.id,'Bounded dry-run started; no AI, discovery, or outbound communication.').run();
+  try {
+    if (task.task_type !== 'dry_run') throw new Error('TASK_TYPE_NOT_ALLOWED');
+    const result={mode:'dry_run',agent_id:task.agent_id,task_id:task.id,processed_at:now.toISOString(),lead_discovery:'not_run',ai_calls:0,outbound_messages:0,summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.'};
+    const output=JSON.stringify(result);
+    const completedAt=new Date().toISOString();
+    await env.DB.prepare("UPDATE tasks SET status='succeeded',output_json=?,claim_token=NULL,lease_until=NULL,completed_at=?,last_error_code=NULL WHERE id=? AND claim_token=? AND status='running'")
+      .bind(output,completedAt,task.id,task.claim_token).run();
+    await env.DB.prepare("UPDATE agent_runs SET status='succeeded',finished_at=?,summary=? WHERE id=?")
+      .bind(completedAt,result.summary,runId).run();
+  } catch (error) {
+    const message=error instanceof Error?error.message:'DRY_RUN_FAILED';
+    const retryable=task.attempts < task.max_attempts;
+    const delay=retryable?retryDelayMinutes(Math.max(1,task.attempts)):0;
+    const retryAt=new Date(now.getTime()+delay*60_000).toISOString();
+    const nextStatus=retryable?'queued':'failed';
+    const completedAt=retryable?null:new Date().toISOString();
+    await env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code=?,completed_at=? WHERE id=? AND claim_token=? AND status='running'")
+      .bind(nextStatus,retryAt,message.slice(0,120),completedAt,task.id,task.claim_token).run();
+    await env.DB.prepare('UPDATE agent_runs SET status=?,finished_at=?,error_code=?,summary=? WHERE id=?')
+      .bind(retryable?'retry_queued':'failed',new Date().toISOString(),message.slice(0,120),retryable?'Retry queued after bounded backoff.':'Task exhausted retry limit.',runId).run();
+  }
+}
+
+async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
+  const globalPause=await settingValue(env.DB,'agents_globally_paused');
+  if (globalPause !== 'false') return;
+  const nowIso=scheduledAt.toISOString();
+  const agents=await env.DB.prepare("SELECT id,name,timezone,schedule_json FROM agents WHERE enabled=1 AND status='dry_run'").all<Pick<AgentRow,'id'|'name'|'timezone'|'schedule_json'>>();
+  for (const agent of agents.results||[]) {
+    try {
+      const schedule=JSON.parse(agent.schedule_json||'{}') as {wake_time?:string;mode?:string};
+      if (schedule.mode!=='dry_run' || !schedule.wake_time) continue;
+      const local=getDailyScheduleState(scheduledAt,agent.timezone||'Asia/Karachi',schedule.wake_time);
+      if (!local.due) continue;
+      const idempotencyKey='daily-dry-run:'+agent.id+':'+local.localDate;
+      await env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES(?,?,'dry_run','queued',50,?,?,?,3)")
+        .bind(crypto.randomUUID(),agent.id,JSON.stringify({source:'daily_schedule',local_date:local.localDate,wake_time:schedule.wake_time,timezone:agent.timezone}),idempotencyKey,nowIso).run();
+    } catch {
+      // Invalid per-agent schedule is ignored safely; the owner can correct it in settings.
+    }
+  }
+  const expired=await env.DB.prepare("SELECT id,attempts,max_attempts FROM tasks WHERE status='running' AND lease_until IS NOT NULL AND lease_until<=? LIMIT 10")
+    .bind(nowIso).all<{id:string;attempts:number;max_attempts:number}>();
+  for (const task of expired.results||[]) {
+    const canRetry=task.attempts<task.max_attempts;
+    const retryAt=new Date(scheduledAt.getTime()+(canRetry?retryDelayMinutes(Math.max(1,task.attempts)):0)*60_000).toISOString();
+    await env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code='LEASE_EXPIRED',completed_at=? WHERE id=? AND status='running' AND lease_until<=?")
+      .bind(canRetry?'queued':'failed',retryAt,canRetry?null:nowIso,task.id,nowIso).run();
+    await env.DB.prepare("UPDATE agent_runs SET status='failed',finished_at=?,error_code='LEASE_EXPIRED',summary='Task lease expired and was reclaimed.' WHERE task_id=? AND status='running'")
+      .bind(nowIso,task.id).run();
+  }
+  const claimToken=crypto.randomUUID();
+  const leaseUntil=new Date(scheduledAt.getTime()+120_000).toISOString();
+  await env.DB.prepare("UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND task_type='dry_run' AND run_after<=? AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.task_type='dry_run' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)")
+    .bind(claimToken,leaseUntil,nowIso,nowIso).run();
+  const claimed=await env.DB.prepare("SELECT * FROM tasks WHERE status='running' AND claim_token=? AND task_type='dry_run' ORDER BY priority ASC,run_after ASC")
+    .bind(claimToken).all<TaskRow>();
+  for (const task of claimed.results||[]) await runDryRunTask(env,task,scheduledAt);
+}
+
+api.get('/agents', async (c) => {
+  const result=await c.env.DB.prepare('SELECT id,name,role,description,enabled,status,timezone,schedule_json,quota_json FROM agents ORDER BY name').all<AgentRow>();
+  return c.json({agents:result.results||[]});
+});
+
+api.patch('/agents/:id', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const id=c.req.param('id');
+  const agent=await c.env.DB.prepare('SELECT * FROM agents WHERE id=?').bind(id).first<AgentRow>();
+  if(!agent) return c.json({error:'AGENT_NOT_FOUND'},404);
+  const body=await readJsonObject(c.req.raw);
+  if(!body) return c.json({error:'INVALID_JSON'},400);
+  if(body.enabled!==undefined && typeof body.enabled!=='boolean') return c.json({error:'INVALID_ENABLED_VALUE'},400);
+  const enabled=body.enabled===undefined?agent.enabled===1:body.enabled;
+  const timezone=body.timezone===undefined?agent.timezone:String(body.timezone);
+  if(!isValidTimeZone(timezone)) return c.json({error:'INVALID_TIMEZONE'},400);
+  let schedule:{wake_time:string;mode:'dry_run'}={wake_time:'09:00',mode:'dry_run'};
+  try { schedule={...schedule,...JSON.parse(agent.schedule_json||'{}')}; } catch { }
+  if(body.wake_time!==undefined) {
+    if(typeof body.wake_time!=='string' || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(body.wake_time)) return c.json({error:'WAKE_TIME_MUST_BE_HH_MM'},400);
+    schedule.wake_time=body.wake_time;
+  }
+  schedule.mode='dry_run';
+  const status=enabled?'dry_run':'paused';
+  await c.env.DB.prepare('UPDATE agents SET enabled=?,status=?,timezone=?,schedule_json=? WHERE id=?')
+    .bind(enabled?1:0,status,timezone,JSON.stringify(schedule),id).run();
+  await audit(c.env.DB,actor,'agent_schedule_updated','agent',id,{enabled,wake_time:schedule.wake_time,timezone,mode:'dry_run'});
+  return c.json({success:true,enabled,status,timezone,schedule});
+});
+
+api.get('/tasks', async (c) => {
+  const limit=Math.max(1,Math.min(100,Number(c.req.query('limit')||50)));
+  const result=await c.env.DB.prepare('SELECT t.id,t.agent_id,a.name AS agent_name,t.task_type,t.status,t.priority,t.input_json,t.output_json,t.idempotency_key,t.run_after,t.lease_until,t.attempts,t.max_attempts,t.last_error_code,t.completed_at FROM tasks t JOIN agents a ON a.id=t.agent_id ORDER BY t.run_after DESC LIMIT ?').bind(limit).all();
+  return c.json({tasks:result.results||[]});
+});
+
+api.get('/scheduler/status', async (c) => {
+  const paused=await settingValue(c.env.DB,'agents_globally_paused');
+  const [agents,queued,running,succeeded,failed]=await Promise.all([
+    c.env.DB.prepare('SELECT COUNT(*) AS total FROM agents WHERE enabled=1').first<{total:number}>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE status='queued'").first<{total:number}>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE status='running'").first<{total:number}>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE status='succeeded'").first<{total:number}>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE status='failed'").first<{total:number}>(),
+  ]);
+  return c.json({globally_paused:paused!=='false',enabled_agents:agents?.total||0,queued:queued?.total||0,running:running?.total||0,succeeded:succeeded?.total||0,failed:failed?.total||0,mode:'dry_run_only',cron_interval_minutes:15});
+});
+
+api.post('/scheduler/resume', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  await c.env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES('agents_globally_paused','false') ON CONFLICT(setting_key) DO UPDATE SET value_json='false',updated_at=CURRENT_TIMESTAMP").run();
+  await audit(c.env.DB,actor,'scheduler_resumed','scheduler',null,{mode:'dry_run_only'});
+  return c.json({success:true,globally_paused:false,agents_enabled:0});
+});
+
+api.post('/scheduler/stop-all', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES('agents_globally_paused','true') ON CONFLICT(setting_key) DO UPDATE SET value_json='true',updated_at=CURRENT_TIMESTAMP"),
+    c.env.DB.prepare("UPDATE agents SET enabled=0,status='paused'"),
+    c.env.DB.prepare("UPDATE tasks SET status='cancelled',claim_token=NULL,lease_until=NULL,completed_at=CURRENT_TIMESTAMP WHERE status IN ('queued','running')"),
+  ]);
+  await audit(c.env.DB,actor,'scheduler_stop_all','scheduler',null,{paused:true});
+  return c.json({success:true,globally_paused:true,agents_enabled:0});
+});
+
+api.post('/agents/:id/run-now', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const id=c.req.param('id');
+  const agent=await c.env.DB.prepare('SELECT id,name,enabled,status FROM agents WHERE id=?').bind(id).first<{id:string;name:string;enabled:number;status:string}>();
+  if(!agent) return c.json({error:'AGENT_NOT_FOUND'},404);
+  if(agent.enabled!==1 || agent.status!=='dry_run') return c.json({error:'AGENT_NOT_ENABLED_FOR_DRY_RUN'},409);
+  if((await settingValue(c.env.DB,'agents_globally_paused'))!=='false') return c.json({error:'SCHEDULER_GLOBALLY_PAUSED'},409);
+  const now=new Date();
+  const minute=Math.floor(now.getTime()/60_000);
+  const idempotencyKey='manual-dry-run:'+id+':'+minute;
+  const taskId=crypto.randomUUID();
+  await c.env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES(?,?,'dry_run','queued',10,?,?,?,3)")
+    .bind(taskId,id,JSON.stringify({source:'manual_run_now'}),idempotencyKey,now.toISOString()).run();
+  const task=await c.env.DB.prepare('SELECT id,status,run_after FROM tasks WHERE idempotency_key=?').bind(idempotencyKey).first<{id:string;status:string;run_after:string}>();
+  await audit(c.env.DB,actor,'agent_dry_run_queued','agent',id,{task_id:task?.id||taskId});
+  return c.json({task:task||{id:taskId,status:'queued'},note:'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.'},201);
+});
+
+api.post('/tasks/:id/cancel', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const id=c.req.param('id');
+  const result=await c.env.DB.prepare("UPDATE tasks SET status='cancelled',claim_token=NULL,lease_until=NULL,completed_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'").bind(id).run();
+  if((result.meta?.changes||0)===0) return c.json({error:'TASK_NOT_QUEUED_OR_NOT_FOUND'},409);
+  await audit(c.env.DB,actor,'task_cancelled','task',id);
+  return c.json({success:true,status:'cancelled'});
+});
 api.all('*', (c) => c.json({ error:'NOT_FOUND', message:'API route not found.' },404));
 
 function withSecurityHeaders(response: Response): Response {
@@ -790,6 +960,9 @@ function withSecurityHeaders(response: Response): Response {
 }
 
 export default {
+  async scheduled(controller:{scheduledTime:number;cron:string}, env:Bindings, executionCtx:ExecutionContext):Promise<void> {
+    executionCtx.waitUntil(runScheduler(env,new Date(controller.scheduledTime)));
+  },
   async fetch(request: Request, env: Bindings, executionCtx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {

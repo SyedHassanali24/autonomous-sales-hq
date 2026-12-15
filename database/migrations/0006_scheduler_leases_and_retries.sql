@@ -7,3 +7,5 @@ CREATE INDEX IF NOT EXISTS idx_tasks_lease ON tasks(status,lease_until);
 CREATE INDEX IF NOT EXISTS idx_agent_runs_agent_started ON agent_runs(agent_id,started_at);
 INSERT OR IGNORE INTO schema_migrations(migration_id,checksum)
 VALUES ('0006_scheduler_leases_and_retries','pending');
+INSERT OR IGNORE INTO workspace_settings(setting_key,value_json)
+VALUES ('agents_globally_paused','true');

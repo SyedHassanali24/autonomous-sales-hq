@@ -1,4 +1,4 @@
-import { bindings, defineConfig, defineWorker } from 'cf/config';
+import { bindings, defineConfig, defineWorker, triggers } from 'cf/config';
 import * as entrypoint from './src/worker/index.ts' with { type: 'cf-worker' };
 
 export default defineConfig({
@@ -7,6 +7,7 @@ export default defineConfig({
     name: 'autonomous-sales-hq',
     entrypoint,
     compatibilityDate: '2026-12-15',
+    triggers: [triggers.scheduled({ schedule: '*/15 * * * *' })],
     env: {
       DB: bindings.d1({
         id: 'dfbfb388-1e4a-454c-975f-9d66e3dc8428',
