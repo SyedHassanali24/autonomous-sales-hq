@@ -5,7 +5,7 @@ export interface DailyScheduleState {
 }
 
 export function getDailyScheduleState(now: Date, timeZone: string, wakeTime: string): DailyScheduleState {
-  if (!/^([01]\d|2[0-3]):[0-5]\\d$/.test(wakeTime)) {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(wakeTime)) {
     throw new RangeError('Wake time must use HH:mm in 24-hour format.');
   }
   const parts = new Intl.DateTimeFormat('en-CA', {

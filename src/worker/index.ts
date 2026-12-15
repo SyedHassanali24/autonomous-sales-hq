@@ -870,7 +870,7 @@ api.patch('/agents/:id', async (c) => {
   let schedule:{wake_time:string;mode:'dry_run'}={wake_time:'09:00',mode:'dry_run'};
   try { schedule={...schedule,...JSON.parse(agent.schedule_json||'{}')}; } catch { }
   if(body.wake_time!==undefined) {
-    if(typeof body.wake_time!=='string' || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(body.wake_time)) return c.json({error:'WAKE_TIME_MUST_BE_HH_MM'},400);
+    if(typeof body.wake_time!=='string' || !/^([01]\\d|2[0-3]):[0-5]\d$/.test(body.wake_time)) return c.json({error:'WAKE_TIME_MUST_BE_HH_MM'},400);
     schedule.wake_time=body.wake_time;
   }
   schedule.mode='dry_run';
