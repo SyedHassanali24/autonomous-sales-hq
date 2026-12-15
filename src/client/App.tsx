@@ -139,6 +139,7 @@ function AccessGate({state,onBootstrap,busy,error}:{state:AppState;onBootstrap:(
 }
 
 function DashboardApp() {
+  const isRestaurantDemoRoute = window.location.pathname === '/demo/restaurant-starter';
   const [auth,setAuth]=useState<AppState>('loading');
   const [member,setMember]=useState<Member|null>(null);
   const [agencyProfile,setAgencyProfile]=useState<AgencyProfile|null>(null);
@@ -302,7 +303,7 @@ function DashboardApp() {
   }
 
   useEffect(()=>{ void checkAccess(); },[]);
-  useEffect(()=>{ if(auth==='ready') void refreshWorkspace(); },[auth,member?.id]);
+  useEffect(()=>{ if(auth==='ready'&&!isRestaurantDemoRoute) void refreshWorkspace(); },[auth,member?.id,isRestaurantDemoRoute]);
 
   async function bootstrap() {
     setLoading(true); setError('');
@@ -754,6 +755,8 @@ function DashboardApp() {
 
   if(auth!=='ready') return <AccessGate state={auth} onBootstrap={bootstrap} busy={loading} error={error}/>;
 
+  if(isRestaurantDemoRoute) return <RestaurantDemo />;
+
   const myRole=member?.role||'viewer';
   const canManage= myRole==='owner'||myRole==='admin';
   const canManageTeam=myRole==='owner';
@@ -1192,8 +1195,7 @@ function DashboardApp() {
 }
 
 
-// Isolated, fictional package demonstration. Dashboard auth and state are not mounted on this route.
+// All routes pass through the same Cloudflare Access identity check.
 export default function App() {
-  if (window.location.pathname.startsWith('/demo/restaurant-starter')) return <RestaurantDemo />;
   return <DashboardApp />;
 }
