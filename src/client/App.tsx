@@ -28,7 +28,7 @@ type Overview = {total_businesses:number;qualified_businesses:number;open_opport
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; run_after:string; attempts:number; max_attempts:number; last_error_code:string|null; completed_at:string|null };
 type SchedulerStatus = { globally_paused:boolean; enabled_agents:number; queued:number; running:number; succeeded:number; failed:number; mode:string; cron_interval_minutes:number };
-type RelayMessage = { message_id:string;conversation_id:string;direction:string;body:string;created_at:string;channel:string;conversation_status:string;business_id:string;business_name:string;contact_name:string|null };
+type RelayMessage = { message_id:string;conversation_id:string;direction:string;body:string;created_at:string;channel:string;conversation_status:string;business_id:string;business_name:string;contact_id:string|null;contact_name:string|null };
 type PulseReport = {
   as_of:string; total:number; upcoming:number; due_today:number; overdue:number;
   reminders:{discovery_record_id:string;business_id:string;business_name:string;interaction_date:string;next_step:string;follow_up_on:string;status:'upcoming'|'due_today'|'overdue'}[];
@@ -162,7 +162,9 @@ export default function App() {
   const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
   const [pulseReport,setPulseReport]=useState<PulseReport|null>(null);
   const [relayMessages,setRelayMessages]=useState<RelayMessage[]>([]);
-  const [relayForm,setRelayForm]=useState({business_id:'',channel:'whatsapp',language:'en',body:''});
+  const [relayContacts,setRelayContacts]=useState<Contact[]>([]);
+  const [echoDraft,setEchoDraft]=useState<{message_id:string;draft:{subject:string|null;body:string;notes:string[]}}|null>(null);
+  const [relayForm,setRelayForm]=useState({business_id:'',contact_id:'',channel:'whatsapp',language:'en',body:''});
   const [agentWakeTimes,setAgentWakeTimes]=useState<Record<string,string>>({});
   const [overview,setOverview]=useState<Overview>({total_businesses:0,qualified_businesses:0,open_opportunities:0,verified_revenue:{PKR_minor:0,PKR_deals:0,USD_minor:0,USD_deals:0},pending_payment_deals:0,active_services:0});
   const [loading,setLoading]=useState(false);
@@ -183,7 +185,7 @@ export default function App() {
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
-  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
+  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:''});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
   const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
   const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string}>>({});
@@ -250,15 +252,30 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  async function loadRelayContacts(businessId:string) {
+    if(!businessId) { setRelayContacts([]); return; }
+    try { const result=await api<{contacts:Contact[]}>('/crm/businesses/'+businessId); setRelayContacts(result.contacts); }
+    catch { setRelayContacts([]); }
+  }
+
+  async function createEchoDraft(messageId:string) {
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{message_id:string;draft:{subject:string|null;body:string;notes:string[]}}>('/crm/messages/'+messageId+'/echo-draft');
+      setEchoDraft({message_id:messageId,draft:result.draft});
+    } catch(e) { setEchoDraft(null); setError(e instanceof Error?e.message:'ECHO could not prepare this draft. Check the active channel permission and linked contact.'); }
+    finally { setLoading(false); }
+  }
+
   async function recordInboundMessage(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(!relayForm.business_id) { setError('Select the business linked to this inbound message.'); return; }
     setLoading(true); setError(''); setSuccess('');
     try {
       const result=await api<{handover:{handover_status:string}}>('/crm/businesses/'+relayForm.business_id+'/conversations/inbound',{
-        method:'POST',body:JSON.stringify({channel:relayForm.channel,language:relayForm.language,body:relayForm.body}),
+        method:'POST',body:JSON.stringify({channel:relayForm.channel,language:relayForm.language,body:relayForm.body,contact_id:relayForm.contact_id||null}),
       });
-      setRelayForm({...relayForm,body:''});
+      setRelayForm({...relayForm,body:'',contact_id:''});
       setSuccess('Inbound message recorded verbatim. Human review is required; no reply or notification was sent.');
       await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not record inbound message.'); }
@@ -791,7 +808,8 @@ export default function App() {
           <section className="notice"><div className="notice-icon"><Inbox size={20}/></div><div><b>RELAY · Manual inbound inbox</b><span>Record a message that actually arrived. RELAY stores it verbatim for a human handover; it does not reply or send notifications.</span></div><span className="notice-tag">NO OUTBOUND</span></section>
           <section className="content-grid">
             <article className="panel data-panel"><div className="eyebrow">MANUAL MESSAGE CAPTURE</div><h2>Record an inbound message</h2><form className="registry-form" onSubmit={recordInboundMessage}>
-              <label>Business<select required value={relayForm.business_id} onChange={e=>setRelayForm({...relayForm,business_id:e.target.value})}><option value="">Select a CRM business</option>{businesses.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Business<select required value={relayForm.business_id} onChange={e=>{const id=e.target.value;setRelayForm({...relayForm,business_id:id,contact_id:''});void loadRelayContacts(id);}}><option value="">Select a CRM business</option>{businesses.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Linked contact (required for ECHO drafts)<select value={relayForm.contact_id} onChange={e=>setRelayForm({...relayForm,contact_id:e.target.value})}><option value="">No linked contact</option>{relayContacts.map(item=><option key={item.id} value={item.id}>{item.display_name||item.business_email||item.business_phone||item.id}</option>)}</select></label>
               <div className="form-row"><label>Received through<select value={relayForm.channel} onChange={e=>setRelayForm({...relayForm,channel:e.target.value})}><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="phone">Phone call</option><option value="website">Website</option><option value="in_person">In person</option><option value="other">Other</option></select></label><label>Language code<input value={relayForm.language} maxLength={20} onChange={e=>setRelayForm({...relayForm,language:e.target.value})}/></label></div>
               <label>Message received<textarea required rows={5} maxLength={4000} value={relayForm.body} onChange={e=>setRelayForm({...relayForm,body:e.target.value})} placeholder="Paste or type the actual message received…"/></label>
               <p className="form-hint">Only record messages you actually received and are authorized to store. Do not include passwords, payment card details or unnecessary sensitive information.</p>
@@ -800,7 +818,7 @@ export default function App() {
             <article className="panel"><div className="panel-heading"><div><div className="eyebrow">HUMAN HANDOVER</div><h2>Review before responding</h2></div><span className="status-chip disabled">OWNER REVIEW</span></div><div className="safety-note"><ShieldCheck size={17}/><span>RELAY does not interpret buying intent, promise pricing, create consent or contact the business. A human must decide the next action.</span></div></article>
           </section>
           <article className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">RECENT INBOUND RECORDS</div><h2>Conversation register</h2></div><span className="count-pill">{relayMessages.length} MESSAGES</span></div>
-            {relayMessages.length===0?<div className="empty-state"><Inbox size={28}/><b>No inbound messages recorded</b><span>Only manually recorded inbound messages appear here.</span></div>:<div className="detail-list">{relayMessages.map(item=><div className="detail-list-row" key={item.message_id}><div><b>{item.business_name}{item.contact_name?' · '+item.contact_name:''}</b><span>{item.body}</span><small>{item.channel.replaceAll('_',' ')} · {new Date(item.created_at).toLocaleString()}</small></div><span className="status-chip disabled">INBOUND</span></div>)}</div>}
+            {relayMessages.length===0?<div className="empty-state"><Inbox size={28}/><b>No inbound messages recorded</b><span>Only manually recorded inbound messages appear here.</span></div>:<div className="detail-list">{relayMessages.map(item=><div className="detail-list-row" key={item.message_id}><div><b>{item.business_name}{item.contact_name?' · '+item.contact_name:''}</b><span>{item.body}</span><small>{item.channel.replaceAll('_',' ')} · {new Date(item.created_at).toLocaleString()}</small><button type="button" className="secondary-button" disabled={loading||!item.contact_id} onClick={()=>void createEchoDraft(item.message_id)}>Prepare ECHO draft</button>{echoDraft?.message_id===item.message_id&&<div className="draft-preview"><b>Internal draft only · Not sent</b>{echoDraft.draft.subject&&<p><strong>Subject:</strong> {echoDraft.draft.subject}</p>}<textarea readOnly rows={9} value={echoDraft.draft.body}/><small>{echoDraft.draft.notes.join(' ')}</small></div>}</div><span className="status-chip disabled">INBOUND</span></div>)}</div>}
           </article>
         </>}
 
@@ -1111,7 +1129,7 @@ export default function App() {
           <p className="form-hint">Only record an explicit, current permission you have independently verified. A public email or phone number is not consent. This action does not send anything.</p>
           <form className="detail-form" onSubmit={recordPermission}>
             <label>Contact<select required value={permissionForm.contact_id} onChange={e=>setPermissionForm({...permissionForm,contact_id:e.target.value})}><option value="">Select contact</option>{businessDetail.contacts.map(c=><option value={c.id} key={c.id}>{c.display_name||c.business_email||c.business_phone||c.id}</option>)}</select></label>
-            <div className="form-row"><label>Channel<select value={permissionForm.channel} onChange={e=>setPermissionForm({...permissionForm,channel:e.target.value})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label><label>Purpose<input required value={permissionForm.purpose} onChange={e=>setPermissionForm({...permissionForm,purpose:e.target.value})}/></label></div>
+            <div className="form-row"><label>Channel<select value={permissionForm.channel} onChange={e=>setPermissionForm({...permissionForm,channel:e.target.value})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label><label>Purpose<input required value={permissionForm.purpose} onChange={e=>setPermissionForm({...permissionForm,purpose:e.target.value})}/><small className="form-hint">For ECHO drafts, use exactly: customer_requested_service_response. Only use this when the customer explicitly asked for a reply about the requested service.</small></label></div>
             <label>Evidence reference<input required minLength={8} value={permissionForm.evidence_ref} onChange={e=>setPermissionForm({...permissionForm,evidence_ref:e.target.value})} placeholder="Form submission / documented request reference"/></label>
             <button className="secondary-button" disabled={loading}>Record verified permission</button>
           </form>
