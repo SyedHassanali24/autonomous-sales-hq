@@ -4,10 +4,11 @@ import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
   CirclePause, Command, Compass, FileText, Gauge, Handshake,
   Inbox, Layers3, LogOut, Plus, Search, ShieldCheck, Sparkles,
-  Users, Zap, X, RefreshCw, LockKeyhole, Globe2, BriefcaseBusiness,
+  Users, Zap, X, RefreshCw, LockKeyhole, Globe2, BriefcaseBusiness, Settings,
 } from 'lucide-react';
 
 type Member = { id:string; email:string; display_name:string; role:'owner'|'admin'|'operator'|'viewer'; status:'active'|'disabled' };
+type AgencyProfile = { id:number; display_name:string; legal_name:string|null; website_url:string|null; business_email:string|null; business_phone:string|null; country_code:string; timezone:string; identity_verified:number; updated_at:string };
 type Business = { id:string; name:string; website_url:string|null; domain:string|null; industry:string; city:string|null; pipeline_stage:string; priority:string; score:number|null };
 type Service = { id:string; name:string; category:string; status:string; description:string; currency:string; price_min:number|null; price_max:number|null };
 type ServicePackage = { id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; status:string; delivery_days_min:number|null; delivery_days_max:number|null };
@@ -54,6 +55,7 @@ const navigation = [
   { name:'Analytics', icon:ChartNoAxesCombined },
   { name:'Team', icon:Users },
   { name:'Compliance', icon:ShieldCheck },
+  { name:'Settings', icon:Settings },
 ];
 
 function Metric({label,value,note,icon:Icon}:{label:string;value:string;note:string;icon:typeof Users}) {
@@ -70,6 +72,8 @@ function AccessGate({state,onBootstrap,busy,error}:{state:AppState;onBootstrap:(
 export default function App() {
   const [auth,setAuth]=useState<AppState>('loading');
   const [member,setMember]=useState<Member|null>(null);
+  const [agencyProfile,setAgencyProfile]=useState<AgencyProfile|null>(null);
+  const [agencyProfileForm,setAgencyProfileForm]=useState({display_name:'Brandwala Digital Studio',business_email:'brandwaladigitalstudio@gmail.com',business_phone:'',website_url:''});
   const [section,setSection]=useState('Overview');
   const [businesses,setBusinesses]=useState<Business[]>([]);
   const [services,setServices]=useState<Service[]>([]);
@@ -140,6 +144,16 @@ export default function App() {
         ]);
         setTeam(teamData.members);
         setImportBatches(importData.imports);
+      }
+      if(member?.role==='owner') {
+        const profileData=await api<{profile:AgencyProfile|null}>('/agency/profile');
+        setAgencyProfile(profileData.profile);
+        if(profileData.profile) setAgencyProfileForm({
+          display_name:profileData.profile.display_name||'Brandwala Digital Studio',
+          business_email:profileData.profile.business_email||'',
+          business_phone:profileData.profile.business_phone||'',
+          website_url:profileData.profile.website_url||'',
+        });
       }
     } catch(e) { setError(e instanceof Error?e.message:'Could not load workspace data.'); }
     finally { setLoading(false); }
@@ -473,6 +487,26 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  async function saveAgencyProfile(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{profile:AgencyProfile;note:string}>('/agency/profile',{
+        method:'PATCH',body:JSON.stringify(agencyProfileForm),
+      });
+      setAgencyProfile(result.profile);
+      setAgencyProfileForm({
+        display_name:result.profile.display_name||'',
+        business_email:result.profile.business_email||'',
+        business_phone:result.profile.business_phone||'',
+        website_url:result.profile.website_url||'',
+      });
+      setSuccess('Agency profile saved. Legal identity and email ownership remain unverified.');
+    } catch(e) { setError(e instanceof Error?e.message:'Could not save agency profile.'); }
+    finally { setLoading(false); }
+  }
+
   async function saveRegistrySource(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoading(true); setError(''); setSuccess('');
     try {
@@ -519,6 +553,7 @@ export default function App() {
       <nav>{navigation.map(item=>{
         const Icon=item.icon;
         if(item.name==='Team'&&!canManageTeam) return null;
+        if(item.name==='Settings'&&myRole!=='owner') return null;
         return <button type="button" key={item.name} className={section===item.name?'nav-item active':'nav-item'} onClick={()=>{setSection(item.name);setError('');setSuccess('');}}>
           <Icon size={17}/><span>{item.name}</span>
         </button>;
@@ -642,11 +677,27 @@ export default function App() {
           </form>}
         </section>}
 
+        {section==='Settings'&&myRole==='owner'&&<section className="panel data-panel">
+          <div className="panel-heading"><div><div className="eyebrow">BUSINESS IDENTITY</div><h2>Agency profile</h2><p className="panel-subtitle">Owner-only profile details used for your agency workspace. Saving does not verify legal status or mailbox ownership.</p></div><span className={'status-chip '+(agencyProfile?.identity_verified?'active':'disabled')}>{agencyProfile?.identity_verified?'VERIFIED':'VERIFICATION PENDING'}</span></div>
+          <div className="safety-note"><ShieldCheck size={17}/><span><b>Brand:</b> Brandwala Digital Studio · <b>Founder:</b> Syed Hassan Ali · <b>Tagline:</b> Technology that moves your business forward.</span></div>
+          <form className="registry-form" onSubmit={saveAgencyProfile}>
+            <label>Agency display name<input required minLength={2} maxLength={100} value={agencyProfileForm.display_name} onChange={e=>setAgencyProfileForm({...agencyProfileForm,display_name:e.target.value})}/></label>
+            <div className="form-row">
+              <label>Business email<input type="email" maxLength={254} value={agencyProfileForm.business_email} onChange={e=>setAgencyProfileForm({...agencyProfileForm,business_email:e.target.value})} placeholder="hello@example.com"/></label>
+              <label>Business phone / WhatsApp<input maxLength={40} value={agencyProfileForm.business_phone} onChange={e=>setAgencyProfileForm({...agencyProfileForm,business_phone:e.target.value})} placeholder="+92..."/></label>
+            </div>
+            <label>Public website URL<input type="url" maxLength={500} value={agencyProfileForm.website_url} onChange={e=>setAgencyProfileForm({...agencyProfileForm,website_url:e.target.value})} placeholder="https://youragency.com"/></label>
+            <p className="form-hint">Registered legal name is intentionally not editable here until registration status is confirmed. Email and phone are saved as supplied; verify mailbox ownership separately. Leave website blank until its public domain is confirmed.</p>
+            <button className="primary-button" disabled={loading}>Save agency profile</button>
+          </form>
+          <div className="panel-foot">Country: Pakistan · Timezone: Asia/Karachi · Last saved: {agencyProfile?.updated_at||'Not saved'}</div>
+        </section>}
+
         {section==='Services'&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WHAT YOUR AGENCY SELLS</div><h2>Service catalog</h2><p className="panel-subtitle">Packages remain drafts until an owner approves them for quoting.</p></div>{canManage&&<button className="primary-button" onClick={()=>setShowService(true)}><Plus size={16}/> Add service</button>}</div><div className="service-grid">{services.map(s=><article className="service-card" key={s.id}><div className="service-top"><span className="service-icon"><BriefcaseBusiness size={17}/></span><span className={'status-chip '+s.status}>{s.status}</span></div><h3>{s.name}</h3><p>{s.description}</p><span className="service-category">{s.category}</span><div className="service-card-actions"><button className="secondary-button" onClick={()=>void openServicePackages(s)}>Manage packages ({packageMap[s.id]?.length||0})</button>{member?.role==='owner'&&<select aria-label="Service status" value={s.status} onChange={e=>void updateServiceStatus(s,e.target.value)}><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select>}</div></article>)}</div></section>}
 
         {section==='Team'&&canManageTeam&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WORKSPACE ACCESS</div><h2>Team members</h2><p className="panel-subtitle">Cloudflare Access verifies identity; this list controls app permissions.</p></div><button className="primary-button" onClick={()=>setShowMember(true)}><Plus size={16}/> Add member</button></div><div className="table-scroll"><table className="data-table"><thead><tr><th>MEMBER</th><th>ROLE</th><th>STATUS</th><th>ACCESS</th></tr></thead><tbody>{team.map(t=><tr key={t.id}><td><b>{t.display_name}</b><span>{t.email}</span></td><td>{t.role}</td><td><span className={'status-chip '+t.status}>{t.status}</span></td><td>{t.role==='owner'?<span className="muted">Protected</span>:<button className="text-button" onClick={()=>void updateMember(t.id,t.status==='active'?'disabled':'active')}>{t.status==='active'?'Disable':'Activate'}</button>}</td></tr>)}</tbody></table></div><div className="panel-foot access-note"><ShieldCheck size={15}/> New members must also be included in the Worker's Cloudflare Access allow policy.</div></section>}
 
-        {!['Overview','Leads & CRM','Services','Team','AI Agents'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
+        {!['Overview','Leads & CRM','Services','Team','AI Agents','Settings'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
 
         <footer><span><Command size={14}/> BRANDWALA DIGITAL STUDIO</span><span>FREE-FIRST · ACCESS-PROTECTED · HUMAN-SUPERVISED</span><span>SALES HQ · PHASE 2</span></footer>
       </div>

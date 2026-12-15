@@ -254,6 +254,46 @@ api.patch('/team/members/:id', async (c) => {
   return c.json({ success: true });
 });
 
+api.get('/agency/profile', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
+  const profile = await c.env.DB.prepare(
+    'SELECT id,display_name,legal_name,website_url,business_email,business_phone,country_code,timezone,identity_verified,updated_at FROM agency_profile WHERE id=1',
+  ).first();
+  return c.json({ profile });
+});
+
+api.patch('/agency/profile', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
+  const body = await readJsonObject(c.req.raw);
+  if (!body || !validText(body.display_name, 2, 100)) {
+    return c.json({ error: 'AGENCY_NAME_REQUIRED' }, 400);
+  }
+
+  const email = typeof body.business_email === 'string' ? normalizeEmail(body.business_email) : '';
+  if (email && !validEmail(email)) return c.json({ error: 'INVALID_BUSINESS_EMAIL' }, 400);
+
+  const phone = typeof body.business_phone === 'string' ? body.business_phone.trim() : '';
+  if (phone.length > 40) return c.json({ error: 'INVALID_BUSINESS_PHONE' }, 400);
+
+  const website = parseWebsite(body.website_url === undefined ? '' : body.website_url);
+  if (!website) return c.json({ error: 'INVALID_WEBSITE_URL' }, 400);
+
+  await c.env.DB.prepare(
+    "INSERT INTO agency_profile (id,display_name,website_url,business_email,business_phone,country_code,timezone,identity_verified) VALUES (1,?,?,?,?, 'PK','Asia/Karachi',0) ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,website_url=excluded.website_url,business_email=excluded.business_email,business_phone=excluded.business_phone,country_code='PK',timezone='Asia/Karachi',identity_verified=0,updated_at=CURRENT_TIMESTAMP",
+  ).bind(body.display_name.trim(), website.url, email || null, phone || null).run();
+
+  await audit(c.env.DB, actor, 'agency_profile_updated', 'agency_profile', '1', {
+    hasWebsite: !!website.url, hasBusinessEmail: !!email, hasBusinessPhone: !!phone,
+  });
+
+  const profile = await c.env.DB.prepare(
+    'SELECT id,display_name,legal_name,website_url,business_email,business_phone,country_code,timezone,identity_verified,updated_at FROM agency_profile WHERE id=1',
+  ).first();
+  return c.json({ profile, note: 'Business identity remains unverified until supporting evidence is checked.' });
+});
+
 api.get('/services', async (c) => {
   const result = await c.env.DB.prepare(
     'SELECT id,name,slug,category,status,description,currency,price_min,price_max,delivery_days_min,delivery_days_max,inclusions_json,exclusions_json FROM services ORDER BY name',
