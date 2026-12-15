@@ -51,3 +51,12 @@ After the first Worker is created, revoke the broad creation token and replace t
 6. When adding staff in the Team view, also add each exact email to the Worker's Access Allow policy. D1 membership then controls their app role.
 
 The account currently reports that Access is not enabled; complete the Access setup in the dashboard after the Worker is deployed. The Access identity guard deliberately returns 401 until Access is configured.
+
+
+## Zero Trust organization now initialized
+
+- Organization: Autonomous Sales HQ.
+- Access login domain: `sparkling-hall-9f28.cloudflareaccess.com`.
+- Identity provider: `Email One-Time PIN` (configured).
+- Session duration: 12 hours.
+- No Access application or Allow policy exists yet. After the Worker is deployed, create an Access application for its workers.dev hostname and add only the initial owner's exact email to the Allow policy. Do not configure an Everyone policy.

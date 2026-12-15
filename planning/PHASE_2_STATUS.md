@@ -46,3 +46,11 @@
 4. Add team members and matching Access policy emails as needed.
 5. Verify live CRM APIs using owner and viewer roles.
 6. Start Phase 3 discovery-source registry and safe lead research workflow.
+
+
+## Zero Trust organization
+- Cloudflare Zero Trust organization created: Autonomous Sales HQ.
+- Login domain: sparkling-hall-9f28.cloudflareaccess.com.
+- Email One-Time PIN provider configured.
+- Organization session duration: 12h.
+- Worker-specific Access app and email allow policy remain pending until the Worker is deployed and the owner chooses their exact sign-in email.

@@ -42,3 +42,8 @@ Cloudflare Access controls the authentication session and its duration. The app 
 ## Local development
 
 Without Cloudflare Access, private APIs intentionally return 401. Do not weaken this guard to make local preview appear authenticated. Use Cloudflare's documented local Access identity emulation only in a non-production development environment.
+
+
+## Existing account configuration
+
+The Cloudflare Zero Trust organization is initialized as `Autonomous Sales HQ`, using `sparkling-hall-9f28.cloudflareaccess.com`, with an `Email One-Time PIN` identity provider and a 12-hour organization session. The Worker-specific Access application and email Allow policy are still pending until deployment and owner-email selection.
