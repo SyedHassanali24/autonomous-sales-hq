@@ -759,6 +759,24 @@ api.patch('/service-packages/:id', async (c) => {
   return c.json({success:true});
 });
 
+api.get('/analytics/overview', async (c) => {
+  const [businesses,qualified,open,wonPkr,wonUsd,pendingDeals,activeServices] = await Promise.all([
+    c.env.DB.prepare('SELECT COUNT(*) AS total FROM businesses').first<{total:number}>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS total FROM businesses WHERE pipeline_stage='qualified'").first<{total:number}>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS total FROM businesses WHERE pipeline_stage NOT IN ('won','lost','suppressed')").first<{total:number}>(),
+    c.env.DB.prepare("SELECT COALESCE(SUM(value_minor),0) AS total_minor,COUNT(*) AS deals FROM deals WHERE status='won' AND verification_status='verified' AND currency='PKR'").first<{total_minor:number;deals:number}>(),
+    c.env.DB.prepare("SELECT COALESCE(SUM(value_minor),0) AS total_minor,COUNT(*) AS deals FROM deals WHERE status='won' AND verification_status='verified' AND currency='USD'").first<{total_minor:number;deals:number}>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS total FROM deals WHERE status='pending_payment'").first<{total:number}>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS total FROM services WHERE status='active'").first<{total:number}>(),
+  ]);
+  return c.json({
+    total_businesses:businesses?.total||0, qualified_businesses:qualified?.total||0,
+    open_opportunities:open?.total||0,
+    verified_revenue:{PKR_minor:wonPkr?.total_minor||0,PKR_deals:wonPkr?.deals||0,USD_minor:wonUsd?.total_minor||0,USD_deals:wonUsd?.deals||0},
+    pending_payment_deals:pendingDeals?.total||0, active_services:activeServices?.total||0,
+  });
+});
+
 api.all('*', (c) => c.json({ error:'NOT_FOUND', message:'API route not found.' },404));
 
 function withSecurityHeaders(response: Response): Response {

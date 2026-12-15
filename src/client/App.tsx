@@ -17,6 +17,7 @@ type BusinessSource = { id:string; source_url:string; source_name:string; collec
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
 type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
+type Overview = {total_businesses:number;qualified_businesses:number;open_opportunities:number;verified_revenue:{PKR_minor:number;PKR_deals:number;USD_minor:number;USD_deals:number};pending_payment_deals:number;active_services:number};
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';
 
 async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -68,6 +69,7 @@ export default function App() {
   const [packageForm,setPackageForm]=useState({name:'',description:'',price:'',currency:'PKR',scope:'',deliveryMin:'',deliveryMax:''});
   const [team,setTeam]=useState<TeamMember[]>([]);
   const [registrySources,setRegistrySources]=useState<RegistrySource[]>([]);
+  const [overview,setOverview]=useState<Overview>({total_businesses:0,qualified_businesses:0,open_opportunities:0,verified_revenue:{PKR_minor:0,PKR_deals:0,USD_minor:0,USD_deals:0},pending_payment_deals:0,active_services:0});
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
@@ -90,14 +92,16 @@ export default function App() {
   async function refreshWorkspace() {
     setLoading(true); setError('');
     try {
-      const [leadData,serviceData,sourceData] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         api<{sources:RegistrySource[]}>('/compliance/sources'),
+        api<Overview>('/analytics/overview'),
       ]);
       setBusinesses(leadData.businesses);
       setServices(serviceData.services);
       setRegistrySources(sourceData.sources);
+      setOverview(overviewData);
       const packageResults=await Promise.all(serviceData.services.map(async service=>{
         const result=await api<{packages:ServicePackage[]}>('/services/'+service.id+'/packages');
         return [service.id,result.packages] as const;
@@ -428,10 +432,10 @@ export default function App() {
         {section==='Overview'&&<>
           <section className="notice"><div className="notice-icon"><CirclePause size={20}/></div><div><b>Assisted mode · Outbound activity paused</b><span>Research and CRM can be prepared, but no business is contacted automatically.</span></div><span className="notice-tag">SAFE BY DEFAULT</span></section>
           <section className="metrics-grid">
-            <Metric label="TOTAL LEADS" value={String(businesses.length)} note="Businesses in your CRM" icon={Users}/>
-            <Metric label="OPEN OPPORTUNITIES" value={String(openLeads)} note="Not yet won or closed" icon={Handshake}/>
-            <Metric label="SERVICE CATALOG" value={String(services.length)} note="Packages remain drafts" icon={BriefcaseBusiness}/>
-            <Metric label="WON REVENUE" value="PKR 0" note="No verified payment yet" icon={ChartNoAxesCombined}/>
+            <Metric label="TOTAL LEADS" value={String(overview.total_businesses)} note="Businesses in your CRM" icon={Users}/>
+            <Metric label="QUALIFIED" value={String(overview.qualified_businesses)} note="Research-qualified records" icon={Search}/>
+            <Metric label="OPEN OPPORTUNITIES" value={String(overview.open_opportunities)} note={overview.pending_payment_deals+" accepted deals pending payment"} icon={Handshake}/>
+            <Metric label="VERIFIED REVENUE" value={"PKR "+(overview.verified_revenue.PKR_minor/100).toLocaleString()} note={overview.verified_revenue.PKR_deals+" owner-verified paid deals"} icon={ChartNoAxesCombined}/>
           </section>
           <section className="content-grid">
             <article className="panel agents-panel"><div className="panel-heading"><div><div className="eyebrow">YOUR DIGITAL TEAM</div><h2>AI agent roster</h2></div><span className="count-pill">10 ROLES</span></div>
