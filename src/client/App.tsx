@@ -18,7 +18,8 @@ type Contact = { id:string; display_name:string|null; role_title:string|null; bu
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
-type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
+type DiscoveryRecord = { id:string; interaction_date:string; interaction_type:string; decision_maker_status:string; interest_level:string; existing_digital_setup:string; confirmed_need:string; requested_scope:string; timeline:string; budget_context:string; proposal_requested:number; proposal_request_evidence:string; next_step:string; follow_up_on:string|null; created_at:string };
+type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; discoveries:DiscoveryRecord[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type Overview = {total_businesses:number;qualified_businesses:number;open_opportunities:number;verified_revenue:{PKR_minor:number;PKR_deals:number;USD_minor:number;USD_deals:number};pending_payment_deals:number;active_services:number};
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; run_after:string; attempts:number; max_attempts:number; last_error_code:string|null; completed_at:string|null };
@@ -42,6 +43,24 @@ async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
 
 function safeWakeTime(scheduleJson:string):string {
   try { const value=JSON.parse(scheduleJson||'{}') as {wake_time?:string}; return value.wake_time||'09:00'; } catch { return '09:00'; }
+}
+
+function newDiscoveryForm() {
+  return {
+    interaction_date:new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'}),
+    interaction_type:'in_person',
+    decision_maker_status:'unknown',
+    interest_level:'unclear',
+    existing_digital_setup:'',
+    confirmed_need:'',
+    requested_scope:'',
+    timeline:'',
+    budget_context:'',
+    proposal_requested:false,
+    proposal_request_evidence:'',
+    next_step:'',
+    follow_up_on:'',
+  };
 }
 
 const navigation = [
@@ -100,6 +119,7 @@ export default function App() {
   const [showMember,setShowMember]=useState(false);
   const [showService,setShowService]=useState(false);
   const [businessDetail,setBusinessDetail]=useState<BusinessDetail|null>(null);
+  const [discoveryForm,setDiscoveryForm]=useState(newDiscoveryForm);
   const [contactForm,setContactForm]=useState({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
@@ -328,6 +348,7 @@ export default function App() {
     try {
       const detail=await api<BusinessDetail>('/crm/businesses/'+id);
       setBusinessDetail(detail);
+      setDiscoveryForm(newDiscoveryForm());
       setContactForm({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
       setSourceForm({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
       setScoreForm({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
@@ -371,6 +392,21 @@ export default function App() {
       await openBusiness(businessDetail.business.id);
       await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not score business.'); }
+    finally { setLoading(false); }
+  }
+
+  async function saveDiscovery(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!businessDetail || !['owner','admin','operator'].includes(member?.role||'')) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/businesses/'+businessDetail.business.id+'/discoveries',{
+        method:'POST',body:JSON.stringify(discoveryForm),
+      });
+      setSuccess('Customer discovery saved. No proposal was created and no message was sent.');
+      setDiscoveryForm(newDiscoveryForm());
+      await openBusiness(businessDetail.business.id);
+    } catch(e) { setError(e instanceof Error?e.message:'Could not save customer discovery.'); }
     finally { setLoading(false); }
   }
 
@@ -776,6 +812,45 @@ export default function App() {
             <div className="form-row"><label>Collection method<select value={sourceForm.collection_method} onChange={e=>setSourceForm({...sourceForm,collection_method:e.target.value})}><option value="manual">Manual research</option><option value="owner_provided">Owner provided</option><option value="permitted_public_page">Permitted public page</option><option value="referral">Referral</option></select></label><label>Evidence summary<input value={sourceForm.evidence_summary} onChange={e=>setSourceForm({...sourceForm,evidence_summary:e.target.value})} placeholder="Observable fact / issue"/></label></div>
             <button className="secondary-button" disabled={loading}>Save source as unverified</button>
           </form>
+        </div>
+        <div className="detail-section discovery-section">
+          <div className="detail-section-heading"><h3>Customer discovery</h3><span>{businessDetail.discoveries.length} meeting records</span></div>
+          <p className="form-hint">Record what a real owner, manager or authorized representative actually confirmed. Do not turn directory assumptions into customer facts.</p>
+          {businessDetail.discoveries.length===0?<p className="muted">No customer discovery meeting has been recorded yet.</p>:<div className="discovery-list">{businessDetail.discoveries.map(record=><article className="discovery-card" key={record.id}>
+            <div className="discovery-card-head"><b>{record.interaction_date} · {record.interaction_type.replaceAll('_',' ')}</b><span className={'status-chip '+(record.interest_level==='high'?'active':'draft')}>{record.interest_level.replaceAll('_',' ')}</span></div>
+            <div className="discovery-tags"><span>Decision-maker: {record.decision_maker_status.replaceAll('_',' ')}</span><span>{record.proposal_requested?'Proposal requested':'No proposal request recorded'}</span>{record.follow_up_on&&<span>Follow-up: {record.follow_up_on}</span>}</div>
+            <div className="discovery-copy"><b>Confirmed need</b><p>{record.confirmed_need}</p></div>
+            {record.existing_digital_setup&&<div className="discovery-copy"><b>Current digital setup</b><p>{record.existing_digital_setup}</p></div>}
+            {record.requested_scope&&<div className="discovery-copy"><b>Requested scope</b><p>{record.requested_scope}</p></div>}
+            {record.timeline&&<div className="discovery-copy"><b>Timeline</b><p>{record.timeline}</p></div>}
+            {record.budget_context&&<div className="discovery-copy"><b>Budget context</b><p>{record.budget_context}</p></div>}
+            {record.proposal_requested===1&&<div className="discovery-copy"><b>Proposal request evidence</b><p>{record.proposal_request_evidence}</p></div>}
+            <div className="discovery-copy"><b>Next step</b><p>{record.next_step}</p></div>
+          </article>)}</div>}
+          {['owner','admin','operator'].includes(member?.role||'')&&<form className="detail-form discovery-form" onSubmit={saveDiscovery}>
+            <b>Record a completed conversation or visit</b>
+            <div className="form-row">
+              <label>Interaction date<input type="date" required value={discoveryForm.interaction_date} onChange={e=>setDiscoveryForm({...discoveryForm,interaction_date:e.target.value})}/></label>
+              <label>Interaction type<select value={discoveryForm.interaction_type} onChange={e=>setDiscoveryForm({...discoveryForm,interaction_type:e.target.value})}><option value="in_person">In-person meeting</option><option value="inbound">Inbound enquiry</option><option value="referral">Referral introduction</option><option value="video_meeting">Video meeting</option><option value="phone_call">Phone conversation</option></select></label>
+            </div>
+            <div className="form-row">
+              <label>Decision-maker status<select value={discoveryForm.decision_maker_status} onChange={e=>setDiscoveryForm({...discoveryForm,decision_maker_status:e.target.value})}><option value="unknown">Not confirmed</option><option value="confirmed">Decision-maker confirmed</option><option value="not_decision_maker">Not the decision-maker</option></select></label>
+              <label>Interest level<select value={discoveryForm.interest_level} onChange={e=>setDiscoveryForm({...discoveryForm,interest_level:e.target.value})}><option value="unclear">Unclear</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="not_interested">Not interested</option></select></label>
+            </div>
+            <label>Current website, social pages or digital menu<textarea rows={2} maxLength={1200} value={discoveryForm.existing_digital_setup} onChange={e=>setDiscoveryForm({...discoveryForm,existing_digital_setup:e.target.value})} placeholder="Only note what the representative confirmed or showed."/></label>
+            <label>Customer-confirmed need <textarea rows={3} required minLength={8} maxLength={1500} value={discoveryForm.confirmed_need} onChange={e=>setDiscoveryForm({...discoveryForm,confirmed_need:e.target.value})} placeholder="What problem did the owner/manager say they want solved?"/></label>
+            <label>Requested deliverables / scope<textarea rows={2} maxLength={1200} value={discoveryForm.requested_scope} onChange={e=>setDiscoveryForm({...discoveryForm,requested_scope:e.target.value})} placeholder="Menu, website, gallery, branch pages, enquiry route…"/></label>
+            <div className="form-row">
+              <label>Customer timeline<input maxLength={250} value={discoveryForm.timeline} onChange={e=>setDiscoveryForm({...discoveryForm,timeline:e.target.value})} placeholder="e.g. before next month"/></label>
+              <label>Budget context<input maxLength={250} value={discoveryForm.budget_context} onChange={e=>setDiscoveryForm({...discoveryForm,budget_context:e.target.value})} placeholder="Not discussed / customer range"/></label>
+            </div>
+            <label className="discovery-check"><input type="checkbox" checked={discoveryForm.proposal_requested} onChange={e=>setDiscoveryForm({...discoveryForm,proposal_requested:e.target.checked,proposal_request_evidence:e.target.checked?discoveryForm.proposal_request_evidence:''})}/> Customer explicitly asked to receive a proposal</label>
+            {discoveryForm.proposal_requested&&<label>Proposal request evidence <textarea rows={2} required minLength={8} maxLength={500} value={discoveryForm.proposal_request_evidence} onChange={e=>setDiscoveryForm({...discoveryForm,proposal_request_evidence:e.target.value})} placeholder="Record what they asked for, when and in which context."/></label>}
+            <label>Next step <textarea rows={2} required minLength={3} maxLength={500} value={discoveryForm.next_step} onChange={e=>setDiscoveryForm({...discoveryForm,next_step:e.target.value})} placeholder="What action is agreed, and who owns it?"/></label>
+            <label>Follow-up date<input type="date" value={discoveryForm.follow_up_on} onChange={e=>setDiscoveryForm({...discoveryForm,follow_up_on:e.target.value})}/></label>
+            <p className="form-hint">Saving records the meeting only. It does not create a proposal, grant general marketing consent, send email/WhatsApp or activate an agent. Record separate channel-specific permission before any electronic follow-up.</p>
+            <button className="secondary-button" disabled={loading}>Save customer discovery</button>
+          </form>}
         </div>
         <div className="detail-section">
           <div className="detail-section-heading"><h3>Lead qualification</h3><span>Explainable 0–100 model</span></div>
