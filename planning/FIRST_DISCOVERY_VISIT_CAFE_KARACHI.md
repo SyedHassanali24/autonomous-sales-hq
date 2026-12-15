@@ -1,3 +1,5 @@
+> **Status correction — 15 December 2026:** This pack is superseded for first-visit selection. Current map and directory results show conflicting Cafe Karachi records/addresses (Block 13/A, 13-C and 13D-2). Do not use the earlier public phone/email or visit this venue until exact identity and storefront are reconciled. See `EIGHTH_PASS_VERIFICATION_UPDATE_GULSHAN_PECHS.md`. No contact has occurred.
+
 # First Discovery Visit Preparation — Cafe Karachi, Hassan Square
 Date: 15 December 2026
 Status: Internal preparation only; no contact, visit, or permission recorded
