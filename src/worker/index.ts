@@ -431,10 +431,25 @@ api.post('/crm/businesses/:id/sources', async (c) => {
   if (body.evidence_summary !== undefined && body.evidence_summary !== null && (typeof body.evidence_summary !== 'string' || body.evidence_summary.length > 2000)) {
     return c.json({ error: 'INVALID_EVIDENCE_SUMMARY' }, 400);
   }
+  let registryId: string|null = null;
+  if (body.registry_id !== undefined && body.registry_id !== null && body.registry_id !== '') {
+    if (typeof body.registry_id !== 'string') return c.json({ error: 'INVALID_REGISTRY_ID' }, 400);
+    const registry = await c.env.DB.prepare(
+      "SELECT id,base_url,status FROM source_registry WHERE id=?",
+    ).bind(body.registry_id).first<{id:string;base_url:string;status:string}>();
+    if (!registry || registry.status !== 'approved') return c.json({ error: 'REGISTRY_SOURCE_NOT_APPROVED' }, 409);
+    try {
+      const approvedBase = new URL(registry.base_url);
+      if (sourceUrl.hostname !== approvedBase.hostname && !sourceUrl.hostname.endsWith('.' + approvedBase.hostname)) {
+        return c.json({ error: 'SOURCE_URL_DOMAIN_MISMATCH' }, 400);
+      }
+    } catch { return c.json({ error: 'INVALID_REGISTRY_BASE_URL' }, 400); }
+    registryId = registry.id;
+  }
   const id = crypto.randomUUID();
   await c.env.DB.prepare(
-    "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status) VALUES(?,?,?,?,?,?,'unverified')",
-  ).bind(id,businessId,sourceUrl.toString(),body.source_name.trim(),body.collection_method,typeof body.evidence_summary === 'string' ? body.evidence_summary.trim() : null).run();
+    "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) VALUES(?,?,?,?,?,?,'unverified',?)",
+  ).bind(id,businessId,sourceUrl.toString(),body.source_name.trim(),body.collection_method,typeof body.evidence_summary === 'string' ? body.evidence_summary.trim() : null,registryId).run();
   await c.env.DB.prepare(
     "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'source_added',?)",
   ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:id,status:'unverified'})).run();
