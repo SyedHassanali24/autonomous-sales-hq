@@ -1,38 +1,38 @@
 # Harbour Table — Isolated Preview Deployment Gate
 
-**Date:** 15 December 2026  
+**Date:** 16 December 2026  
 **Feature branch:** `feat/harbour-table-demo`  
-**Status:** Plan only. No preview Worker has been created or deployed.
+**Status:** Preview deployment succeeded for source commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`; manual verification remains incomplete. PR #27 remains draft.
 
-## Why the existing production deployment path must not be used
+## Production boundary
 
-The current `cloudflare.config.ts` on this branch declares:
-- Worker name: `autonomous-sales-hq`
-- D1 binding: production database `autonomous-sales-hq` (existing production database ID)
-- Scheduled trigger: every 15 minutes
-- Static Assets attached to the Worker
+The production configuration must not be used as a preview deployment target. The production Worker, D1, scheduled trigger, routes and secrets must remain unchanged.
 
-The repository's current `Deploy to Cloudflare` workflow is restricted to `main` pushes or manual dispatch, and runs `cf deploy --prebuilt`. It is a production deployment workflow, not a PR preview workflow.
+The isolated Preview deployment evidence in PR #27 records:
+- Preview URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev
+- Unique deployment URL: https://85864051-autonomous-sales-hq.eastwala12.workers.dev
+- Dedicated synthetic-only Preview D1: `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`)
+- Preview-only Access audience and `APP_ENV=preview` metadata.
+- Preview workflow run #3 completed successfully for commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`.
 
-**Therefore:** do not run the existing deployment workflow against this feature branch and do not use a Worker version preview as a substitute for an isolated environment until the database and scheduled-trigger boundaries have been verified. A deployment to the same Worker can change the active version/traffic, and the branch config still points at production D1.
+The latest PR head `4ab0b5c7f8189a47bb656c88001f8a1f08b1efac` changes only this planning documentation file (per the commit diff), so the source-filtered Preview workflow did not run again. CI did run and pass on the latest head. No application source/config change after the deployed source commit is recorded.
 
-## Required isolation design before any preview
+## Required post-deploy verification
 
-Create a separate preview configuration and use a distinct Worker name, for example `autonomous-sales-hq-harbour-preview`. The exact name is subject to a collision check before creation.
+The deployment record is not a substitute for independent verification. Confirm the following against the actual Preview before release:
 
-1. **Separate Worker identity:** use a new preview Worker, never the production Worker name.
-2. **Separate D1:** create a dedicated preview D1 database and bind only that database to the preview Worker. Do not copy production customer data. Seed only synthetic test users, roles and records.
-3. **No scheduled trigger:** omit the 15-minute scheduled trigger from preview unless a specific test requires it and is explicitly approved.
-4. **Access control:** protect preview with a separate Cloudflare Access application/policy, limited to the owner and named QA testers. Do not make it public.
-5. **Secrets and integrations:** do not copy production secrets, messaging integrations, payment credentials or customer contact data. Disable outbound agents and all message/payment integrations.
-6. **Static assets:** upload the feature branch's static assets only to the preview Worker.
-7. **Deployment workflow:** add a separate manual-only preview workflow that accepts only the feature branch, runs typecheck/tests/build, deploys only the preview Worker, and prints the preview URL. It must never invoke production deploy.
-8. **Post-deploy audit:** verify preview Worker name, D1 binding, routes/domains, Access policy, triggers, logs and version. Confirm no production D1 writes or outbound network calls.
-9. **Cleanup:** document how to remove the preview Worker, Access app and preview database after QA, retaining no production data.
+1. **Worker identity:** confirm the preview destination is isolated from the production Worker.
+2. **D1:** confirm only the dedicated Preview D1 is bound and used; no production customer data is copied.
+3. **Triggers:** confirm no scheduled trigger exists on Preview.
+4. **Access:** confirm a separate Access application/policy protects Preview and only the owner/named QA testers are allowed.
+5. **Secrets and integrations:** confirm production messaging, payment, customer-data and agent credentials are not present or active.
+6. **Routes/domains:** confirm no production route or custom domain was changed.
+7. **Network and data audit:** inspect browser network activity and Preview D1 before/after QA; confirm no unexpected external calls or production writes.
+8. **Cleanup:** retain a documented removal plan for Preview Worker, Access app and Preview D1 after QA.
 
 ## Manual QA execution record
 
-Only mark a check PASS after testing the actual isolated preview and recording evidence.
+Only mark a check PASS after testing the actual isolated Preview and recording evidence.
 
 | Check | Expected result | Evidence / status |
 |---|---|---|
@@ -45,15 +45,15 @@ Only mark a check PASS after testing the actual isolated preview and recording e
 | Non-owner account | Demo Lab hidden and direct route denied | NOT RUN |
 | Demo interactions | Filters work; enquiry notice is local only | NOT RUN |
 | Network inspection | No unexpected external calls, message sends or payment calls | NOT RUN |
-| D1 audit | Only synthetic preview DB touched; no production writes | NOT RUN |
+| D1 audit | Only synthetic Preview DB touched; no production writes | NOT RUN |
 | Regression | Existing dashboard, CRM, login and navigation still work | NOT RUN |
 
 ## Release decision
 
 Keep PR #27 draft. Do not merge, deploy to production, or announce the demo as customer-ready until:
-- isolated preview exists and its boundaries are verified;
+- isolated Preview boundaries are independently verified;
 - the entire manual QA matrix is completed with evidence;
-- any defects are fixed and CI passes on the final commit;
-- owner explicitly approves release.
+- defects are fixed and CI passes on the final source commit;
+- the owner explicitly approves release.
 
-No customer outreach, CRM mutation, production change or preview deployment is authorized by this planning document.
+No customer outreach, CRM mutation, production change or production deployment is authorized by this document.
