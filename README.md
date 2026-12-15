@@ -8,7 +8,7 @@
 
 A free-first, human-supervised sales operations platform for a small digital agency. It is designed to discover opportunities through permitted sources, research business needs, qualify leads, prepare transparent outreach, manage conversations and follow-ups, build scoped proposals, and track the first verified paid sale.
 
-> The Cloudflare Worker is deployed and protected by Cloudflare Access. The Static Assets identity fallback was fixed and deployed on 2026-12-15; CI and the deployment workflow passed for the current main release. Agents remain disabled and global outbound remains paused.
+> The Cloudflare Worker is deployed and protected by Cloudflare Access. The Static Assets identity fallback was fixed and deployed on 2026-12-15; CI and the deployment workflow passed for main commit `9d07e7c453a4efa3d35d1b7b47985e42fcd22d1b`. Agents remain disabled and global outbound remains paused.
 
 ## Locked decisions
 - Completely separate from AFSANA. No AFSANA repository, Worker or database is modified.
@@ -23,19 +23,25 @@ A free-first, human-supervised sales operations platform for a small digital age
 ## Implemented foundation
 - Dashboard: Overview, Leads & CRM, Services, Team, Compliance/source registry.
 - CRM: business create/search/update, contacts, source records, lead scores and activity history.
+- Customer discovery: interaction records capture decision-maker, customer-stated need, requested scope, timeline, optional budget, explicit proposal request and evidence.
 - Permission governance: channel-matched evidence, owner-only grant, Owner/Admin withdrawal. Recording evidence never sends a message.
 - Source registry: owner-reviewed terms, access method, quotas, under-review/approved/blocked states. New sources are not automated by default.
 - Services: draft-first catalog and package definitions. Only owner may activate a service or publish a package.
+- Proposal Desk: discovery-gated internal drafts, owner approval note, scope/exclusions/assumptions/payment terms and tax-treatment note. Proposals are not emailed, messaged, exported or shared by the app.
 - First-sale integrity: accepted project remains pending payment; only owner-verified payment evidence makes it Won and counts as revenue.
 - Overview metrics count revenue only from Won deals with verified payment status.
 
 ## Database and status
 - Dedicated D1 database: autonomous-sales-hq, APAC.
-- Migrations 0001–0009 are in the repository; migration 0007 manual CSV intake, 0008 customer discovery and 0009 owner-reviewed proposals are applied/verified on 2026-12-15. Current schema includes CRM, membership, source registry, deals, discovery records, service packages and proposal-review metadata.
-- All ten agents are seeded but disabled.
-- Five base service categories exist as drafts; no package is published.
-- Lead records and import batches must be checked against live D1 before campaign planning; no customer payment evidence should be counted unless independently verified. Outbound remains paused.
-- GitHub Actions CI and Cloudflare deployment passed for main commit `f013063c25a5c7ee4a86a83bf5587ec5dca171d1` on 2026-12-15.
+- Migrations 0001–0009 are in the repository; migration 0007 manual CSV intake, 0008 customer discovery and 0009 owner-reviewed proposals are applied/verified on 2026-12-15.
+- All ten agents are seeded but paused; no outbound automation is active.
+- Five base service categories and the Restaurant Digital Starter package remain drafts; no package is published.
+- Live D1 audit on 2026-12-15: five business prospects; zero discovery records, contact-permission records, conversations, proposals or deals.
+- Customer discovery and channel-specific permission must be real and recorded. Public contact details are not consent.
+- No customer payment evidence should be counted unless independently verified.
+
+## First verified sale workflow
+See [planning/FIRST_SALE_PLAYBOOK.md](planning/FIRST_SALE_PLAYBOOK.md) for the owner checklist, discovery questions, CRM evidence rules, qualification criteria, offer approval, proposal limitations, acceptance, payment verification and delivery handover.
 
 ## Stack
 - Node.js 22.23.0 or later.
