@@ -15,8 +15,9 @@ async function signedToken(
   audience: string | string[],
   pair: CryptoKeyPair,
   overrides: Record<string, unknown> = {},
+  algorithm = 'RS256',
 ): Promise<string> {
-  const header = encodeJson({ alg: 'RS256', kid: 'shared-kid' });
+  const header = encodeJson({ alg: algorithm, kid: 'shared-kid' });
   const payload = encodeJson({
     iss: issuer, aud: audience, exp: Math.floor(Date.now() / 1000) + 300,
     email: 'owner@example.com', ...overrides,
@@ -46,6 +47,16 @@ describe('Cloudflare Access JWT verification', () => {
       .resolves.toEqual({ email: 'owner@example.com', name: undefined, user_uuid: undefined });
   });
 
+  it('rejects malformed tokens and unsupported signing algorithms', async () => {
+    const issuer = 'https://preview.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const unsupported = await signedToken(issuer, 'preview-app', pair, {}, 'HS256');
+    const config = { issuer, audience: 'preview-app' };
+    await expect(verifyCloudflareAccessJwt('not.a.jwt', config, jwksFetcher(pair))).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt('only.two', config, jwksFetcher(pair))).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(unsupported, config, jwksFetcher(pair))).resolves.toBeNull();
+  });
+
   it('rejects issuer and audience mismatches before fetching signing keys', async () => {
     const issuer = 'https://preview.example.cloudflareaccess.com';
     const pair = await keyPair();
@@ -65,6 +76,14 @@ describe('Cloudflare Access JWT verification', () => {
     const future = await signedToken(issuer, 'app', pair, { nbf: Math.floor(Date.now() / 1000) + 60 });
     await expect(verifyCloudflareAccessJwt(expired, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
     await expect(verifyCloudflareAccessJwt(future, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+  });
+
+  it('rejects a token whose signature does not match the issuer signing key', async () => {
+    const issuer = 'https://signature-check.example.cloudflareaccess.com';
+    const signingPair = await keyPair();
+    const unrelatedPair = await keyPair();
+    const token = await signedToken(issuer, 'app', signingPair);
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, jwksFetcher(unrelatedPair))).resolves.toBeNull();
   });
 
   it('does not reuse cached signing keys across Access issuers', async () => {
