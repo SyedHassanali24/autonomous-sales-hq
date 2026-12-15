@@ -6,10 +6,11 @@
   "description": "Free-first, human-supervised AI sales operations platform",
   "engines": { "node": ">=22.18.0" },
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
-    "typecheck": "tsc --noEmit",
+    "dev": "cf dev",
+    "typecheck": "cf workers types && tsc --noEmit",
     "test": "vitest run",
-    "build": "npm run typecheck && vite build",
+    "build": "cf build",
+    "deploy": "cf deploy",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
@@ -20,9 +21,11 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.0.1",
+    "@cloudflare/workers-types": "^5.20261211.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "cf": "^1.1.0",
     "typescript": "^5.7.2",
     "vite": "^6.1.0",
     "vitest": "^2.1.8"
