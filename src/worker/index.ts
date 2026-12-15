@@ -9,6 +9,7 @@ import { isAllowedAgentTask } from '../shared/taskPolicy';
 import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
+import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -580,6 +581,36 @@ api.post('/crm/businesses', async (c) => {
   ).bind(crypto.randomUUID(),id,actor.id,JSON.stringify({source:'manual'})).run();
   await audit(c.env.DB, actor, 'business_created', 'business', id, { industry: body.industry.trim() });
   return c.json({ id, name, website_url: website.url, pipeline_stage: stage, priority }, 201);
+});
+
+api.get('/crm/messages/:messageId/echo-draft', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const message = await c.env.DB.prepare(
+    "SELECT m.id AS message_id,m.body,m.direction,c.id AS conversation_id,c.channel,c.contact_id,b.name AS business_name,ct.display_name AS contact_name,ct.business_email,ct.business_phone,ct.public_source_url FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN businesses b ON b.id=c.business_id LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE m.id=? LIMIT 1",
+  ).bind(c.req.param('messageId')).first<{message_id:string;body:string;direction:string;conversation_id:string;channel:string;contact_id:string|null;business_name:string;contact_name:string|null;business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
+  if (!message) return c.json({ error: 'INBOUND_MESSAGE_NOT_FOUND' }, 404);
+  if (message.direction !== 'inbound') return c.json({ error: 'INBOUND_MESSAGE_REQUIRED' }, 400);
+  if (!message.contact_id) return c.json({ error: 'CONTACT_LINK_REQUIRED', message: 'Link this inbound conversation to a CRM contact before preparing a draft.' }, 409);
+  const permissionChannel = message.channel === 'website' ? 'website_chat' : message.channel;
+  if (!['email','whatsapp','phone','website_chat'].includes(permissionChannel)) {
+    return c.json({ error: 'CHANNEL_NOT_SUPPORTED_FOR_DRAFT', message: 'ECHO drafts are limited to email, WhatsApp, phone and website chat.' }, 409);
+  }
+  if ((permissionChannel === 'email' && !message.business_email) || (['whatsapp','phone'].includes(permissionChannel) && !message.business_phone) || (permissionChannel === 'website_chat' && !message.public_source_url)) {
+    return c.json({ error: 'CONTACT_CHANNEL_DETAILS_MISSING' }, 409);
+  }
+  const permission = await c.env.DB.prepare(
+    "SELECT id,evidence_ref FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) ORDER BY captured_at DESC LIMIT 1",
+  ).bind(message.contact_id,permissionChannel,ECHO_PERMISSION_PURPOSE).first<{id:string;evidence_ref:string}>();
+  if (!permission || !permission.evidence_ref || permission.evidence_ref.trim().length < 8) {
+    return c.json({ error: 'EXPLICIT_RESPONSE_PERMISSION_REQUIRED', required_purpose: ECHO_PERMISSION_PURPOSE, message: 'An active, evidence-backed permission for customer-requested service responses on this exact channel is required.' }, 403);
+  }
+  const priorReply = await c.env.DB.prepare(
+    "SELECT id FROM messages WHERE conversation_id=? AND direction='outbound' LIMIT 1",
+  ).bind(message.conversation_id).first<{id:string}>();
+  if (priorReply) return c.json({ error: 'CONVERSATION_ALREADY_HAS_OUTBOUND_REPLY', message: 'This conversation already contains an outbound message. Review it manually; ECHO will not create another draft.' }, 409);
+  const draft = buildEchoDraft({ business_name:'Brandwala Digital Studio',contact_name:message.contact_name,channel:permissionChannel as 'email'|'whatsapp'|'phone'|'website_chat',customer_message:message.body });
+  return c.json({ message_id:message.message_id,conversation_id:message.conversation_id,permission_id:permission.id,permission_purpose:ECHO_PERMISSION_PURPOSE,draft });
 });
 
 api.get('/crm/conversations', async (c) => {
