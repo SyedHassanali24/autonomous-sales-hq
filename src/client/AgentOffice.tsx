@@ -1,6 +1,7 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   getAgentOfficeStatus,
+  isAgentOfficeSnapshotFresh,
   type AgentOfficeAgent,
   type AgentOfficeTask,
 } from './agentOfficeModel';
@@ -54,6 +55,14 @@ function formatUpdatedAt(value: string): string {
 }
 
 export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated }: Props) {
+  const [syncNow, setSyncNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setSyncNow(Date.now()), 5000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const syncFresh = isAgentOfficeSnapshotFresh(lastUpdated, syncNow);
   const orderedAgents = [...agents].sort((a, b) => a.name.localeCompare(b.name));
   const leftAgents = orderedAgents.slice(0, Math.ceil(orderedAgents.length / 2));
   const rightAgents = orderedAgents.slice(Math.ceil(orderedAgents.length / 2));
@@ -120,7 +129,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           </p>
         </div>
         <div className="office-live-meta">
-          <span className="office-live-pill"><i /> LIVE · 5 SEC</span>
+          <span className={`office-live-pill ${syncFresh ? '' : 'is-stale'}`}><i /> {syncFresh ? 'LIVE · 5 SEC' : 'SYNC STALE'}</span>
           <small>Last sync {formatUpdatedAt(lastUpdated)}</small>
         </div>
       </div>
