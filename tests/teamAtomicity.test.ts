@@ -51,3 +51,26 @@ describe('agency profile update audit atomicity', () => {
     expect(agencyRoute).toContain("'agency_profile_updated','agency_profile','1'");
   });
 });
+
+
+describe('agency legal-name capture stays unverified', () => {
+  const agencyRouteStart = worker.indexOf("api.patch('/agency/profile'");
+  const agencyRouteEnd = worker.indexOf("api.get('/services'", agencyRouteStart);
+  const agencyRoute = worker.slice(agencyRouteStart, agencyRouteEnd);
+  const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+
+  it('accepts an optional bounded legal name and persists it while resetting verification', () => {
+    expect(agencyRoute).toContain("const legalName = typeof body.legal_name === 'string' ? body.legal_name.trim() : ''");
+    expect(agencyRoute).toContain("if (legalName.length > 150)");
+    expect(agencyRoute).toContain('legal_name=excluded.legal_name');
+    expect(agencyRoute).toContain('legalName || null');
+    expect(agencyRoute).toContain('identity_verified=0');
+  });
+
+  it('shows an empty legal-name field with an official-document warning, without inventing a value', () => {
+    expect(app).toContain("legal_name:''");
+    expect(app).toContain('Registered legal name (exact wording)');
+    expect(app).toContain('do not guess');
+    expect(app).toContain('agencyProfile.legal_name||\'\'');
+  });
+});
