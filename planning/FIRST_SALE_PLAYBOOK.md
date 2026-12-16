@@ -173,6 +173,10 @@ The next real-world action is **one respectful customer discovery conversation w
 A first sale is achieved only when the customer has accepted the written scope and commercial terms, the agreed payment has cleared and been independently verified, and the owner has recorded the deal as Won. Everything before that is a lead, conversation, proposal or pending deal—not revenue.
 
 
+## First-visit field card
+
+For a short mobile-friendly prompt during an actual restaurant visit, use [RESTAURANT_FIRST_VISIT_FIELD_CARD_2026-12-16.md](prospects/RESTAURANT_FIRST_VISIT_FIELD_CARD_2026-12-16.md). It preserves the same rules: public observations are not customer-confirmed needs, proposal request is separate from follow-up permission, and no quote is given before the owner approves the offer.
+
 ## Updated prospect and readiness snapshot — 16 December 2026
 
 The live production CRM still contains five Karachi restaurant/cafe prospects: Cafe Momin (Rampart Row), Cafe Mubarak, Cafe Karam Khan, Hotel Al-Khairabad & Tea House and Cafe Darakhshan. A separate public-directory verification note is saved at `planning/prospects/RESTAURANT_PROSPECT_PUBLIC_VERIFICATION_2026-12-16.md`.
