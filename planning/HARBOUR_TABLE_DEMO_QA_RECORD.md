@@ -3,14 +3,14 @@
 **Feature branch:** feat/harbour-table-demo  
 **Pull request:** #27  
 **Current state:** Draft / not merged / not deployed to production  
-**Preview state:** Isolated Cloudflare Preview deployment succeeded for commit `eecb5c987958ec0acd1069ace8bf7305abe277e6` (workflow run #3, 15 December 2026).  
-**Latest branch head at this record:** `3de921a89cdd921a85e8cc2a3bddc71c61427634`; subsequent changes since deployed source commit are documentation-only and do not trigger a Preview redeploy.  
-**Automated CI:** PASS on latest branch head (push run #292 and pull_request run #293; both completed successfully on 15 December 2026).  
+**Preview state:** Isolated Cloudflare Preview deployment #4 succeeded for source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1` (GitHub Actions run #49716588612, 16 December 2026).  
+**Latest branch head at this record:** `9b967982c860cd2de562a049effd8dfd795bbaf9`; the three commits after Preview deployment #4 only add and fix `tests/harbourTableAccessibility.test.ts`. Deployed demo app/CSS source matches Preview deployment #4.  
+**Automated CI:** PASS on latest branch head `9b967982c860cd2de562a049effd8dfd795bbaf9` (push run #49717237856 and pull_request run #49717244541; both completed successfully on 16 December 2026).  
 **Manual QA:** NOT YET RUN.
 
 ## Independent Cloudflare verification — 16 December 2026
 
-- Preview ID `c2125407bcb34ffc87372dca4f1154bc`, slug `harbour-table-demo`; Preview deployment #3 is commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`.
+- Preview ID `c2125407bcb34ffc87372dca4f1154bc`, slug `harbour-table-demo`; latest Preview deployment #4 is commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`.
 - Deployment environment reports `APP_ENV=preview`; `DB` is bound to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`, not production D1.
 - Separate Access app ID `e7224ed0-99dc-4da3-a88d-171a4a8a3a16`, destination `preview_worker`; its sole Allow policy is owner-email restricted.
 - Preview D1 has 30 migrated tables. Read-only counts are zero for businesses, contacts, contact permissions, discovery records, deals, proposals, members and tasks.
@@ -20,18 +20,18 @@
 ## Preview deployment evidence
 
 - Stable URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev
-- Unique deployment URL: https://85864051-autonomous-sales-hq.eastwala12.workers.dev
+- Latest unique deployment URL (Preview deployment #4): https://f825aecc-autonomous-sales-hq.eastwala12.workers.dev
 - Isolated Preview D1: `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`), as recorded in the PR deployment evidence.
-- Live Cloudflare Preview deployment #3 confirms `APP_ENV=preview`, Preview-only Access audience `3a560b8d…`, and `DB` bound to the dedicated Preview D1 UUID above.
+- Live Cloudflare Preview deployment #4 confirms `APP_ENV=preview`, Preview-only Access audience `3a560b8d…`, and `DB` bound to the dedicated Preview D1 UUID above.
 - Cloudflare Access application `Autonomous Sales HQ Previews — Owner Only` uses destination type `preview_worker` and has an Allow policy for the workspace owner identity only.
 - Read-only Preview D1 audit confirms 30 migrated tables and zero rows in businesses, contacts, contact_permissions, discovery_records, deals, proposals, members and tasks.
 - The latest commit is documentation-only; no app source/config changes since the deployed source commit were identified in its commit diff.
 
 ## Automated validation evidence
 
-- Latest branch-head CI push run #292 and pull_request run #293: success. Both jobs completed type-check, unit tests and Cloudflare production build successfully.
-- Preview deployment workflow run #3 for `eecb5c987958ec0acd1069ace8bf7305abe277e6`: success.
-- CI for the deployed source commit: success (typecheck, unit tests and Cloudflare build).
+- Latest branch-head CI push run #49717237856 and pull_request run #49717244541: success. Both jobs completed type-check, unit tests and Cloudflare build successfully.
+- Preview deployment workflow run #4 (`49716588612`) for `e417a4f6644b6c53f1cafa097940307cf25f75e1`: success. Cloudflare API readback confirms this is the latest Preview deployment.
+- CI for deployed source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`: success (type-check, unit tests and Cloudflare build).
 
 ## Manual checks still required
 
