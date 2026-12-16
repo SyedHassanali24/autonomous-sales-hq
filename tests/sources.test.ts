@@ -78,7 +78,7 @@ describe('business source evidence audit atomicity', () => {
 
   it('creates source evidence, lead event and audit row in one conditional batch', () => {
     expect(createRoute).toContain('const sourceWrites = await c.env.DB.batch([');
-    expect(createRoute).toContain("INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) SELECT ?,id,?,?,?,?,?,'unverified',? FROM businesses WHERE id=?");
+    expect(createRoute).toContain("INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) SELECT ?,id,?,?,?,?,'unverified',? FROM businesses WHERE id=?");
     expect(createRoute).toContain("'source_added',? WHERE changes() > 0");
     expect(createRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
     expect(createRoute).toContain('sourceWrites[0]?.meta?.changes ?? 0');
