@@ -62,6 +62,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
   const working = states.filter((state) => state.kind === 'working').length;
   const queued = states.filter((state) => state.kind === 'queued').length;
   const paused = states.filter((state) => state.kind === 'paused').length;
+  const heartbeats = states.filter((state) => state.kind === 'heartbeat').length;
 
   function renderAgent(agent: AgentOfficeAgent, index: number, side: 'left' | 'right') {
     const state = getAgentOfficeStatus(agent, tasks, globallyPaused);
@@ -94,7 +95,9 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           <span>
             {state.kind === 'working'
               ? 'Moving to shared work table'
-              : state.kind === 'queued'
+              : state.kind === 'heartbeat'
+                ? 'Dry-run heartbeat only'
+                : state.kind === 'queued'
                 ? 'Waiting in task queue'
                 : state.kind === 'paused'
                   ? state.reason === 'global_pause' ? 'Global safety pause' : 'Role is disabled'
@@ -137,6 +140,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
               <div><b>{working}</b><span>WORKING</span></div>
               <div><b>{queued}</b><span>QUEUED</span></div>
               <div><b>{paused}</b><span>PAUSED</span></div>
+              <div><b>{heartbeats}</b><span>HEARTBEATS</span></div>
             </div>
             <div className={`office-hub-state ${globallyPaused ? 'is-paused' : ''}`}>
               {globallyPaused ? 'GLOBAL PAUSE IS ON' : 'SCHEDULER MONITORING'}
@@ -145,7 +149,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           <div className="office-floor-note">
             <span className="office-floor-note-dot" />
             {working > 0
-              ? 'A real running task is in progress.'
+              ? 'A role-specific internal task is in progress.'
               : globallyPaused
                 ? 'All agent movement is stopped while the safety pause is active.'
                 : 'No agent currently has a running task.'}
@@ -159,13 +163,14 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
 
       <div className="office-legend" aria-label="Agent status legend">
         <span><i className="office-legend-dot working" /> Working</span>
+        <span><i className="office-legend-dot heartbeat" /> Heartbeat only</span>
         <span><i className="office-legend-dot queued" /> Queued</span>
         <span><i className="office-legend-dot paused" /> Paused</span>
         <span><i className="office-legend-dot standby" /> Standby</span>
       </div>
       <p className="office-footnote">
-        Read-only visualization. A marker moves only when its agent has a persisted running task.
-        No AI agent is created, activated, or simulated as working by this screen.
+        Read-only visualization. Movement is shown only for a persisted running BEACON or PULSE task.
+        Dry-run heartbeats remain stationary; no agent is simulated as doing productive work.
       </p>
     </article>
   );
