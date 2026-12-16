@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { parseBusinessCsv } from '../shared/csv';
+import { canViewDemoLab } from '../shared/roleAccess';
+import HarbourTableDemo from './HarbourTableDemo';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
   CirclePause, Command, Compass, FileText, Gauge, Handshake,
-  Inbox, Layers3, LogOut, Plus, Search, ShieldCheck, Sparkles,
+  Inbox, Layers3, LogOut, Plus, Search, ShieldCheck, Sparkles, MonitorPlay,
   Users, Zap, X, RefreshCw, LockKeyhole, Globe2, BriefcaseBusiness, Settings,
 } from 'lucide-react';
 
@@ -121,6 +123,7 @@ const navigation = [
   { name:'Proposals', icon:FileText },
   { name:'Follow-ups', icon:CalendarClock },
   { name:'Analytics', icon:ChartNoAxesCombined },
+  { name:'Demo Lab', icon:MonitorPlay },
   { name:'Team', icon:Users },
   { name:'Compliance', icon:ShieldCheck },
   { name:'Settings', icon:Settings },
@@ -771,6 +774,7 @@ export default function App() {
         const Icon=item.icon;
         if(item.name==='Team'&&!canManageTeam) return null;
         if(item.name==='Settings'&&myRole!=='owner') return null;
+        if(item.name==='Demo Lab'&&!canViewDemoLab(myRole)) return null;
         return <button type="button" key={item.name} className={section===item.name?'nav-item active':'nav-item'} onClick={()=>{setSection(item.name);setError('');setSuccess('');}}>
           <Icon size={17}/><span>{item.name}</span>
         </button>;
@@ -799,6 +803,8 @@ export default function App() {
 
         {error&&<div className="inline-alert error"><X size={16}/>{error}</div>}
         {success&&<div className="inline-alert success"><ShieldCheck size={16}/>{success}</div>}
+
+        {section==='Demo Lab'&&canViewDemoLab(myRole)&&<HarbourTableDemo/>}
 
         {section==='Overview'&&<>
           <section className="notice"><div className="notice-icon"><CirclePause size={20}/></div><div><b>Assisted mode · Outbound activity paused</b><span>Research and CRM can be prepared, but no business is contacted automatically.</span></div><span className="notice-tag">SAFE BY DEFAULT</span></section>
