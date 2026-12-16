@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   getAgentOfficeStatus,
@@ -105,5 +106,22 @@ describe('Live Agent Office sync freshness', () => {
 
   it('does not treat a clock-skewed future timestamp as live', () => {
     expect(isAgentOfficeSnapshotFresh('2026-12-16T10:02:00.000Z', Date.parse('2026-12-16T10:00:00.000Z'))).toBe(false);
+  });
+});
+
+
+describe('Live Agent Office accessibility structure', () => {
+  const markup = readFileSync(new URL('../src/client/AgentOffice.tsx', import.meta.url), 'utf8');
+
+  it('uses labelled desk lists and a separate shared-table group', () => {
+    expect(markup).toContain('role="group" aria-label="Shared agent office floor"');
+    expect(markup).toContain('role="list" aria-label="Left office desks"');
+    expect(markup).toContain('role="list" aria-label="Right office desks"');
+    expect(markup).toContain('role="group" aria-label="Shared work table"');
+    expect(markup).toContain('role="listitem"');
+  });
+
+  it('does not make the entire floor a continuously announced live region', () => {
+    expect(markup).not.toContain('aria-live="polite"');
   });
 });
