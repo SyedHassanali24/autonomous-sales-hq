@@ -92,3 +92,27 @@ describe('business source evidence audit atomicity', () => {
     expect(reviewRoute).toContain("error:'SOURCE_REVIEW_CONFLICT'");
   });
 });
+
+
+describe('source registry audit atomicity', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const createStart = worker.indexOf("api.post('/compliance/sources'");
+  const reviewStart = worker.indexOf("api.patch('/compliance/sources/:id'", createStart);
+  const nextRoute = worker.indexOf("api.get('/proposals'", reviewStart);
+  const createRoute = worker.slice(createStart, reviewStart);
+  const reviewRoute = worker.slice(reviewStart, nextRoute);
+
+  it('creates the registry source and its audit record in one batch', () => {
+    expect(createRoute).toContain('registryWrites = await c.env.DB.batch([');
+    expect(createRoute).toContain('INSERT INTO source_registry');
+    expect(createRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
+    expect(createRoute).toContain("error:'SOURCE_CREATE_ATOMIC_WRITE_FAILED'");
+  });
+
+  it('applies owner source review only against the version that was read and writes audit atomically', () => {
+    expect(reviewRoute).toContain('const reviewWrites = await c.env.DB.batch([');
+    expect(reviewRoute).toContain('WHERE id=? AND updated_at IS ?');
+    expect(reviewRoute).toContain("action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
+    expect(reviewRoute).toContain("error:'SOURCE_REVIEW_CONFLICT'");
+  });
+});
