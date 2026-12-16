@@ -190,6 +190,7 @@ These changes are code and tests in draft PR #30 only. No live CRM data, Preview
 - The ECHO digest uses the existing deterministic `buildEchoDraft` helper only when a linked contact, supported exact channel, current evidence-backed `customer_requested_service_response` permission, required contact detail and no prior outbound reply are present. Drafts are internal-only and never sent/queued.
 
 - The ECHO digest prepares deterministic internal drafts only for the latest inbound message in an open conversation with a linked contact, current evidence-backed permission for that exact channel, required contact details, and no prior outbound reply. Drafts are not sent or queued; no customer is contacted.
+- The ORBIT task reads queued/running/failed task metadata, agent enabled/status flags and the global pause state, then flags expired leases, incomplete claims, paused/disabled-agent queues, failures and role/task mismatches. It performs no claim, enqueue, retry, repair or cancellation.
 - All seven task outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
 - The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits each task type only for its mapped role; unknown role/task combinations fail closed.
 - Manual Run now uses the same role mapping and idempotency; it does not bypass owner-only controls.
