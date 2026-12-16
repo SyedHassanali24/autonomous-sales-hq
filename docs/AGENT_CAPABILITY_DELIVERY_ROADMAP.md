@@ -149,7 +149,7 @@ BEACON is the first bounded capability, not a completed agent engine. The role-a
 - `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode='assisted'`.
 - No agent runs or queued tasks are present in the latest read-only production audit.
 - The report does not activate any agent or change runtime state.
-- Do not describe seeded roles as operational AI agents, and do not add the proposed Live Agent Office animation/illustration unless the owner later approves that separate visual feature.
+- Do not describe seeded roles as operational AI agents. The owner subsequently requested a separate visual-only Live Agent Office; it is included in draft PR #30 and shows the ten existing roles with live read-only scheduler status. Its motion indicator requires a persisted running task while STOP ALL is off. This UI does not enable a role, execute a task, or make any role operational.
 
 ### Release boundary
 
