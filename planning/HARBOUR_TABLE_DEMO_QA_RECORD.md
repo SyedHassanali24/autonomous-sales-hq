@@ -79,3 +79,14 @@ A read-only D1 Studio check against the isolated Preview D1 `5498bec6-1d49-4ce7-
 - The read-only queries reported `rowsWritten=0`.
 
 **Consequence:** do not deploy/test integrated PR #30 against Preview #5 until the Preview D1 has an explicitly approved, controlled application of migration 0010 and its ledger checksum is independently verified. This is a Preview-only schema prerequisite; it does not authorize a production migration. No D1 write was performed.
+
+
+## Integrated candidate refresh — 16 December 2026
+
+- Current integrated PR #30 branch head: `c4d020f8c817081c95768b1eeeaaf1daa35b4329`.
+- Exact-head CI run #407 (`49745293926`) passed dependency installation, Worker/TypeScript type-check, unit tests and Cloudflare production build.
+- Application/test-code head `5a5d469f3e0367005c65046504fd5ccd59f3288f` passed CI #405 (`49745109821`): 24 test files and 116 tests, type-check and Cloudflare build. Commits after that code head were documentation-only; the exact latest documentation head was revalidated by #407.
+- Rechecked the integrated migration file: Git blob SHA `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`. The Preview D1 ledger still ends at `0009_owner_reviewed_proposals`, and `proposals.tax_evidence_ref` is absent. Read-only checks wrote zero rows. Do not deploy PR #30 to Preview until the owner explicitly approves the Preview-only migration and checksum verification.
+- Production D1 read-only preflight also confirms migrations `0001`–`0009` only and no `tax_evidence_ref` column. No production write or deployment was performed.
+- Manual browser QA remains NOT RUN: owner sign-in/non-owner denial, responsive layout, keyboard, zoom, screen-reader, network and regression evidence are still required.
+- The separate Live Agent Office / animated AI-agent floor concept is **not included** in this candidate and remains deferred. No new agent-office UI or generated reference art has been committed.
