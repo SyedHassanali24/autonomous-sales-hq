@@ -14,6 +14,18 @@ export type AgentOfficeTask = {
   run_after?: string;
 };
 
+export function isAgentOfficeSnapshotFresh(
+  lastUpdated: string,
+  nowMs: number,
+  maxAgeMs = 15_000,
+): boolean {
+  if (!lastUpdated) return false;
+  const updatedAt = Date.parse(lastUpdated);
+  if (!Number.isFinite(updatedAt)) return false;
+  const ageMs = nowMs - updatedAt;
+  return ageMs >= -60_000 && ageMs <= maxAgeMs;
+}
+
 export type AgentOfficeState = {
   kind: 'working' | 'heartbeat' | 'queued' | 'paused' | 'standby';
   label: 'WORKING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'STANDBY';
