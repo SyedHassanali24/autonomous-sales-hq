@@ -94,3 +94,10 @@ Follow:
 - `planning/FIRST_SALE_PLAYBOOK.md` for discovery, permission evidence, qualification, proposal review, acceptance, payment verification and delivery handover.
 
 The immediate next real-world step is one respectful discovery conversation with an owner or authorized manager. Record only customer-confirmed facts and channel-specific permission evidence. If the customer is not interested or permission is unclear, stop and record that outcome.
+
+
+## Integrated PR #30 — isolated Preview schema prerequisite
+
+The integrated candidate includes migration `0010_proposal_tax_evidence.sql` and Worker code that reads/writes `proposals.tax_evidence_ref`. A read-only check of the named Preview D1 on 16 December 2026 found the application ledger at migration 0009 and confirmed that `tax_evidence_ref` is absent from `proposals`. No rows were written by these checks.
+
+Before deploying PR #30 to the named Preview, the owner must explicitly approve a controlled Preview-only application of migration 0010 and verification of its application-ledger checksum. Do not deploy the integrated Worker against the older Preview schema, and do not use this Preview step as authorization to mutate production D1.
