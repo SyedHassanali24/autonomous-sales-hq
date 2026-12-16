@@ -67,6 +67,12 @@ describe('Live Agent Office status model', () => {
     expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
   });
 
+
+  it('shows SCOUT source-registry readiness checks as role-specific internal work', () => {
+    const result = getAgentOfficeStatus(agent, [task('running', 'scout_source_readiness_digest')], false);
+    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
+  });
+
   it('shows queued work without movement', () => {
     const result = getAgentOfficeStatus(agent, [task('queued')], false);
     expect(result).toMatchObject({ kind: 'queued', label: 'QUEUED', moving: false });
