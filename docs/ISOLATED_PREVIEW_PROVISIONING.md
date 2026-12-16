@@ -43,8 +43,9 @@ Do not copy production users, sessions, contacts, prospects, messages, proposals
 4. Create the preview Access application and owner-only policy for that exact hostname.
 5. Set the preview-only issuer and audience bindings from the preview Access application. Do not modify production bindings.
 6. Bind the preview Worker to the preview D1 database and its own static assets.
-7. Apply the repository's reviewed schema migrations to preview D1 only. Do not run production bootstrap or copy production rows.
-8. Deploy the preview build through an explicitly preview-targeted workflow. Do not dispatch the production deployment workflow from a feature branch.
+7. Reconcile the Preview application migration ledger only after explicit owner approval. The current Preview is missing the 0002_migration_tracking row and has literal pending checksums for migrations 0003–0009, even though the expected schema objects are present. Insert 0002 with the verified migration file hash and update 0003–0009 only after checking their exact current Git blob SHAs. Verify all eight rows. This ledger reconciliation is separate from schema migration.
+8. After a separate explicit owner approval, apply only the reviewed 0010 tax_evidence_ref column change and its exact ledger row. Never use a blanket migrations command or target production D1.
+9. Deploy the integrated Preview only through the manual owner-gated workflow after the ledger reconciliation and migration 0010 have both been independently verified. The workflow requires dispatch on main, the owner account, a release reference, and the three boolean inputs preview_ledger_reconciled, preview_migration_0010_applied, preview_deploy_approved. It does not execute migrations.
 9. Verify the preview URL redirects unauthenticated users to Access and allows only the approved owner identity.
 10. Verify preview JWTs are accepted by preview and rejected by production; production JWTs are rejected by preview.
 11. Verify the preview Worker is bound to the preview D1 UUID and that no production database binding is present.
