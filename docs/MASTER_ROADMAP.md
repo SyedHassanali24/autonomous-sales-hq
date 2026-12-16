@@ -117,3 +117,8 @@ Draft PR #30 now maps the `follow_up` role to `pulse_digest`. The task reuses th
 ## CLOSER deterministic discovery digest — 16 December 2026
 
 Draft PR #30 now maps the `sales_support` role to `closer_digest`. It reads only the latest saved discovery record per business and passes its stored facts to the deterministic `buildCloserSummary` helper. The task result records what is known, what remains unknown, and bounded next-step suggestions. It does not infer buying intent, budget or consent, does not create proposals and sends no messages. The role remains disabled and the global pause remains on.
+
+
+## RELAY inbound handover digest — 16 December 2026
+
+Draft PR #30 now maps `conversations` to `relay_handover_digest`. The task reads only the latest inbound message per open conversation, retains the exact message body verbatim, and creates a human-review handover record in task history. It does not infer intent, urgency or consent, and it sends no reply or notification. The role remains disabled; global pause remains on.
