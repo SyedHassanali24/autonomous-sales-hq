@@ -34,4 +34,5 @@ This is a UI and internal-task capability addition to draft PR #30. It must pass
 - The left and right desk columns are separately labelled lists. Each desk remains a list item with its agent name and current status in the accessible name/content.
 - The shared work table is a separately labelled group inside the named shared office floor.
 - The full floor is deliberately not an `aria-live` region. A five-second data refresh must not repeatedly announce the entire office to screen-reader users.
-- The visible sync badge and per-agent status labels continue to expose freshness and task state without creating continuous announcements.
+- Only the short sync badge uses a polite, atomic live announcement when its state changes between `LIVE` and `SYNC STALE`; it does not announce the timestamp every five seconds.
+- Per-agent status labels remain available during normal screen-reader navigation without being placed inside a continuously announced region.
