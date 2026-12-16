@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const worker = read('../src/worker/index.ts');
+const app = read('../src/client/App.tsx');
+const preview = read('../cloudflare.config.ts');
+const deployment = read('../.github/workflows/deploy.yml');
+const demo = read('../src/client/HarbourTableDemo.tsx');
+
+describe('integrated owner-reviewed release candidate', () => {
+  it('uses the shared configurable Access JWT verifier and declares Preview environment bindings', () => {
+    expect(worker).toContain("import { verifyCloudflareAccessJwt } from '../shared/accessJwt';");
+    expect(worker).toContain('verifyCloudflareAccessJwt(token');
+    expect(worker).toContain('APP_ENV?: string');
+    expect(worker).toContain('ACCESS_ISSUER?: string');
+    expect(worker).toContain('ACCESS_AUDIENCE?: string');
+    expect(worker).toContain("environment: c.env.APP_ENV || 'production'");
+  });
+
+  it('keeps Demo Lab owner-only and Preview on a dedicated database without Cron', () => {
+    expect(app).toContain("if(item.name==='Demo Lab'&&!canViewDemoLab(myRole)) return null;");
+    expect(app).toContain("{section==='Demo Lab'&&canViewDemoLab(myRole)&&<HarbourTableDemo/>}");
+    expect(preview).toContain('isPreview ? PREVIEW_DATABASE_ID : PRODUCTION_DATABASE_ID');
+    expect(preview).toContain('triggers: isPreview ? [] : [triggers.scheduled');
+    expect(demo).toContain('local');
+    expect(demo).not.toMatch(/fetch\s*\(|XMLHttpRequest|sendBeacon/);
+  });
+
+  it('keeps contact permission grants owner-attested and server-enforced', () => {
+    expect(app).toContain('owner_confirmed_explicit_permission');
+    expect(worker).toContain('OWNER_PERMISSION_ATTESTATION_REQUIRED');
+    expect(worker).toContain('owner_attested_explicit_permission:true');
+    expect(worker).toContain('permissionWrites[0]?.meta?.changes');
+  });
+
+  it('keeps proposal tax review enforced and resets review when evidence inputs change', () => {
+    expect(app).toContain('tax_evidence_reviewed:true');
+    expect(app).toContain('setProposalTaxEvidenceReviewed({...proposalTaxEvidenceReviewed,[item.id]:false})');
+    expect(worker).toContain('TAX_EVIDENCE_REVIEW_REQUIRED');
+    expect(worker).toContain('validateProposalTaxReview(body)');
+  });
+
+  it('keeps customer acceptance and cleared-payment attestations separate and atomic', () => {
+    expect(app).toContain('owner_confirmed_written_acceptance');
+    expect(app).toContain('owner_confirmed_payment_cleared');
+    expect(worker).toContain('OWNER_WRITTEN_ACCEPTANCE_ATTESTATION_REQUIRED');
+    expect(worker).toContain('OWNER_CLEARED_PAYMENT_ATTESTATION_REQUIRED');
+    expect(worker).toContain('paymentWrites[0]?.meta?.changes');
+  });
+
+  it('keeps production deployment manual, main-only and owner-attested', () => {
+    expect(deployment).toContain('workflow_dispatch:');
+    expect(deployment).not.toContain('\n  push:');
+    expect(deployment).toContain("github.ref == 'refs/heads/main'");
+    expect(deployment).toContain("github.actor == 'SyedHassanali24'");
+    expect(deployment).toContain("github.triggering_actor == 'SyedHassanali24'");
+    expect(deployment).toContain('inputs.owner_approved == true');
+    expect(deployment).toContain('inputs.production_schema_verified == true');
+  });
+});
