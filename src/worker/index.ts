@@ -1527,6 +1527,45 @@ async function settingValue(db:D1Database, key:string):Promise<unknown> {
   try { return JSON.parse(row.value_json) as unknown; } catch { return row.value_json; }
 }
 
+async function loadCloserDigest(db:D1Database, generatedAt:Date) {
+  const result=await db.prepare(
+    `WITH latest_discovery AS (
+      SELECT d.id AS discovery_record_id,d.business_id,b.name AS business_name,
+        d.interaction_date,d.decision_maker_status,d.interest_level,d.confirmed_need,
+        d.requested_scope,d.timeline,d.budget_context,d.proposal_requested,
+        d.proposal_request_evidence,d.next_step,d.follow_up_on,
+        ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC) AS row_num
+      FROM discovery_records d
+      JOIN businesses b ON b.id=d.business_id
+    )
+    SELECT discovery_record_id,business_id,business_name,interaction_date,
+      decision_maker_status,interest_level,confirmed_need,requested_scope,timeline,
+      budget_context,proposal_requested,proposal_request_evidence,next_step,follow_up_on
+    FROM latest_discovery
+    WHERE row_num=1
+    ORDER BY interaction_date DESC,business_name ASC
+    LIMIT 50`,
+  ).all<CloserDiscovery & {discovery_record_id:string;business_id:string;business_name:string}>();
+  const records=result.results||[];
+  return {
+    agent:'CLOSER',
+    mode:'internal_only',
+    generated_at:generatedAt.toISOString(),
+    total:records.length,
+    summaries:records.map(record=>({
+      discovery_record_id:record.discovery_record_id,
+      business_id:record.business_id,
+      business_name:record.business_name,
+      ...buildCloserSummary(record),
+    })),
+    notes:[
+      'Guidance is deterministic and based only on the latest saved customer-discovery record per business.',
+      'Unknown need, budget, timeline, decision-maker status and interest remain unknown; nothing is inferred.',
+      'No proposal is created, no message is sent and no customer is contacted.',
+    ],
+  };
+}
+
 async function loadPulseReport(db:D1Database, now:Date) {
   const asOfParts=new Intl.DateTimeFormat('en-CA',{
     timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit',
@@ -1557,7 +1596,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
     ? 'BEACON read-only snapshot started; database reads only.'
     : task.task_type==='pulse_digest'
       ? 'PULSE read-only follow-up digest started; customer-agreed dates only.'
-      : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
+      : task.task_type==='closer_digest'
+        ? 'CLOSER deterministic discovery summary started; saved CRM facts only.'
+        : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
   await env.DB.prepare("INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES(?,?,?,'running',?)")
     .bind(runId,task.agent_id,task.id,startedSummary).run();
   try {
@@ -1566,21 +1607,25 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
       ? await buildBeaconReport(env.DB,now.toISOString())
       : task.task_type==='pulse_digest'
         ? await loadPulseReport(env.DB,now)
-        : {
-            mode:'dry_run',
-            agent_id:task.agent_id,
-            task_id:task.id,
-            processed_at:now.toISOString(),
-            lead_discovery:'not_run',
-            ai_calls:0,
-            outbound_messages:0,
-            summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.',
-          };
+        : task.task_type==='closer_digest'
+          ? await loadCloserDigest(env.DB,now)
+          : {
+              mode:'dry_run',
+              agent_id:task.agent_id,
+              task_id:task.id,
+              processed_at:now.toISOString(),
+              lead_discovery:'not_run',
+              ai_calls:0,
+              outbound_messages:0,
+              summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.',
+            };
     const summary=task.task_type==='beacon_snapshot'
       ? 'Read-only BEACON workspace snapshot completed. No records were changed and no external services were called.'
       : task.task_type==='pulse_digest'
         ? 'Read-only PULSE digest completed from the latest recorded customer-agreed follow-up dates. No customer was notified.'
-        : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
+        : task.task_type==='closer_digest'
+          ? 'Deterministic CLOSER discovery digest completed from saved customer statements only. No proposals or messages were created.'
+          : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
     const output=JSON.stringify({
       ...result,
       task_id:task.id,
@@ -1652,7 +1697,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
   const claimToken=crypto.randomUUID();
   const leaseUntil=new Date(scheduledAt.getTime()+120_000).toISOString();
   await env.DB.prepare(
-    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
+    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
   ).bind(claimToken,leaseUntil,nowIso).run();
   const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? ORDER BY t.priority ASC,t.run_after ASC")
     .bind(claimToken).all<TaskRow>();
@@ -1775,7 +1820,9 @@ api.post('/agents/:id/run-now', async (c) => {
     ? 'A read-only BEACON snapshot task was queued. It reads workspace metrics only; it does not call AI or contact customers.'
     : taskType==='pulse_digest'
       ? 'A read-only PULSE digest task was queued. It summarizes only the latest recorded customer-agreed follow-up dates; it sends no notifications.'
-      : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
+      : taskType==='closer_digest'
+        ? 'A deterministic CLOSER digest task was queued from saved discovery facts only; no proposal or message is created.'
+        : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
   return c.json({task,note},201);
 });
 
