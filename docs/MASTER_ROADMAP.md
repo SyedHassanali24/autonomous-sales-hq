@@ -147,3 +147,8 @@ Draft PR #30 now maps `lead_discovery` to `scout_source_readiness_digest`. This 
 ## LENS saved-source evidence audit — 16 December 2026
 
 Draft PR #30 now maps `research` to `lens_evidence_digest`. It reads only saved source records and the latest `source_reviewed` event, then separates owner-reviewed, rejected and unverified records using the existing LENS evidence rules. Only the specific statement the owner documented may be used as supporting evidence. It does not fetch websites/APIs, refresh evidence, update scores, or contact anyone. The role remains disabled and global pause remains on.
+
+
+## ECHO permission-gated internal draft digest — 16 December 2026
+
+Draft PR #30 now maps `outreach` to `echo_draft_digest`. It selects only the latest inbound message per open conversation when the contact is linked, required channel details exist, a current evidence-backed `customer_requested_service_response` permission is granted for that exact channel, and no outbound reply already exists. The existing deterministic ECHO helper creates an internal draft scaffold with the inbound text quoted verbatim and no invented price, scope, timeline or commitment. The task does not send or queue a message. The role remains disabled and outbound pause remains on.
