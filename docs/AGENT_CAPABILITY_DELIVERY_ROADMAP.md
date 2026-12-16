@@ -1,0 +1,117 @@
+# Agent Capability Delivery Roadmap
+
+Prepared: 15 December 2026
+Repository: SyedHassanali24/autonomous-sales-hq
+Status: implementation plan; it does not enable agents, connect providers, or authorize customer contact.
+
+## Verified production baseline
+
+The production Worker is deployed and serving 100% traffic. It has a 15-minute Cron trigger and D1 / Static Assets bindings. The latest deployment after documentation-only PR #7 succeeded. The live D1 database has all nine migrations recorded, one active owner, five business prospects, ten seeded agent roles, no queued tasks, no agent runs, and all agents disabled.
+
+Workspace settings:
+- agents_globally_paused = true
+- outbound_globally_paused = true
+- automation_mode = assisted
+- default timezone = Asia/Karachi
+
+The scheduler currently supports only dry_run. Its handler writes a heartbeat stating that it performed no AI calls, no external source access, no lead discovery and no customer contact. Enabling an agent today would therefore not make that role perform its named business function. Do not describe the ten roles as operational agents yet.
+
+## Design principles
+
+1. One lightweight orchestrator; ten bounded role handlers, not ten always-on processes.
+2. Every handler has a documented task contract, input/output schema, idempotency key, retry policy, quota and timeout.
+3. Every task is scoped to one workspace and uses least-privilege data access.
+4. AI-generated claims must link to source evidence or be marked as unverified hypotheses.
+5. No customer-facing message, proposal delivery, contract acceptance, payment collection or payment verification is autonomous.
+6. Public contact details are not consent. Channel-specific permission and suppression are checked at send time.
+7. STOP ALL cancels queued work and prevents new claims. Outbound pause remains an independent hard gate.
+8. Start with internal/read-only capabilities; external research and communications require separate approvals.
+9. Every task writes a concise run record, output reference, usage/cost counters and auditable failure reason.
+10. Do not enable scheduled runs until the relevant handler is deployed and its tests pass.
+
+## Role-by-role target
+
+| Agent | Intended real job | First safe capability | Dependencies / hard gates |
+|---|---|---|---|
+| ORBIT | Coordinate tasks, approvals and handoffs | Validate task dependencies and queue only eligible internal tasks | Scheduler tests, idempotency, STOP ALL, owner controls |
+| SCOUT | Find suitable businesses | Import/review from one explicitly approved source adapter; retain source URL and timestamp | Source terms review, permitted API/access, quota, dedupe, provenance |
+| LENS | Research a business | Research a user-selected or approved public business website and store source-backed observations | SSRF/private-IP blocking, redirect validation, size/time limits, robots/terms review |
+| SIGNAL | Qualify opportunities | Re-score only records with sufficient evidence and show factor-level explanations | Defined signal inputs, stale-score handling, no invented needs/budget |
+| ECHO | Prepare outreach | Draft a clearly AI-assisted, personalized message for owner review | Verified business need, permitted source, channel and purpose checks before any future send |
+| RELAY | Manage conversations | Record manually supplied inbound interactions and prepare a human handover summary | Inbox integration or manual entry; no automatic replies |
+| CLOSER | Support sales | Suggest discovery questions and next steps from recorded customer statements | Confirmed discovery record; no negotiation or promises |
+| PULSE | Manage follow-ups | Create internal reminders only where a customer-approved next step and date exist | Explicit follow-up permission, correct channel, opt-out/suppression check before any send |
+| STUDIO | Prepare proposals | Draft internal proposals only after explicit proposal request by a confirmed decision-maker and active approved package | Existing Proposal Desk gate; owner approval; tax/scope/price checks |
+| BEACON | Report performance | Read-only daily funnel and verified-revenue snapshot | Count revenue only from owner-verified paid deals |
+
+## Delivery sequence
+
+### Stage A — make the task engine role-aware (internal only)
+
+- Replace the single dry_run-only executor with an explicit allowlist of task types and role-to-task mapping.
+- Keep dry-run as a no-side-effect test task.
+- Add a read-only BEACON snapshot first: counts for businesses by stage, discovery records, proposals by status, deals by payment state, verified revenue, task failures and agent activity.
+- Add SIGNAL scoring only after the exact source fields and scoring factors are documented. Store the factors and explanation; never invent a customer need or contactability.
+- Validate claim-token ownership on every completion and failure path.
+- Add unit tests for role/task mismatch, global pause, agent disabled, retry exhaustion, duplicate task keys and STOP ALL.
+
+Acceptance: BEACON produces a factual read-only report from live D1; SIGNAL can only score records with explicit input evidence; no network calls, AI calls or customer contact occur.
+
+### Stage B — internal customer-workflow assistance
+
+- CLOSER: discovery preparation and follow-up recommendations from saved, customer-confirmed records.
+- PULSE: internal reminder creation from an agreed next action and follow-up date; no send action.
+- STUDIO: continue using the existing proposal desk and its explicit-request / confirmed-decision-maker / active-package / owner-approval gates.
+- RELAY: manual inbound interaction logging and handover summaries before any inbox connector is considered.
+
+Acceptance: tasks create only internal records and recommendations, with source record IDs and audit events. No outbound messages.
+
+### Stage C — approved research
+
+- SCOUT: one source at a time, owner-reviewed registry entry, documented terms, permitted access method, explicit automation approval, daily quota and dedupe.
+- LENS: public website research only for approved hostnames. Block localhost, private, link-local, reserved and metadata IP ranges; re-check every redirect and DNS resolution; enforce response size, content type, timeout and request limits.
+- Store factual observations separately from model interpretation and keep captured-at timestamps.
+- Never scrape login-protected sites, bypass CAPTCHAs, or ignore source terms.
+
+Acceptance: every record has verifiable provenance, source approval and quota evidence; disallowed hosts and access methods are blocked.
+
+### Stage D — AI drafting and inbound conversations
+
+- Add an approved AI provider only after owner selects a provider, budget/quota and secret-management route.
+- ECHO creates drafts only; disclose AI assistance in the draft workflow.
+- RELAY may summarize inbound messages only after an authorized inbox connector and privacy review.
+- Require owner review before any future send. A send must pass current permission, channel, purpose, suppression, opt-out, platform policy, rate limit and audit checks.
+- Never infer consent from a published phone number or email address.
+
+Acceptance: no message is sent by default; the app records the exact approver and permission evidence for any separately approved send.
+
+### Stage E — first-sale pilot
+
+- Only after legal/tax identity, service scope, costing, delivery capacity, support, cancellation terms and package price are owner-approved.
+- Pilot with a small number of real Karachi restaurant prospects.
+- Count the first sale only after real customer acceptance and independently verified payment evidence.
+- Review delivery outcome, actual hours, gross margin and customer feedback before scaling.
+
+## Required implementation test matrix
+
+- Agent disabled; global pause true; outbound pause true.
+- Agent enabled but scheduler globally paused.
+- Unknown task type and role/task mismatch.
+- Duplicate daily and manual idempotency keys.
+- Expired lease, retry backoff and max-attempt exhaustion.
+- STOP ALL during queued and running tasks.
+- Source registry under review / blocked / approved.
+- SSRF redirect, private IP, oversized body, unsupported content type and timeout.
+- No discovery record; no confirmed decision-maker; no explicit proposal request.
+- No permission; wrong channel; expired permission; revoked permission; suppression entry.
+- Proposal package inactive or service inactive.
+- Deal accepted but payment unverified; revenue remains zero.
+- Owner-verified payment; revenue counted exactly once.
+
+## Current non-negotiable status
+
+- All ten agents stay disabled until their role-specific handler exists and passes the test matrix.
+- agents_globally_paused stays true during implementation.
+- outbound_globally_paused stays true; no customer-facing automation is enabled.
+- No new provider, paid queue, paid storage or external integration is assumed.
+- The AFSANA repository, Worker, database and website remain completely separate and untouched.

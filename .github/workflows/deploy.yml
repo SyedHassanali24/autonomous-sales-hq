@@ -1,9 +1,23 @@
 name: Deploy to Cloudflare
 
 on:
-  push:
-    branches: [main]
+  # Production releases are deliberately manual. Never deploy on a routine push.
   workflow_dispatch:
+    inputs:
+      release_reference:
+        description: "Approved release PR or change reference"
+        required: true
+        type: string
+      owner_approved:
+        description: "I explicitly approve this production release."
+        required: true
+        type: boolean
+        default: false
+      production_schema_verified:
+        description: "I verified production D1 schema and migration ledger match this Worker release."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,11 +28,26 @@ concurrency:
 
 jobs:
   deploy:
+    # Only the owner account may dispatch or re-run a release; require main and both attestations.
+    if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.owner_approved == true && inputs.production_schema_verified == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       CF_SEND_TELEMETRY: "false"
     steps:
+      - name: Verify release reference
+        env:
+          RELEASE_REFERENCE: ${{ inputs.release_reference }}
+        run: |
+          if [ -z "$(printf '%s' "$RELEASE_REFERENCE" | tr -d '[:space:]')" ]; then
+            echo "::error::An approved release PR or change reference is required."
+            exit 1
+          fi
+          if [ "${#RELEASE_REFERENCE}" -gt 200 ]; then
+            echo "::error::Release reference must be 200 characters or fewer."
+            exit 1
+          fi
+          printf 'Approved release reference: %s\n' "$RELEASE_REFERENCE"
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Node.js

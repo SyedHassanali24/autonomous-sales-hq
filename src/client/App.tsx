@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { parseBusinessCsv } from '../shared/csv';
+import { canViewDemoLab } from '../shared/roleAccess';
+import HarbourTableDemo from './HarbourTableDemo';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
   CirclePause, Command, Compass, FileText, Gauge, Handshake,
-  Inbox, Layers3, LogOut, Plus, Search, ShieldCheck, Sparkles,
+  Inbox, Layers3, LogOut, Plus, Search, ShieldCheck, Sparkles, MonitorPlay,
   Users, Zap, X, RefreshCw, LockKeyhole, Globe2, BriefcaseBusiness, Settings,
 } from 'lucide-react';
 
@@ -121,6 +123,7 @@ const navigation = [
   { name:'Proposals', icon:FileText },
   { name:'Follow-ups', icon:CalendarClock },
   { name:'Analytics', icon:ChartNoAxesCombined },
+  { name:'Demo Lab', icon:MonitorPlay },
   { name:'Team', icon:Users },
   { name:'Compliance', icon:ShieldCheck },
   { name:'Settings', icon:Settings },
@@ -186,11 +189,11 @@ export default function App() {
   const [sourceReviewNotes,setSourceReviewNotes]=useState<Record<string,string>>({});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
-  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:''});
+  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:'',owner_confirmed_explicit_permission:false});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
   const [registryReviewNotes,setRegistryReviewNotes]=useState<Record<string,string>>({});
-  const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
-  const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string}>>({});
+  const [acceptedDealForm,setAcceptedDealForm]=useState({customer_acceptance_ref:'',proposal_id:'',owner_confirmed_written_acceptance:false});
+  const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string;owner_confirmed_payment_cleared:boolean}>>({});
   const [search,setSearch]=useState('');
   const [businessForm,setBusinessForm]=useState({name:'',website_url:'',industry:'Restaurant',city:'Karachi'});
   const [memberForm,setMemberForm]=useState({email:'',display_name:'',role:'operator'});
@@ -449,6 +452,9 @@ export default function App() {
 
 
   async function openBusiness(id:string) {
+    // Owner attestations are scoped to the open profile/deal and must never carry across a profile switch or reopen.
+    setAcceptedDealForm({customer_acceptance_ref:'',proposal_id:'',owner_confirmed_written_acceptance:false});
+    setPaymentEvidence({});
     setError(''); setSuccess(''); setLoading(true);
     try {
       const detail=await api<BusinessDetail>('/crm/businesses/'+id);
@@ -457,7 +463,7 @@ export default function App() {
       setContactForm({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
       setSourceForm({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
       setScoreForm({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
-      setPermissionForm({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
+      setPermissionForm({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:'',owner_confirmed_explicit_permission:false});
     } catch(e) { setError(e instanceof Error?e.message:'Could not load business detail.'); }
     finally { setLoading(false); }
   }
@@ -591,8 +597,9 @@ export default function App() {
     try {
       await api('/crm/contacts/'+permissionForm.contact_id+'/permissions',{method:'POST',body:JSON.stringify({
         channel:permissionForm.channel,purpose:permissionForm.purpose,evidence_ref:permissionForm.evidence_ref,
+        owner_confirmed_explicit_permission:permissionForm.owner_confirmed_explicit_permission,
       })});
-      setPermissionForm({...permissionForm,evidence_ref:''});
+      setPermissionForm({...permissionForm,evidence_ref:'',owner_confirmed_explicit_permission:false});
       setSuccess('Permission evidence recorded. This does not send a message.');
       await openBusiness(businessDetail.business.id);
     } catch(e) { setError(e instanceof Error?e.message:'Could not record permission evidence.'); }
@@ -614,17 +621,20 @@ export default function App() {
 
   async function createAcceptedDeal(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if(!businessDetail) return;
+    if(!businessDetail || member?.role!=='owner') return;
+    if(!acceptedDealForm.owner_confirmed_written_acceptance) {
+      setError('Confirm that the customer explicitly accepted the approved written scope and terms.');
+      return;
+    }
     setLoading(true); setError(''); setSuccess('');
     try {
       await api('/crm/businesses/'+businessDetail.business.id+'/deals',{method:'POST',body:JSON.stringify({
-        value_minor:Math.round(Number(acceptedDealForm.amount)*100),
-        currency:acceptedDealForm.currency,
         customer_acceptance_ref:acceptedDealForm.customer_acceptance_ref,
-        ...(acceptedDealForm.proposal_id?{proposal_id:acceptedDealForm.proposal_id}:{}),
+        proposal_id:acceptedDealForm.proposal_id,
+        owner_confirmed_written_acceptance:acceptedDealForm.owner_confirmed_written_acceptance,
       })});
-      setAcceptedDealForm({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
-      setSuccess('Accepted project recorded. It remains pending payment and is not counted as revenue.');
+      setAcceptedDealForm({customer_acceptance_ref:'',proposal_id:'',owner_confirmed_written_acceptance:false});
+      setSuccess('Owner-attested written acceptance recorded from the approved proposal. It remains pending payment and is not revenue.');
       await openBusiness(businessDetail.business.id);
       await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not record accepted project.'); }
@@ -635,16 +645,19 @@ export default function App() {
     if(!businessDetail || member?.role!=='owner') return;
     const evidence=paymentEvidence[dealId];
     if(!evidence?.payment_evidence_ref.trim()) { setError('Payment evidence reference is required.'); return; }
+    if(!evidence.owner_confirmed_payment_cleared) {
+      setError('Confirm that cleared funds were independently checked in the business account.');
+      return;
+    }
     setLoading(true); setError(''); setSuccess('');
     try {
       await api('/crm/deals/'+dealId+'/verify-payment',{method:'POST',body:JSON.stringify(evidence)});
-      setSuccess('Owner-verified payment recorded. This deal is now Won.');
+      setSuccess('Owner-attested cleared payment recorded. This deal is now Won.');
       await openBusiness(businessDetail.business.id);
       await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not verify payment.'); }
     finally { setLoading(false); }
   }
-
 
   async function openServicePackages(service:Service) {
     setLoading(true); setError(''); setSuccess('');
@@ -771,6 +784,7 @@ export default function App() {
         const Icon=item.icon;
         if(item.name==='Team'&&!canManageTeam) return null;
         if(item.name==='Settings'&&myRole!=='owner') return null;
+        if(item.name==='Demo Lab'&&!canViewDemoLab(myRole)) return null;
         return <button type="button" key={item.name} className={section===item.name?'nav-item active':'nav-item'} onClick={()=>{setSection(item.name);setError('');setSuccess('');}}>
           <Icon size={17}/><span>{item.name}</span>
         </button>;
@@ -799,6 +813,8 @@ export default function App() {
 
         {error&&<div className="inline-alert error"><X size={16}/>{error}</div>}
         {success&&<div className="inline-alert success"><ShieldCheck size={16}/>{success}</div>}
+
+        {section==='Demo Lab'&&canViewDemoLab(myRole)&&<HarbourTableDemo/>}
 
         {section==='Overview'&&<>
           <section className="notice"><div className="notice-icon"><CirclePause size={20}/></div><div><b>Assisted mode · Outbound activity paused</b><span>Research and CRM can be prepared, but no business is contacted automatically.</span></div><span className="notice-tag">SAFE BY DEFAULT</span></section>
@@ -1154,10 +1170,12 @@ export default function App() {
           <div className="detail-section-heading"><h3>Contact permission evidence</h3><span>Owner only</span></div>
           <p className="form-hint">Only record an explicit, current permission you have independently verified. A public email or phone number is not consent. This action does not send anything.</p>
           <form className="detail-form" onSubmit={recordPermission}>
-            <label>Contact<select required value={permissionForm.contact_id} onChange={e=>setPermissionForm({...permissionForm,contact_id:e.target.value})}><option value="">Select contact</option>{businessDetail.contacts.map(c=><option value={c.id} key={c.id}>{c.display_name||c.business_email||c.business_phone||c.id}</option>)}</select></label>
-            <div className="form-row"><label>Channel<select value={permissionForm.channel} onChange={e=>setPermissionForm({...permissionForm,channel:e.target.value})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label><label>Purpose<input required value={permissionForm.purpose} onChange={e=>setPermissionForm({...permissionForm,purpose:e.target.value})}/><small className="form-hint">For ECHO drafts, use exactly: customer_requested_service_response. Only use this when the customer explicitly asked for a reply about the requested service.</small></label></div>
-            <label>Evidence reference<input required minLength={8} value={permissionForm.evidence_ref} onChange={e=>setPermissionForm({...permissionForm,evidence_ref:e.target.value})} placeholder="Form submission / documented request reference"/></label>
-            <button className="secondary-button" disabled={loading}>Record verified permission</button>
+            <label>Contact<select required value={permissionForm.contact_id} onChange={e=>setPermissionForm({...permissionForm,contact_id:e.target.value,owner_confirmed_explicit_permission:false})}><option value="">Select contact</option>{businessDetail.contacts.map(c=><option value={c.id} key={c.id}>{c.display_name||c.business_email||c.business_phone||c.id}</option>)}</select></label>
+            <div className="form-row"><label>Channel<select value={permissionForm.channel} onChange={e=>setPermissionForm({...permissionForm,channel:e.target.value,owner_confirmed_explicit_permission:false})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label><label>Purpose<input required value={permissionForm.purpose} onChange={e=>setPermissionForm({...permissionForm,purpose:e.target.value,owner_confirmed_explicit_permission:false})}/><small className="form-hint">For ECHO drafts, use exactly: customer_requested_service_response. Only use this when the customer explicitly asked for a reply about the requested service.</small></label></div>
+            <label>Evidence reference<input required minLength={8} maxLength={500} value={permissionForm.evidence_ref} onChange={e=>setPermissionForm({...permissionForm,evidence_ref:e.target.value,owner_confirmed_explicit_permission:false})} placeholder="Customer's request record, email/thread reference or dated meeting note"/></label>
+            <label className="discovery-check"><input type="checkbox" required checked={permissionForm.owner_confirmed_explicit_permission} onChange={e=>setPermissionForm({...permissionForm,owner_confirmed_explicit_permission:e.target.checked})}/> I personally verified that this customer explicitly gave current permission for this exact contact, channel and purpose. A public directory listing is not consent.</label>
+            <p className="form-hint">This attestation is recorded with the permission evidence. It does not send a message or activate an agent.</p>
+            <button className="secondary-button" disabled={loading||!permissionForm.owner_confirmed_explicit_permission}>Record verified permission</button>
           </form>
         </div>}
 
@@ -1166,15 +1184,21 @@ export default function App() {
           {businessDetail.deals.length===0?<p className="muted">No accepted project recorded. A proposal or verbal interest is not a sale.</p>:<div className="deal-list">{businessDetail.deals.map(deal=><article className="deal-card" key={deal.id}>
             <div className="deal-header"><div><b>{deal.currency} {(deal.value_minor/100).toLocaleString()}</b><span>{deal.status.replaceAll('_',' ')} · {deal.verification_status}</span></div><span className={'status-chip '+(deal.status==='won'?'active':'draft')}>{deal.status==='won'?'PAID / VERIFIED':'PENDING PAYMENT'}</span></div>
             <div className="deal-evidence"><span>Acceptance: {deal.customer_acceptance_ref||'Not recorded'}</span>{deal.payment_evidence_ref&&<span>Payment reference: {deal.payment_evidence_ref}</span>}{deal.paid_at&&<span>Paid: {deal.paid_at}</span>}</div>
-            {deal.status!=='won'&&member?.role==='owner'&&<div className="deal-verify"><label>Payment evidence reference<input value={paymentEvidence[deal.id]?.payment_evidence_ref||''} onChange={e=>setPaymentEvidence({...paymentEvidence,[deal.id]:{payment_evidence_ref:e.target.value,paid_at:paymentEvidence[deal.id]?.paid_at||new Date().toISOString()}})} placeholder="Bank transfer / receipt reference"/></label><label>Payment date<input type="datetime-local" value={paymentEvidence[deal.id]?.paid_at?new Date(paymentEvidence[deal.id].paid_at).toISOString().slice(0,16):''} onChange={e=>setPaymentEvidence({...paymentEvidence,[deal.id]:{payment_evidence_ref:paymentEvidence[deal.id]?.payment_evidence_ref||'',paid_at:e.target.value?new Date(e.target.value).toISOString():''}})}/></label><button className="secondary-button" disabled={loading} onClick={()=>void verifyDealPayment(deal.id)}>Verify payment & mark Won</button></div>}
+            {deal.status!=='won'&&member?.role==='owner'&&<div className="deal-verify">
+              <label>Payment evidence reference<input minLength={8} value={paymentEvidence[deal.id]?.payment_evidence_ref||''} onChange={e=>setPaymentEvidence({...paymentEvidence,[deal.id]:{payment_evidence_ref:e.target.value,paid_at:paymentEvidence[deal.id]?.paid_at||new Date().toISOString(),owner_confirmed_payment_cleared:false}})} placeholder="Bank transfer / receipt reference"/></label>
+              <label>Payment date<input type="datetime-local" value={paymentEvidence[deal.id]?.paid_at?new Date(paymentEvidence[deal.id].paid_at).toISOString().slice(0,16):''} onChange={e=>setPaymentEvidence({...paymentEvidence,[deal.id]:{payment_evidence_ref:paymentEvidence[deal.id]?.payment_evidence_ref||'',paid_at:e.target.value?new Date(e.target.value).toISOString():'',owner_confirmed_payment_cleared:false}})}/></label>
+              <label className="discovery-check"><input type="checkbox" checked={paymentEvidence[deal.id]?.owner_confirmed_payment_cleared||false} onChange={e=>setPaymentEvidence({...paymentEvidence,[deal.id]:{payment_evidence_ref:paymentEvidence[deal.id]?.payment_evidence_ref||'',paid_at:paymentEvidence[deal.id]?.paid_at||new Date().toISOString(),owner_confirmed_payment_cleared:e.target.checked}})}/> I independently checked the business account and confirmed the funds are cleared and match this deal. A reference or receipt alone is not enough.</label>
+              <button className="secondary-button" disabled={loading||!paymentEvidence[deal.id]?.owner_confirmed_payment_cleared||!paymentEvidence[deal.id]?.payment_evidence_ref.trim()} onClick={()=>void verifyDealPayment(deal.id)}>Verify cleared payment & mark Won</button>
+            </div>}
           </article>)}</div>}
-          {(member?.role==='owner'||member?.role==='admin')&&<form className="detail-form" onSubmit={createAcceptedDeal}>
+          {member?.role==='owner'&&<form className="detail-form" onSubmit={createAcceptedDeal}>
             <b>Record customer acceptance</b>
-            <p className="form-hint">Use a reference to the accepted proposal, signed scope or written confirmation. This creates a pending-payment deal, not revenue.</p>
-            <div className="form-row"><label>Accepted project value (PKR/USD)<input type="number" min="1" step="0.01" required value={acceptedDealForm.amount} onChange={e=>setAcceptedDealForm({...acceptedDealForm,amount:e.target.value})}/></label><label>Currency<select value={acceptedDealForm.currency} onChange={e=>setAcceptedDealForm({...acceptedDealForm,currency:e.target.value})}><option value="PKR">PKR</option><option value="USD">USD</option></select></label></div>
-            <label>Customer acceptance reference<input required minLength={8} value={acceptedDealForm.customer_acceptance_ref} onChange={e=>setAcceptedDealForm({...acceptedDealForm,customer_acceptance_ref:e.target.value})} placeholder="Accepted proposal / signed scope reference"/></label>
-            <label>Approved proposal (optional)<select value={acceptedDealForm.proposal_id} onChange={e=>setAcceptedDealForm({...acceptedDealForm,proposal_id:e.target.value})}><option value="">No proposal linked</option>{proposals.filter(item=>item.business_id===businessDetail.business.id&&item.status==='approved').map(item=><option value={item.id} key={item.id}>{item.proposal_title} · {item.currency} {(item.total_minor/100).toLocaleString()}</option>)}</select></label>
-            <button className="secondary-button" disabled={loading}>Record accepted project</button>
+            <p className="form-hint">Only record acceptance against an approved, unexpired proposal. Confirm that the customer's written acceptance matches the exact scope, price, delivery and payment/tax terms. The deal remains pending payment; no revenue is counted.</p>
+            <label>Approved proposal<select required value={acceptedDealForm.proposal_id} onChange={e=>setAcceptedDealForm({...acceptedDealForm,proposal_id:e.target.value,owner_confirmed_written_acceptance:false})}><option value="">Select an approved proposal</option>{proposals.filter(item=>item.business_id===businessDetail.business.id&&item.status==='approved').map(item=><option value={item.id} key={item.id}>{item.proposal_title} · {item.currency} {(item.total_minor/100).toLocaleString()}</option>)}</select></label>
+            {!proposals.some(item=>item.business_id===businessDetail.business.id&&item.status==='approved')&&<p className="form-hint">No approved proposal is available for this business. An owner-approved proposal is required before acceptance can be recorded.</p>}
+            <label>Customer acceptance evidence reference<input required minLength={8} maxLength={500} value={acceptedDealForm.customer_acceptance_ref} onChange={e=>setAcceptedDealForm({...acceptedDealForm,customer_acceptance_ref:e.target.value,owner_confirmed_written_acceptance:false})} placeholder="Signed scope / accepted proposal / written confirmation reference"/></label>
+            <label className="discovery-check"><input type="checkbox" required checked={acceptedDealForm.owner_confirmed_written_acceptance} onChange={e=>setAcceptedDealForm({...acceptedDealForm,owner_confirmed_written_acceptance:e.target.checked})}/> I personally checked the customer's written acceptance and confirmed it matches the approved proposal, including scope, price, delivery and payment/tax terms.</label>
+            <button className="secondary-button" disabled={loading||!acceptedDealForm.owner_confirmed_written_acceptance||!acceptedDealForm.proposal_id}>Record accepted project</button>
           </form>}
         </div>
 

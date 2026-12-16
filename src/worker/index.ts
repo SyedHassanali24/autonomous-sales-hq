@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { validateSourceApproval } from '../shared/sources';
-import { isSaleVerificationComplete } from '../shared/saleVerification';
+import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../shared/saleVerification';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput } from '../shared/proposals';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
@@ -11,85 +11,30 @@ import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
 import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
 import { validateSourceReview } from '../shared/lens';
+import { verifyCloudflareAccessJwt } from '../shared/accessJwt';
+import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
-type AccessJwtHeader = { alg?: string; kid?: string };
-type AccessJwtPayload = { iss?: string; aud?: string | string[]; exp?: number; nbf?: number; email?: string; name?: string; user_uuid?: string };
-type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
-
 const ACCESS_ISSUER = 'https://sparkling-hall-9f28.cloudflareaccess.com';
 const ACCESS_AUDIENCE = 'e7e82e4f69057f19cc55567fd41e313a62b482e57564242ccde508e837554344';
-let accessJwksCache: { expiresAt: number; keys: AccessJwk[] } | null = null;
-
-function decodeBase64Url(value: string): Uint8Array {
-  const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
-  const binary = atob(base64);
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
-function decodeJwtPart<T>(value: string): T {
-  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as T;
-}
-
-async function getAccessJwks(): Promise<AccessJwk[]> {
-  if (accessJwksCache && accessJwksCache.expiresAt > Date.now()) return accessJwksCache.keys;
-  const response = await fetch(ACCESS_ISSUER + '/cdn-cgi/access/certs', { headers: { accept: 'application/json' } });
-  if (!response.ok) throw new Error('ACCESS_JWKS_UNAVAILABLE');
-  const body = await response.json() as { keys?: AccessJwk[] };
-  if (!Array.isArray(body.keys) || body.keys.length === 0) throw new Error('ACCESS_JWKS_INVALID');
-  accessJwksCache = { keys: body.keys, expiresAt: Date.now() + 5 * 60 * 1000 };
-  return body.keys;
-}
 
 // Static Assets currently run behind Cloudflare's internal router, which does not
 // forward ctx.access to the user Worker. Verify the edge-issued Access JWT instead.
-async function getAccessIdentity(request: Request): Promise<AccessIdentity | null> {
+async function getAccessIdentity(request: Request, config: { APP_ENV?: string; ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string }): Promise<AccessIdentity | null> {
   const token = request.headers.get('cf-access-jwt-assertion');
   if (!token) return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-
-  const header = decodeJwtPart<AccessJwtHeader>(parts[0]);
-  const payload = decodeJwtPart<AccessJwtPayload>(parts[1]);
-  if (header.alg !== 'RS256' || !header.kid) return null;
-
-  const now = Math.floor(Date.now() / 1000);
-  const audienceMatches = Array.isArray(payload.aud)
-    ? payload.aud.includes(ACCESS_AUDIENCE)
-    : payload.aud === ACCESS_AUDIENCE;
-  if (
-    payload.iss !== ACCESS_ISSUER ||
-    !audienceMatches ||
-    typeof payload.exp !== 'number' ||
-    payload.exp <= now ||
-    (typeof payload.nbf === 'number' && payload.nbf > now) ||
-    typeof payload.email !== 'string'
-  ) return null;
-
-  const jwk = (await getAccessJwks()).find((key) => key.kid === header.kid && (!key.alg || key.alg === 'RS256'));
-  if (!jwk) return null;
-  const publicKey = await crypto.subtle.importKey(
-    'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
-  );
-  const signatureBytes = decodeBase64Url(parts[2]);
-  const signatureBuffer = new ArrayBuffer(signatureBytes.byteLength);
-  new Uint8Array(signatureBuffer).set(signatureBytes);
-  const valid = await crypto.subtle.verify(
-    'RSASSA-PKCS1-v1_5',
-    publicKey,
-    signatureBuffer,
-    new TextEncoder().encode(parts[0] + '.' + parts[1]),
-  );
-  if (!valid) return null;
-  return { email: payload.email, name: payload.name, user_uuid: payload.user_uuid };
+  return verifyCloudflareAccessJwt(token, {
+    issuer: config.ACCESS_ISSUER || ACCESS_ISSUER,
+    audience: config.ACCESS_AUDIENCE || ACCESS_AUDIENCE,
+  });
 }
 type MemberRole = 'owner' | 'admin' | 'operator' | 'viewer';
 type Member = {
   id: string; email: string; display_name: string; role: MemberRole;
   status: 'active' | 'disabled'; created_at: string;
 };
-type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> } };
+type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> }; ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string };
 type AgentRow = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type TaskRow = { id:string; agent_id:string; agent_role:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; idempotency_key:string; run_after:string; lease_until:string|null; attempts:number; last_error_code:string|null; claim_token:string|null; max_attempts:number; completed_at:string|null };
 type Variables = { identity: AccessIdentity; member: Member };
@@ -141,7 +86,7 @@ function permits(member: Member, roles: MemberRole[]): boolean { return roles.in
 
 api.get('/health', (c) => c.json({
   app: 'Autonomous Sales HQ', phase: 2, auth: 'cloudflare_access',
-  outbound: 'paused', agents: 'disabled', timestamp: new Date().toISOString(),
+  environment: c.env.APP_ENV || 'production', outbound: 'paused', agents: 'disabled', timestamp: new Date().toISOString(),
 }));
 
 // Cloudflare Access is the identity provider. No request-supplied email is trusted.
@@ -152,7 +97,7 @@ api.use('*', async (c, next) => {
   try {
     identity = access && typeof access.getIdentity === 'function'
       ? (await access.getIdentity()) ?? null
-      : await getAccessIdentity(c.req.raw);
+      : await getAccessIdentity(c.req.raw, c.env);
   } catch { return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }, 401); }
   if (!identity) {
     return c.json({ error: 'ACCESS_NOT_CONFIGURED', message: 'A valid Cloudflare Access identity is required.' }, 401);
@@ -957,23 +902,33 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
   const contact = await c.env.DB.prepare('SELECT id,business_id,business_email,business_phone,public_source_url FROM contacts WHERE id=?').bind(contactId).first<{id:string;business_id:string;business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
   if (!contact) return c.json({ error: 'CONTACT_NOT_FOUND' }, 404);
   const body = await readJsonObject(c.req.raw);
-  if (!body || !['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  if (!hasOwnerVerifiedPermissionAttestation(body)) return c.json({
+    error: 'OWNER_PERMISSION_ATTESTATION_REQUIRED',
+    message: 'The owner must confirm that explicit, current permission was independently verified for this exact contact, channel and purpose.',
+  }, 400);
+  if (!['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
   if (!validText(body.purpose,3,120) || !validText(body.evidence_ref,8,500)) return c.json({ error: 'PURPOSE_AND_EVIDENCE_REFERENCE_REQUIRED' }, 400);
   if (body.channel === 'email' && !contact.business_email) return c.json({ error: 'CONTACT_HAS_NO_EMAIL_FOR_THIS_CHANNEL' }, 400);
   if (['whatsapp','phone'].includes(String(body.channel)) && !contact.business_phone) return c.json({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' }, 400);
   if (body.channel === 'website_chat' && !contact.public_source_url) return c.json({ error: 'CONTACT_HAS_NO_SOURCE_FOR_THIS_CHANNEL' }, 400);
-  const existingGrant = await c.env.DB.prepare(
-    "SELECT id FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) LIMIT 1",
-  ).bind(contactId,body.channel,body.purpose.trim()).first<{id:string}>();
-  if (existingGrant) return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED', permission_id:existingGrant.id }, 409);
   const permissionId = crypto.randomUUID();
-  await c.env.DB.prepare(
-    "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) VALUES(?,?,?,?,?,'granted',CURRENT_TIMESTAMP)",
-  ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim()).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_evidence_recorded',?)",
-  ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,channel:body.channel,purpose:body.purpose.trim()})).run();
-  await audit(c.env.DB,actor,'contact_permission_recorded','contact_permission',permissionId,{channel:body.channel});
+  const permissionMetadata = {channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true};
+  // The conditional insert closes the race between duplicate-check requests. changes() gates both audit writes.
+  const permissionWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) SELECT ?,?,?,?,?, 'granted',CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))",
+    ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim(),contactId,body.channel,body.purpose.trim()),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'permission_evidence_recorded',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,...permissionMetadata})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'contact_permission_recorded','contact_permission',permissionId,JSON.stringify({channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true})),
+  ]);
+  if ((permissionWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED' }, 409);
+  }
   return c.json({id:permissionId,status:'granted'},201);
 });
 
@@ -982,14 +937,22 @@ api.patch('/crm/contacts/:id/permissions/:permissionId/withdraw', async (c) => {
   if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const permissionId = c.req.param('permissionId');
   const record = await c.env.DB.prepare(
-    'SELECT cp.id,c.business_id,cp.channel FROM contact_permissions cp JOIN contacts c ON c.id=cp.contact_id WHERE cp.id=? AND cp.contact_id=?',
-  ).bind(permissionId,c.req.param('id')).first<{id:string;business_id:string;channel:string}>();
+    'SELECT cp.id,c.business_id,cp.channel,cp.status,cp.revoked_at FROM contact_permissions cp JOIN contacts c ON c.id=cp.contact_id WHERE cp.id=? AND cp.contact_id=?',
+  ).bind(permissionId,c.req.param('id')).first<{id:string;business_id:string;channel:string;status:string;revoked_at:string|null}>();
   if (!record) return c.json({ error: 'PERMISSION_RECORD_NOT_FOUND' }, 404);
-  await c.env.DB.prepare("UPDATE contact_permissions SET status='withdrawn',revoked_at=CURRENT_TIMESTAMP WHERE id=?").bind(permissionId).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_withdrawn',?)",
-  ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})).run();
-  await audit(c.env.DB,actor,'contact_permission_withdrawn','contact_permission',permissionId,{channel:record.channel});
+  if (record.status !== 'granted' || record.revoked_at) return c.json({ error: 'PERMISSION_ALREADY_WITHDRAWN' }, 409);
+  // A conditional update and changes()-guarded events avoid duplicate withdrawal audit rows under concurrency.
+  const withdrawalWrites = await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE contact_permissions SET status='withdrawn',revoked_at=CURRENT_TIMESTAMP WHERE id=? AND contact_id=? AND status='granted' AND revoked_at IS NULL")
+      .bind(permissionId,c.req.param('id')),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'permission_withdrawn',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'contact_permission_withdrawn','contact_permission',permissionId,JSON.stringify({channel:record.channel})),
+  ]);
+  if ((withdrawalWrites[0]?.meta?.changes ?? 0) === 0) return c.json({ error: 'PERMISSION_ALREADY_WITHDRAWN' }, 409);
   return c.json({success:true});
 });
 
@@ -1189,66 +1152,131 @@ api.get('/crm/businesses/:id/deals', async (c) => {
   return c.json({deals:result.results||[]});
 });
 
+
 api.post('/crm/businesses/:id/deals', async (c) => {
-  const actor=c.get('member');
-  if(!permits(actor,['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
-  const businessId=c.req.param('id');
-  const business=await c.env.DB.prepare('SELECT id,pipeline_stage FROM businesses WHERE id=?').bind(businessId).first<{id:string;pipeline_stage:string}>();
-  if(!business) return c.json({error:'BUSINESS_NOT_FOUND'},404);
-  if(business.pipeline_stage==='won') return c.json({error:'BUSINESS_ALREADY_WON'},409);
-  const body=await readJsonObject(c.req.raw);
-  if(!body || typeof body.value_minor!=='number' || !Number.isInteger(body.value_minor) || body.value_minor<=0) {
-    return c.json({error:'POSITIVE_DEAL_VALUE_REQUIRED'},400);
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
+  const businessId = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT id,pipeline_stage FROM businesses WHERE id=?').bind(businessId).first<{id:string;pipeline_stage:string}>();
+  if (!business) return c.json({ error:'BUSINESS_NOT_FOUND' },404);
+  if (business.pipeline_stage === 'won') return c.json({ error:'BUSINESS_ALREADY_WON' },409);
+
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error:'INVALID_JSON' },400);
+  if (!hasOwnerVerifiedSaleAttestation(body,'owner_confirmed_written_acceptance')) return c.json({
+    error:'OWNER_WRITTEN_ACCEPTANCE_ATTESTATION_REQUIRED',
+    message:'The owner must confirm that the customer explicitly accepted the exact written scope and terms for this approved proposal.',
+  },400);
+  if (!validText(body.customer_acceptance_ref,8,500)) return c.json({ error:'CUSTOMER_ACCEPTANCE_REFERENCE_REQUIRED' },400);
+  if (typeof body.proposal_id !== 'string' || !validText(body.proposal_id,8,100)) return c.json({ error:'APPROVED_PROPOSAL_REQUIRED' },400);
+
+  const proposal = await c.env.DB.prepare(
+    'SELECT id,status,total_minor,currency,valid_until FROM proposals WHERE id=? AND business_id=?',
+  ).bind(body.proposal_id,businessId).first<{id:string;status:string;total_minor:number;currency:string;valid_until:string|null}>();
+  if (!proposal) return c.json({ error:'PROPOSAL_NOT_FOUND' },404);
+  if (proposal.status !== 'approved') return c.json({ error:'PROPOSAL_NOT_OWNER_APPROVED' },409);
+  if (proposal.valid_until && proposal.valid_until < new Date().toISOString().slice(0,10)) return c.json({ error:'PROPOSAL_EXPIRED' },409);
+  if (!Number.isInteger(proposal.total_minor) || proposal.total_minor <= 0 || !['PKR','USD'].includes(proposal.currency)) {
+    return c.json({ error:'APPROVED_PROPOSAL_VALUE_INVALID' },409);
   }
-  if(!validText(body.customer_acceptance_ref,8,500)) return c.json({error:'CUSTOMER_ACCEPTANCE_REFERENCE_REQUIRED'},400);
-  const currency=body.currency==='USD'?'USD':'PKR';
-  let proposalId:string|null=null;
-  if(body.proposal_id!==undefined && body.proposal_id!==null && body.proposal_id!=='') {
-    if(typeof body.proposal_id!=='string') return c.json({error:'INVALID_PROPOSAL_ID'},400);
-    const proposal=await c.env.DB.prepare("SELECT id,status FROM proposals WHERE id=? AND business_id=?").bind(body.proposal_id,businessId).first<{id:string;status:string}>();
-    if(!proposal) return c.json({error:'PROPOSAL_NOT_FOUND'},404);
-    if(proposal.status!=='approved') return c.json({error:'PROPOSAL_NOT_OWNER_APPROVED'},409);
-    proposalId=body.proposal_id;
+
+  const id = crypto.randomUUID();
+  const acceptanceMetadata = {
+    deal_id:id,
+    proposal_id:proposal.id,
+    value_minor:proposal.total_minor,
+    currency:proposal.currency,
+    owner_confirmed_written_acceptance:true,
+  };
+  // The insert re-checks approval/expiry and duplicate state in the transaction.
+  // The deal value and currency are read from the approved proposal, never the client request.
+  const acceptanceWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) SELECT ?,p.business_id,p.id,'pending_payment',p.total_minor,p.currency,?,'unverified',CURRENT_TIMESTAMP FROM proposals p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=? AND p.status='approved' AND (p.valid_until IS NULL OR p.valid_until >= date('now')) AND b.pipeline_stage!='won' AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id AND d.status IN ('pending_payment','won'))",
+    ).bind(id,body.customer_acceptance_ref.trim(),proposal.id,businessId),
+    c.env.DB.prepare(
+      "UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0",
+    ).bind(businessId),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'customer_acceptance_recorded',? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify(acceptanceMetadata)),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,'deal_acceptance_recorded','deal',id,JSON.stringify({
+      business_id:businessId,
+      proposal_id:proposal.id,
+      value_minor:proposal.total_minor,
+      currency:proposal.currency,
+      owner_confirmed_written_acceptance:true,
+    })),
+  ]);
+  if ((acceptanceWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({ error:'PROPOSAL_NOT_AVAILABLE_FOR_ACCEPTANCE', message:'The approved proposal may have expired, changed state, already have a pending/paid deal, or the business may no longer be eligible.' },409);
   }
-  const id=crypto.randomUUID();
-  await c.env.DB.prepare(
-    "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) VALUES(?,?,?,'pending_payment',?,?,?,'unverified',CURRENT_TIMESTAMP)",
-  ).bind(id,businessId,proposalId,body.value_minor,currency,body.customer_acceptance_ref.trim()).run();
-  await c.env.DB.prepare("UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(businessId).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'customer_acceptance_recorded',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({deal_id:id,value_minor:body.value_minor,currency})).run();
-  await audit(c.env.DB,actor,'deal_acceptance_recorded','deal',id,{business_id:businessId,value_minor:body.value_minor,currency});
-  return c.json({id,status:'pending_payment',verification_status:'unverified'},201);
+  return c.json({ id,status:'pending_payment',verification_status:'unverified',value_minor:proposal.total_minor,currency:proposal.currency },201);
 });
 
 api.post('/crm/deals/:id/verify-payment', async (c) => {
-  const actor=c.get('member');
-  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
-  const dealId=c.req.param('id');
-  const deal=await c.env.DB.prepare(
-    'SELECT id,business_id,status,value_minor,currency,customer_acceptance_ref FROM deals WHERE id=?',
-  ).bind(dealId).first<{id:string;business_id:string;status:string;value_minor:number;currency:string;customer_acceptance_ref:string|null}>();
-  if(!deal) return c.json({error:'DEAL_NOT_FOUND'},404);
-  if(deal.status==='won') return c.json({error:'DEAL_ALREADY_VERIFIED'},409);
-  const body=await readJsonObject(c.req.raw);
-  if(!body || typeof body.payment_evidence_ref!=='string') return c.json({error:'PAYMENT_EVIDENCE_REQUIRED'},400);
-  const paidAt=typeof body.paid_at==='string' && body.paid_at.trim()?body.paid_at:new Date().toISOString();
-  const complete=isSaleVerificationComplete({
-    acceptanceReference:deal.customer_acceptance_ref||'',
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
+  const dealId = c.req.param('id');
+  const deal = await c.env.DB.prepare(
+    'SELECT id,business_id,status,verification_status,value_minor,currency,customer_acceptance_ref FROM deals WHERE id=?',
+  ).bind(dealId).first<{id:string;business_id:string;status:string;verification_status:string;value_minor:number;currency:string;customer_acceptance_ref:string|null}>();
+  if (!deal) return c.json({ error:'DEAL_NOT_FOUND' },404);
+  if (deal.status === 'won' || deal.verification_status === 'verified') return c.json({ error:'DEAL_ALREADY_VERIFIED' },409);
+
+  const body = await readJsonObject(c.req.raw);
+  if (!body || typeof body.payment_evidence_ref !== 'string') return c.json({ error:'PAYMENT_EVIDENCE_REQUIRED' },400);
+  if (!hasOwnerVerifiedSaleAttestation(body,'owner_confirmed_payment_cleared')) return c.json({
+    error:'OWNER_CLEARED_PAYMENT_ATTESTATION_REQUIRED',
+    message:'The owner must independently verify that cleared funds were received in the business account before marking this deal Won.',
+  },400);
+  const paidAt = typeof body.paid_at === 'string' && body.paid_at.trim() ? body.paid_at : new Date().toISOString();
+  const complete = isSaleVerificationComplete({
+    acceptanceReference:deal.customer_acceptance_ref || '',
     paymentEvidenceReference:body.payment_evidence_ref,
     paidAt,
   });
-  if(!complete) return c.json({error:'SALE_VERIFICATION_INCOMPLETE',message:'A valid customer acceptance reference, payment evidence reference and non-future payment date are required.'},400);
-  await c.env.DB.prepare(
-    "UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP WHERE id=?",
-  ).bind(new Date(paidAt).toISOString(),body.payment_evidence_ref.trim(),actor.id,dealId).run();
-  await c.env.DB.prepare("UPDATE businesses SET pipeline_stage='won',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(deal.business_id).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'sale_payment_verified',?)",
-  ).bind(crypto.randomUUID(),deal.business_id,actor.id,JSON.stringify({deal_id:dealId,value_minor:deal.value_minor,currency:deal.currency,paid_at:new Date(paidAt).toISOString()})).run();
-  await audit(c.env.DB,actor,'sale_payment_verified','deal',dealId,{business_id:deal.business_id,value_minor:deal.value_minor,currency:deal.currency,payment_evidence_ref:body.payment_evidence_ref.trim()});
-  return c.json({success:true,status:'won',verification_status:'verified',value_minor:deal.value_minor,currency:deal.currency,paid_at:new Date(paidAt).toISOString()});
+  if (!complete) return c.json({
+    error:'SALE_VERIFICATION_INCOMPLETE',
+    message:'A valid customer acceptance reference, payment evidence reference and non-future payment date are required.',
+  },400);
+
+  const paidAtIso = new Date(paidAt).toISOString();
+  const evidenceRef = body.payment_evidence_ref.trim();
+  const paymentMetadata = {
+    deal_id:dealId,
+    value_minor:deal.value_minor,
+    currency:deal.currency,
+    paid_at:paidAtIso,
+    payment_evidence_ref:evidenceRef,
+    owner_confirmed_payment_cleared:true,
+  };
+  // A conditional state change plus changes()-guarded audit writes makes concurrent retries idempotent.
+  const paymentWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_payment' AND verification_status='unverified' AND customer_acceptance_ref IS NOT NULL AND length(trim(customer_acceptance_ref))>=8",
+    ).bind(paidAtIso,evidenceRef,actor.id,dealId),
+    c.env.DB.prepare(
+      "UPDATE businesses SET pipeline_stage='won',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0",
+    ).bind(deal.business_id),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'sale_payment_verified',? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),deal.business_id,actor.id,JSON.stringify(paymentMetadata)),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,'sale_payment_verified','deal',dealId,JSON.stringify({
+      business_id:deal.business_id,
+      value_minor:deal.value_minor,
+      currency:deal.currency,
+      payment_evidence_ref:evidenceRef,
+      owner_confirmed_payment_cleared:true,
+      paid_at:paidAtIso,
+    })),
+  ]);
+  if ((paymentWrites[0]?.meta?.changes ?? 0) === 0) return c.json({ error:'DEAL_ALREADY_VERIFIED_OR_NOT_PENDING' },409);
+  return c.json({success:true,status:'won',verification_status:'verified',value_minor:deal.value_minor,currency:deal.currency,paid_at:paidAtIso});
 });
 
 
