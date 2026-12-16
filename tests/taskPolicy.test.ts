@@ -1,14 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { isAllowedAgentTask } from '../src/shared/taskPolicy';
+import { getScheduledAgentTaskType, isAllowedAgentTask } from '../src/shared/taskPolicy';
 
-describe('ORBIT task policy', () => {
-  it('allows the inert dry-run heartbeat for known agent roles', () => {
-    expect(isAllowedAgentTask('manager', 'dry_run')).toBe(true);
-    expect(isAllowedAgentTask('qualification', 'dry_run')).toBe(true);
-    expect(isAllowedAgentTask('analytics', 'dry_run')).toBe(true);
+describe('role-aware task policy', () => {
+  it('maps BEACON analytics to a bounded read-only snapshot task', () => {
+    expect(getScheduledAgentTaskType('analytics')).toBe('beacon_snapshot');
+    expect(isAllowedAgentTask('analytics', 'beacon_snapshot')).toBe(true);
   });
 
-  it('fails closed for unknown roles and every unimplemented task type', () => {
+  it('keeps the other existing roles on the inert dry-run heartbeat', () => {
+    expect(getScheduledAgentTaskType('manager')).toBe('dry_run');
+    expect(getScheduledAgentTaskType('qualification')).toBe('dry_run');
+    expect(isAllowedAgentTask('manager', 'dry_run')).toBe(true);
+    expect(isAllowedAgentTask('qualification', 'dry_run')).toBe(true);
+  });
+
+  it('allows legacy analytics dry-run tasks while rejecting role/task mismatches', () => {
+    expect(isAllowedAgentTask('analytics', 'dry_run')).toBe(true);
+    expect(isAllowedAgentTask('manager', 'beacon_snapshot')).toBe(false);
+    expect(isAllowedAgentTask('research', 'beacon_snapshot')).toBe(false);
+  });
+
+  it('fails closed for unknown roles and unimplemented task types', () => {
+    expect(getScheduledAgentTaskType('unknown')).toBe(null);
     expect(isAllowedAgentTask('unknown', 'dry_run')).toBe(false);
     expect(isAllowedAgentTask('manager', 'lead_discovery')).toBe(false);
     expect(isAllowedAgentTask('qualification', 'score_lead')).toBe(false);
