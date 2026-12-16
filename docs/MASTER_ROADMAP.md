@@ -132,3 +132,8 @@ Draft PR #30 now maps the `qualification` role to `signal_review_digest`. It rea
 ## STUDIO proposal-readiness digest — 16 December 2026
 
 Draft PR #30 now maps `proposals` to `studio_readiness_digest`. It reads only saved proposal requests from confirmed decision-makers and current active packages. It flags missing confirmed need, requested scope or proposal-request evidence, and whether an active package exists. It never chooses a package, creates a proposal/quote, approves tax treatment, or sends customer communications. The role remains disabled and global pause remains on.
+
+
+## Internal role coverage — 16 December 2026
+
+Six of the ten existing roles now have bounded internal-only task handlers in draft PR #30: BEACON, PULSE, CLOSER, RELAY, SIGNAL and STUDIO. ORBIT, SCOUT, LENS and ECHO remain on the inert dry-run heartbeat pending separately gated orchestration, approved research sources and permission/provider capability. All ten production roles remain disabled; the global and outbound pauses remain enabled. This is code and CI evidence only, not a Preview or production deployment.
