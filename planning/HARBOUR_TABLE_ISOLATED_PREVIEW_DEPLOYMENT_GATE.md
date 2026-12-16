@@ -88,3 +88,13 @@ Cloudflare API readback of the named native Preview confirms:
 - Integrated PR #30 exact-head CI #400 (`49743394480`) passed: 24 test files / 115 tests, Worker/TypeScript type-check and Cloudflare build. No integrated Preview deployment has yet been run.
 
 This still does not verify actual browser sign-in, non-owner denial, viewport behavior, keyboard/screen-reader behavior or browser network activity. Keep those manual rows NOT RUN until evidence exists.
+
+
+## Integrated candidate — Preview schema prerequisite (read-only verification, 16 December 2026)
+
+The integrated PR #30 Worker selects and writes `proposals.tax_evidence_ref`. The existing isolated Preview D1 was checked read-only:
+- Application migration ledger ends at `0009_owner_reviewed_proposals`; migration 0010 is absent.
+- `PRAGMA table_info(proposals)` confirms `tax_evidence_ref` is absent.
+- Both read-only checks reported zero rows written.
+
+Do not deploy the integrated candidate to this Preview until migration 0010 is applied to the Preview D1 through an explicitly approved, controlled schema step and the application-ledger row is verified against the exact migration blob SHA. Production D1 must remain untouched. This is not a reason to run a blanket migrations command.
