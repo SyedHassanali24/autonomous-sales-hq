@@ -124,13 +124,16 @@ The integrated release candidate now includes:
 - Worker endpoint: `GET /agents/beacon/report`.
 - Analytics screen with a clearly labelled BEACON read-only report.
 - Business count and pipeline-stage breakdown.
-- Discovery-record count.
-- Proposal statuses and deal/payment-verification statuses.
-- Verified revenue grouped by currency, counting only deals with `status='won'` and `verification_status='verified'`.
+- Discovery-record count, proposal statuses, deal/payment-verification states and currency-grouped verified revenue. Revenue counts only deals with `status='won'` and `verification_status='verified'`.
 - Task and agent-run counts, total agent roles, enabled-agent count, and active services/packages.
+- **First-sale readiness:** setup gates for legal-name presence, verified agency identity and active service/package; separate milestone counts for confirmed decision-maker discoveries, proposals, accepted projects and verified paid deals.
 - A generated-at timestamp and explicit notes that no task is enqueued, no AI is called, no external source is read and no customer is contacted.
 
-Source-level review confirms the report route consists of SELECT queries and returns `mode:'read_only'`; the UI does not expose any action that starts an agent. It is part of **draft, unmerged PR #30**, current candidate head `b504890b09d27ed203a9b244f7fc8c64683f7319`. Exact-head CI #414 (`49749225104`) passed 24 test files / 118 tests, Worker/TypeScript type-check and Cloudflare build.
+The first-sale metrics are SELECT-only and are not a readiness approval. A recorded legal name does not verify identity; a proposal is not acceptance; a pending-payment deal is not revenue. The UI presents these milestones separately and reports only independently owner-verified cleared-payment deals as paid sales.
+
+The owner-only Agency Profile form now includes an optional legal-name field, blank by default. It accepts only a value entered by the owner, stores no assumed legal identity, and every profile save keeps `identity_verified=0` until a separate evidence-verification process is completed.
+
+BEACON and the legal-name form are part of **draft, unmerged PR #30**, current candidate head `f011677af46aeb7082e788b54e214cb633185a42`. Exact-head CI #460 (`49755428742`) passed **30 test files / 169 tests**, Worker/TypeScript type-check and Cloudflare build.
 
 ### Still pending in Stage A
 
@@ -160,3 +163,14 @@ The CRM currently exposes an owner/admin/operator-entered SIGNAL score form. It 
 The score is a deterministic weighted calculation, not an AI model or autonomous research result. Its write path is now atomic in PR #30: lead score, business priority, lead event and audit row are committed through one D1 batch, with regression coverage in `tests/scoring.test.ts`.
 
 This does **not** implement autonomous SIGNAL rescoring. Automatic rescoring remains blocked until the product defines which stored evidence is sufficiently current, how stale or conflicting evidence is handled, and how an owner can inspect/reject a proposed score. No agent handler or scheduled run is enabled by this update.
+
+
+### Recent reliability hardening — draft PR #30
+
+The integrated candidate now commits the CRM record and its dependent event/audit rows together for business creation/update, manual CSV import, contacts, source evidence and review, customer discovery, SIGNAL scoring, inbound conversations, service/package catalog changes, agency profile, team-member changes, proposal creation/approval/acceptance/payment verification, and scheduler controls.
+
+The CSV import rechecks business identity inside each insert so concurrent imports cannot create a second matching domain/name-city record. Dependent contact/source/event rows are skipped if that business insert did not succeed; returned import counts and the audit snapshot are derived from the actual committed batch state.
+
+Scheduler task/run transitions are reconciled so STOP ALL and expired leases cannot leave a cancelled task represented as a successful agent run. This remains a dry-run-only executor; it does not conduct research, call an LLM or contact customers.
+
+These changes are code and tests in draft PR #30 only. No live CRM data, Preview D1 or production D1 was changed.
