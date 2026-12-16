@@ -2,7 +2,7 @@
 
 **Date:** 16 December 2026  
 **Feature branch:** `feat/harbour-table-demo`  
-**Status:** Latest native Preview deployment #5 succeeded for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (workflow run #6 / GitHub run `49737066217`). Cloudflare API readback confirms the dedicated Preview D1 and Preview Access audience. Latest branch head is `18b6bc6854211dc870e15d438e333025fdcb1e95`; the two commits after Preview #5 add tests only. Browser/manual QA remains incomplete. PR #27 remains draft.
+**Status:** Latest native Preview deployment #5 succeeded for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (workflow run #6 / GitHub run `49737066217`). Cloudflare API readback confirms the dedicated Preview D1 and Preview Access audience. Latest branch head is `41aafb1bada8e1fc92906afc99b6a4923ffab242`; seven commits after Preview #5 change QA/deployment documentation and tests only, with no app source/assets/config changes. Browser/manual QA remains incomplete. PR #27 remains draft.
 
 ## Production boundary
 
@@ -15,7 +15,7 @@ The isolated Preview deployment evidence in PR #27 records:
 - Preview-only Access audience and `APP_ENV=preview` metadata.
 - Preview workflow run #6 (`49737066217`) completed successfully for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`; Cloudflare API confirms Preview deployment #5 (`b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`) is the latest named Preview deployment.
 
-The latest PR head is `18b6bc6854211dc870e15d438e333025fdcb1e95`. It includes Preview #5's deployed App.tsx/shared role guard; the two later commits (`de87b40` and `18b6bc6`) change tests only, so no app code/config/assets changed after deployment #5. CI push run #49737194655 (#357) and pull_request run #49737204198 (#358) both passed on this latest head, including type-check, unit tests and Cloudflare build.
+The latest PR head is `41aafb1bada8e1fc92906afc99b6a4923ffab242`. A commit comparison from Preview #5 app-source SHA `44565cac56fd22c2099d9d579de54b7ee0fc1977` shows seven later commits that change QA/deployment documentation and tests only; no app source, static assets or Cloudflare config changed after deployment #5. CI push run #49738636887 and pull_request run #49738642881 both passed on this latest head, including type-check, unit tests and Cloudflare build.
 
 ## Independent Cloudflare verification — 16 December 2026
 
@@ -85,6 +85,6 @@ Cloudflare API readback of the named native Preview confirms:
 - The parent Worker's generic version-preview URL is a distinct endpoint and reports production D1; do not use that URL for Harbour Table QA.
 - Preview D1 read-only row counts: businesses, contacts, contact permissions, discovery records, deals, proposals and tasks are zero; members has the single owner membership. Query metadata reports zero rows written.
 - Preview #5 source includes the owner-only shared role guard. Later test-only commits add role-access and demo-isolation checks; no application source/config/assets changed after #5.
-- Push and PR CI for latest branch head `18b6bc6854211dc870e15d438e333025fdcb1e95` both passed (runs #357 / #358).
+- Push and PR CI for latest branch head `41aafb1bada8e1fc92906afc99b6a4923ffab242` both passed (runs #49738636887 / #49738642881).
 
 This still does not verify actual browser sign-in, non-owner denial, viewport behavior, keyboard/screen-reader behavior or browser network activity. Keep those manual rows NOT RUN until evidence exists.
