@@ -14,7 +14,7 @@ Workspace settings:
 - automation_mode = assisted
 - default timezone = Asia/Karachi
 
-The scheduler currently supports only dry_run. Its handler writes a heartbeat stating that it performed no AI calls, no external source access, no lead discovery and no customer contact. Enabling an agent today would therefore not make that role perform its named business function. Do not describe the ten roles as operational agents yet.
+The scheduler supports a fail-closed internal task map: most roles still use the no-side-effect dry_run heartbeat, while the analytics role can run a read-only beacon_snapshot. Neither capability calls AI, browses external websites, discovers prospects, sends messages or contacts customers. The other nine roles are still not operational agents.
 
 ## Design principles
 
@@ -48,9 +48,9 @@ The scheduler currently supports only dry_run. Its handler writes a heartbeat st
 
 ### Stage A — make the task engine role-aware (internal only)
 
-- Replace the single dry_run-only executor with an explicit allowlist of task types and role-to-task mapping.
-- Keep dry-run as a no-side-effect test task.
-- Add a read-only BEACON snapshot first: counts for businesses by stage, discovery records, proposals by status, deals by payment state, verified revenue, task failures and agent activity.
+- Replace the single dry_run-only executor with an explicit allowlist of task types and role-to-task mapping. **Implemented in draft PR #30 for BEACON only.**
+- Keep dry-run as a no-side-effect test task for the remaining roles.
+- Add a read-only BEACON snapshot first: counts for businesses by stage, discovery records, proposals by status, deals by payment state, verified revenue, task failures and agent activity. **The shared report builder is now also callable as an internal scheduled/manual task for the analytics role.**
 - Add SIGNAL scoring only after the exact source fields and scoring factors are documented. Store the factors and explanation; never invent a customer need or contactability.
 - Validate claim-token ownership on every completion and failure path.
 - Add unit tests for role/task mismatch, global pause, agent disabled, retry exhaustion, duplicate task keys and STOP ALL.
@@ -140,7 +140,7 @@ BEACON and the legal-name form are part of draft, unmerged PR #30. Latest applic
 BEACON is the first bounded capability, not a completed agent engine. The role-aware task executor remains dry-run-only. The following are not implemented/approved as operational agents:
 - ORBIT dependency-aware task orchestration and handoffs.
 - SIGNAL evidence-bound rescore handler.
-- Role-specific task allowlist beyond the inert `dry_run` heartbeat.
+- Role-specific task allowlist and executor beyond dry_run and the read-only BEACON snapshot.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
 
 ### Actual runtime state — unchanged
@@ -171,6 +171,25 @@ The integrated candidate now commits the CRM record and its dependent event/audi
 
 The CSV import rechecks business identity inside each insert so concurrent imports cannot create a second matching domain/name-city record. Dependent contact/source/event rows are skipped if that business insert did not succeed; returned import counts and the audit snapshot are derived from the actual committed batch state.
 
-Scheduler task/run transitions are reconciled so STOP ALL and expired leases cannot leave a cancelled task represented as a successful agent run. This remains a dry-run-only executor; it does not conduct research, call an LLM or contact customers.
+Scheduler task/run transitions are reconciled so STOP ALL and expired leases cannot leave a cancelled task represented as a successful agent run. The executor is now role-aware for BEACON's database-read-only snapshot and keeps all other roles on dry_run; it does not conduct research, call an LLM or contact customers.
 
 These changes are code and tests in draft PR #30 only. No live CRM data, Preview D1 or production D1 was changed.
+
+
+### First role-aware scheduled handler — implemented in draft PR #30
+
+- `analytics` now maps to `beacon_snapshot`; all other known roles remain mapped to the inert `dry_run` heartbeat.
+- The shared BEACON report builder performs SELECT-only queries and is reused by both the authenticated Analytics endpoint and the scheduled/manual task handler.
+- BEACON output is stored in the task result and agent-run history; task status and run status are still committed together under the existing claim-token check.
+- The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits `beacon_snapshot` only for the `analytics` role; unknown role/task combinations fail closed.
+- Manual Run now uses the same role mapping and idempotency; it does not bypass the owner-only controls.
+- The scheduler remains internal-only: no AI provider, external website fetch, discovery, outbound message or customer contact was added.
+
+This is the first bounded role-specific handler, not a completed agent engine. It is code in draft PR #30; all production roles remain disabled and the global pause remains active.
+
+### Still pending in Stage A
+
+- ORBIT dependency-aware task orchestration and handoffs.
+- SIGNAL evidence-bound rescore handler.
+- Role-specific handlers for SCOUT, LENS, ECHO, RELAY, CLOSER, PULSE and STUDIO.
+- End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
