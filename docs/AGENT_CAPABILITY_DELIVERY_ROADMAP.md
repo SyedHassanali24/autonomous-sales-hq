@@ -115,3 +115,39 @@ Acceptance: no message is sent by default; the app records the exact approver an
 - outbound_globally_paused stays true; no customer-facing automation is enabled.
 - No new provider, paid queue, paid storage or external integration is assumed.
 - The AFSANA repository, Worker, database and website remain completely separate and untouched.
+
+## Delivery status refresh — 16 December 2026
+
+### Stage A: BEACON read-only snapshot — implemented in draft PR #30
+
+The integrated release candidate now includes:
+- Worker endpoint: `GET /agents/beacon/report`.
+- Analytics screen with a clearly labelled BEACON read-only report.
+- Business count and pipeline-stage breakdown.
+- Discovery-record count.
+- Proposal statuses and deal/payment-verification statuses.
+- Verified revenue grouped by currency, counting only deals with `status='won'` and `verification_status='verified'`.
+- Task and agent-run counts, total agent roles, enabled-agent count, and active services/packages.
+- A generated-at timestamp and explicit notes that no task is enqueued, no AI is called, no external source is read and no customer is contacted.
+
+Source-level review confirms the report route consists of SELECT queries and returns `mode:'read_only'`; the UI does not expose any action that starts an agent. It is part of **draft, unmerged PR #30**, current candidate head `b504890b09d27ed203a9b244f7fc8c64683f7319`. Exact-head CI #414 (`49749225104`) passed 24 test files / 118 tests, Worker/TypeScript type-check and Cloudflare build.
+
+### Still pending in Stage A
+
+BEACON is the first bounded capability, not a completed agent engine. The role-aware task executor remains dry-run-only. The following are not implemented/approved as operational agents:
+- ORBIT dependency-aware task orchestration and handoffs.
+- SIGNAL evidence-bound rescore handler.
+- Role-specific task allowlist beyond the inert `dry_run` heartbeat.
+- End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
+
+### Actual runtime state — unchanged
+
+- Ten agent role records are seeded; all remain `enabled=0` and `status='paused'`.
+- `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode='assisted'`.
+- No agent runs or queued tasks are present in the latest read-only production audit.
+- The report does not activate any agent or change runtime state.
+- Do not describe seeded roles as operational AI agents, and do not add the proposed Live Agent Office animation/illustration unless the owner later approves that separate visual feature.
+
+### Release boundary
+
+The BEACON report and Analytics UI are not yet in production. PR #30 remains draft and unmerged; Preview integration remains blocked pending the separately approved Preview-only migration 0010. No production deployment or database writes are authorized by this roadmap update.
