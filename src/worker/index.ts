@@ -8,6 +8,7 @@ import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { getScheduledAgentTaskType, isAllowedAgentTask } from '../shared/taskPolicy';
 import { buildBeaconReport } from '../shared/beacon';
 import { buildSignalReview } from '../shared/signalReview';
+import { buildStudioReadinessDigest, type StudioProposalRequest, type StudioActivePackage } from '../shared/studio';
 import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
@@ -1528,6 +1529,18 @@ async function settingValue(db:D1Database, key:string):Promise<unknown> {
   try { return JSON.parse(row.value_json) as unknown; } catch { return row.value_json; }
 }
 
+async function loadStudioReadinessDigest(db:D1Database, generatedAt:Date) {
+  const [requests,packages]=await Promise.all([
+    db.prepare(
+      "SELECT d.id AS discovery_record_id,d.business_id,b.name AS business_name,d.interaction_date,d.confirmed_need,d.requested_scope,d.proposal_request_evidence,d.timeline,d.budget_context FROM discovery_records d JOIN businesses b ON b.id=d.business_id WHERE d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND NOT EXISTS (SELECT 1 FROM proposals p WHERE p.discovery_record_id=d.id AND p.status NOT IN ('declined','expired','withdrawn')) ORDER BY d.interaction_date DESC LIMIT 100",
+    ).all<StudioProposalRequest>(),
+    db.prepare(
+      "SELECT p.id AS service_package_id,p.service_id,p.name,p.description,p.scope_json,p.price_minor,p.currency,p.delivery_days_min,p.delivery_days_max,s.name AS service_name FROM service_packages p JOIN services s ON s.id=p.service_id WHERE p.status='active' AND s.status='active' AND p.price_minor>0 ORDER BY s.name,p.name",
+    ).all<StudioActivePackage & {scope_json:string}>(),
+  ]);
+  return buildStudioReadinessDigest(requests.results||[],packages.results||[],generatedAt.toISOString());
+}
+
 async function loadSignalReviewDigest(db:D1Database, generatedAt:Date) {
   const result=await db.prepare(
     `WITH latest_score AS (
@@ -1679,7 +1692,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
           ? 'RELAY verbatim inbound handover digest started; human review only.'
           : task.task_type==='signal_review_digest'
             ? 'SIGNAL stored-score consistency review started; no rescore or priority update.'
-            : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
+            : task.task_type==='studio_readiness_digest'
+              ? 'STUDIO read-only proposal readiness scan started; no draft or send.'
+              : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
   await env.DB.prepare("INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES(?,?,?,'running',?)")
     .bind(runId,task.agent_id,task.id,startedSummary).run();
   try {
@@ -1694,16 +1709,18 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
             ? await loadRelayHandoverDigest(env.DB,now)
             : task.task_type==='signal_review_digest'
               ? await loadSignalReviewDigest(env.DB,now)
-              : {
-                  mode:'dry_run',
-                  agent_id:task.agent_id,
-                  task_id:task.id,
-                  processed_at:now.toISOString(),
-                  lead_discovery:'not_run',
-                  ai_calls:0,
-                  outbound_messages:0,
-                  summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.',
-                };
+              : task.task_type==='studio_readiness_digest'
+                ? await loadStudioReadinessDigest(env.DB,now)
+                : {
+                    mode:'dry_run',
+                    agent_id:task.agent_id,
+                    task_id:task.id,
+                    processed_at:now.toISOString(),
+                    lead_discovery:'not_run',
+                    ai_calls:0,
+                    outbound_messages:0,
+                    summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.',
+                  };
     const summary=task.task_type==='beacon_snapshot'
       ? 'Read-only BEACON workspace snapshot completed. No records were changed and no external services were called.'
       : task.task_type==='pulse_digest'
@@ -1714,7 +1731,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
             ? 'RELAY verbatim inbound handover digest completed. Human review remains required; no reply or notification was sent.'
             : task.task_type==='signal_review_digest'
               ? 'SIGNAL read-only review completed. Existing scores and CRM priorities were not changed.'
-              : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
+              : task.task_type==='studio_readiness_digest'
+                ? 'STUDIO read-only readiness scan completed. No proposal draft was created or sent.'
+                : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
     const output=JSON.stringify({
       ...result,
       task_id:task.id,
@@ -1786,7 +1805,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
   const claimToken=crypto.randomUUID();
   const leaseUntil=new Date(scheduledAt.getTime()+120_000).toISOString();
   await env.DB.prepare(
-    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
+    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
   ).bind(claimToken,leaseUntil,nowIso).run();
   const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? ORDER BY t.priority ASC,t.run_after ASC")
     .bind(claimToken).all<TaskRow>();
@@ -1915,7 +1934,9 @@ api.post('/agents/:id/run-now', async (c) => {
           ? 'A read-only RELAY handover digest task was queued. It returns the latest verbatim inbound message for human review and sends no reply or notification.'
           : taskType==='signal_review_digest'
             ? 'A read-only SIGNAL review task was queued. It checks existing score calculations and evidence completeness without changing scores or CRM priorities.'
-            : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
+            : taskType==='studio_readiness_digest'
+              ? 'A read-only STUDIO readiness scan task was queued. It checks explicit proposal requests and active packages without creating or sending a proposal.'
+              : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
   return c.json({task,note},201);
 });
 
