@@ -11,7 +11,7 @@ const KNOWN_AGENT_ROLES = new Set([
   'analytics',
 ]);
 
-export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot' | 'pulse_digest' | 'closer_digest' | 'relay_handover_digest';
+export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot' | 'pulse_digest' | 'closer_digest' | 'relay_handover_digest' | 'signal_review_digest';
 
 /**
  * Fail-closed role-to-task map.
@@ -27,6 +27,7 @@ export function getScheduledAgentTaskType(role: string): ScheduledAgentTaskType 
   if (role === 'follow_up') return 'pulse_digest';
   if (role === 'sales_support') return 'closer_digest';
   if (role === 'conversations') return 'relay_handover_digest';
+  if (role === 'qualification') return 'signal_review_digest';
   return 'dry_run';
 }
 
@@ -36,5 +37,6 @@ export function isAllowedAgentTask(role: string, taskType: string): boolean {
   if (role === 'analytics' && taskType === 'beacon_snapshot') return true;
   if (role === 'follow_up' && taskType === 'pulse_digest') return true;
   if (role === 'sales_support' && taskType === 'closer_digest') return true;
-  return role === 'conversations' && taskType === 'relay_handover_digest';
+  if (role === 'conversations' && taskType === 'relay_handover_digest') return true;
+  return role === 'qualification' && taskType === 'signal_review_digest';
 }
