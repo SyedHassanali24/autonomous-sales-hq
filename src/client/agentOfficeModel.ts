@@ -15,8 +15,8 @@ export type AgentOfficeTask = {
 };
 
 export type AgentOfficeState = {
-  kind: 'working' | 'queued' | 'paused' | 'standby';
-  label: 'WORKING' | 'QUEUED' | 'PAUSED' | 'STANDBY';
+  kind: 'working' | 'heartbeat' | 'queued' | 'paused' | 'standby';
+  label: 'WORKING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'STANDBY';
   moving: boolean;
   task: AgentOfficeTask | null;
   reason: 'global_pause' | 'agent_disabled' | null;
@@ -24,8 +24,9 @@ export type AgentOfficeState = {
 
 /**
  * Derive the floor marker only from persisted scheduler state.
- * Visual movement is allowed only for an enabled agent with a real running task
- * while the global scheduler pause is off.
+ * Visual movement is allowed only for an enabled agent running one of the
+ * implemented role-specific tasks while global pause is off. Dry-run heartbeats
+ * are explicitly stationary and are never represented as productive work.
  */
 export function getAgentOfficeStatus(
   agent: AgentOfficeAgent,
@@ -46,7 +47,11 @@ export function getAgentOfficeStatus(
     return { kind: 'paused', label: 'PAUSED', moving: false, task, reason: 'agent_disabled' };
   }
 
-  if (runningTask) {
+  if (runningTask?.task_type === 'dry_run') {
+    return { kind: 'heartbeat', label: 'HEARTBEAT', moving: false, task: runningTask, reason: null };
+  }
+
+  if (runningTask && ['beacon_snapshot', 'pulse_digest'].includes(runningTask.task_type)) {
     return { kind: 'working', label: 'WORKING', moving: true, task: runningTask, reason: null };
   }
 
