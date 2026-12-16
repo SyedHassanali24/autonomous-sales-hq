@@ -7,6 +7,11 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('analytics', 'beacon_snapshot')).toBe(true);
   });
 
+  it('maps PULSE follow-up to a read-only digest of customer-agreed dates', () => {
+    expect(getScheduledAgentTaskType('follow_up')).toBe('pulse_digest');
+    expect(isAllowedAgentTask('follow_up', 'pulse_digest')).toBe(true);
+  });
+
   it('keeps the other existing roles on the inert dry-run heartbeat', () => {
     expect(getScheduledAgentTaskType('manager')).toBe('dry_run');
     expect(getScheduledAgentTaskType('qualification')).toBe('dry_run');
@@ -18,6 +23,8 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('analytics', 'dry_run')).toBe(true);
     expect(isAllowedAgentTask('manager', 'beacon_snapshot')).toBe(false);
     expect(isAllowedAgentTask('research', 'beacon_snapshot')).toBe(false);
+    expect(isAllowedAgentTask('analytics', 'pulse_digest')).toBe(false);
+    expect(isAllowedAgentTask('sales_support', 'pulse_digest')).toBe(false);
   });
 
   it('fails closed for unknown roles and unimplemented task types', () => {
