@@ -26,9 +26,9 @@ This confirms that the dashboard foundation is deployed and protected. It does *
 7. Confirm type-check, tests, build, dry run and deployment all pass.
 8. Verify the production Worker URL, owner-only sign-in and relevant read-only health checks after deployment.
 
-Deployment is manual by design. Routine pushes to `main` do not publish production. A dispatch from a feature branch is skipped. The job also skips unless both owner and production-schema attestations are true, and it rejects a blank or overlong release reference.
+Deployment is manual by design. Routine pushes to `main` do not publish production. A dispatch from a feature branch is skipped. The job also skips unless the dispatch is from the repository owner GitHub account (`SyedHassanali24`), the original run actor and triggering actor are both that account, and both owner and production-schema attestations are true. This blocks another repository collaborator from dispatching or re-running the production release workflow. It also rejects a blank or overlong release reference.
 
-These inputs are explicit operator attestations, not automated verification: the workflow does not query D1 or independently prove the caller's identity/authority. The actual owner approval and D1 preflight must be completed before dispatch; the checkbox inputs do not replace those controls. Do not use this production workflow to create previews; previews require a separately named Worker and isolated D1 database.
+The actor guard checks the GitHub login string, not the human's identity, device security or approval intent. Protect the owner GitHub account with strong authentication and keep repository Actions permissions restricted. The inputs remain explicit operator attestations, not automated D1 verification: the workflow does not query D1 or independently prove that the linked release reference is approved. The actual owner approval and D1 preflight must be completed before dispatch; the checkbox inputs do not replace those controls. Do not use this production workflow to create previews; previews require a separately named Worker and isolated D1 database.
 
 ## Database migration release procedure
 
