@@ -14,7 +14,7 @@ Workspace settings:
 - automation_mode = assisted
 - default timezone = Asia/Karachi
 
-The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest from recorded customer-agreed dates; sales_support runs deterministic closer_digest from saved discovery facts; conversations runs relay_handover_digest from manually recorded inbound messages; qualification runs signal_review_digest to inspect existing score arithmetic/evidence completeness; and proposals runs studio_readiness_digest from explicitly requested discoveries and active packages. The other four roles remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
+The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest from recorded customer-agreed dates; sales_support runs deterministic closer_digest from saved discovery facts; conversations runs relay_handover_digest from manually recorded inbound messages; qualification runs signal_review_digest to inspect existing score arithmetic/evidence completeness; and proposals runs studio_readiness_digest from explicitly requested discoveries and active packages. The other four roles (ORBIT, SCOUT, LENS and ECHO) remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
 
 ## Design principles
 
@@ -139,8 +139,8 @@ BEACON and the legal-name form are part of draft, unmerged PR #30. Latest applic
 
 BEACON is the first bounded capability, not a completed agent engine. Six roles now have bounded internal-only handlers, while ORBIT, SCOUT, LENS and ECHO remain dry-run-only. The following are not implemented/approved as operational agents:
 - ORBIT dependency-aware task orchestration and handoffs.
-- SIGNAL evidence-bound rescore handler.
-- Role-specific task allowlist and executor beyond dry_run and the read-only BEACON snapshot.
+- Automatic SIGNAL rescoring remains pending; the current SIGNAL task only audits the latest stored score for consistency/evidence completeness.
+- Role-specific handlers beyond the six bounded internal task types (ORBIT orchestration, SCOUT discovery, LENS research, and ECHO drafting remain gated).
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
 
 ### Actual runtime state — unchanged
