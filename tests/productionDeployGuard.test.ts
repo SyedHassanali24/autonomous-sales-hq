@@ -2,16 +2,34 @@ import { describe, expect, it } from 'vitest';
 import deployWorkflow from '../.github/workflows/deploy.yml?raw';
 
 describe('production deployment workflow safety', () => {
-  it('does not deploy automatically on pushes or pull requests', () => {
-    const triggerBlock = deployWorkflow.match(/^on:\s*\n([\s\S]*?)(?=^[A-Za-z][A-Za-z0-9_-]*:|$(?![\s\S]))/m)?.[1] ?? '';
+  const dispatchBlock =
+    deployWorkflow.match(/^on:\s*\n([\s\S]*?)(?=^permissions:)/m)?.[1] ?? '';
 
-    expect(triggerBlock).toContain('workflow_dispatch:');
-    expect(triggerBlock).not.toMatch(/^\s+(push|pull_request|pull_request_target):/m);
+  it('does not deploy automatically on pushes or pull requests', () => {
+    expect(dispatchBlock).toContain('workflow_dispatch:');
+    expect(dispatchBlock).not.toMatch(/^\s+(push|pull_request|pull_request_target):/m);
+  });
+
+  it('requires a release reference and explicit owner and schema attestations', () => {
+    expect(dispatchBlock).toMatch(
+      /release_reference:[\s\S]*?required:\s*true[\s\S]*?type:\s*string/,
+    );
+    expect(dispatchBlock).toMatch(
+      /owner_approved:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/,
+    );
+    expect(dispatchBlock).toMatch(
+      /production_schema_verified:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/,
+    );
+    expect(deployWorkflow).toContain(
+      "if: github.ref == 'refs/heads/main' && inputs.owner_approved == true && inputs.production_schema_verified == true",
+    );
+    expect(deployWorkflow).toContain('RELEASE_REFERENCE');
+    expect(deployWorkflow).toContain('RELEASE_REFERENCE}"');
   });
 
   it('allows the deploy job to run only for the main branch', () => {
     expect(deployWorkflow).toMatch(
-      /^\s+if:\s*github\.ref\s*==\s*['"]refs\/heads\/main['"]\s*$/m,
+      /^\s+if:\s*github\.ref\s*==\s*['"]refs\/heads\/main['"]/m,
     );
   });
 
