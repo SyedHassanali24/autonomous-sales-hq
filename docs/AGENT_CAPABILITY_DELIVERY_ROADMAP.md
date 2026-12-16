@@ -196,5 +196,5 @@ This is the first bounded role-specific handler, not a completed agent engine. I
 
 - ORBIT dependency-aware task orchestration and handoffs.
 - SIGNAL evidence-bound rescore handler.
-- Role-specific handlers for ORBIT, SCOUT, LENS and ECHO; internal BEACON, PULSE, CLOSER, RELAY, SIGNAL and STUDIO digests are implemented but still need browser QA before any role activation.
+- Role-specific handlers for ORBIT, LENS and ECHO; the SCOUT source-registry readiness digest is implemented but does not conduct discovery. All seven internal handlers still need browser QA before any role activation.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
