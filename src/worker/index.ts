@@ -517,15 +517,29 @@ api.post('/crm/businesses', async (c) => {
   const stage = typeof body.pipeline_stage === 'string' && stages.has(body.pipeline_stage) ? body.pipeline_stage : 'new';
   const priority = typeof body.priority === 'string' && priorities.has(body.priority) ? body.priority : 'low';
   const id = crypto.randomUUID();
+  let businessWrites;
   try {
-    await c.env.DB.prepare(
-      'INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority) VALUES(?,?,?,?,?,?,?,?,?,?)',
-    ).bind(id,name,normalized,website.domain,website.url,body.industry.trim(),city,country,stage,priority).run();
-  } catch { return c.json({ error: 'BUSINESS_ALREADY_EXISTS' }, 409); }
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'created',?)",
-  ).bind(crypto.randomUUID(),id,actor.id,JSON.stringify({source:'manual'})).run();
-  await audit(c.env.DB, actor, 'business_created', 'business', id, { industry: body.industry.trim() });
+    businessWrites = await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority) SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM businesses WHERE (domain=? AND ? IS NOT NULL) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?))",
+      ).bind(
+        id,name,normalized,website.domain,website.url,body.industry.trim(),city,country,stage,priority,
+        website.domain,website.domain,normalized,city,country,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'created',? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(),id,actor.id,JSON.stringify({source:'manual'})),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(),actor.id,'business_created','business',id,JSON.stringify({industry:body.industry.trim()})),
+    ]);
+  } catch { return c.json({ error: 'BUSINESS_ALREADY_EXISTS_OR_AUDIT_FAILED' }, 409); }
+  if ((businessWrites[0]?.meta?.changes ?? 0) === 0) {
+    const existing = await c.env.DB.prepare(
+      "SELECT id FROM businesses WHERE (domain=? AND ? IS NOT NULL) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=? LIMIT 1",
+    ).bind(website.domain,website.domain,normalized,city,country).first<{id:string}>();
+    return c.json({error:'POSSIBLE_DUPLICATE',existing_id:existing?.id||null},409);
+  }
   return c.json({ id, name, website_url: website.url, pipeline_stage: stage, priority }, 201);
 });
 
