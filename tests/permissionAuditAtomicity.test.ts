@@ -22,7 +22,7 @@ describe('contact permission evidence audit atomicity', () => {
 
   it('commits a permission grant, lead event and audit row in one D1 batch', () => {
     expect(grantRoute).toMatch(
-      /DB\.batch\(\[[\s\S]*INSERT INTO contact_permissions[\s\S]*INSERT INTO lead_events[\s\S]*AUDIT_INSERT/,
+      /DB\.batch\(\[[\s\S]*INSERT INTO contact_permissions[\s\S]*WHERE NOT EXISTS[\s\S]*INSERT INTO lead_events[\s\S]*WHERE changes\(\) > 0[\s\S]*INSERT INTO audit_log[\s\S]*WHERE changes\(\) > 0/,
     );
     expect(grantRoute).toContain('owner_attested_explicit_permission:true');
     expect(grantRoute).not.toContain('await audit(c.env.DB,actor,\'contact_permission_recorded\'');
@@ -30,7 +30,7 @@ describe('contact permission evidence audit atomicity', () => {
 
   it('commits withdrawal state and both audit rows in one D1 batch', () => {
     expect(withdrawRoute).toMatch(
-      /DB\.batch\(\[[\s\S]*UPDATE contact_permissions[\s\S]*INSERT INTO lead_events[\s\S]*AUDIT_INSERT/,
+      /DB\.batch\(\[[\s\S]*UPDATE contact_permissions[\s\S]*INSERT INTO lead_events[\s\S]*WHERE changes\(\) > 0[\s\S]*INSERT INTO audit_log[\s\S]*WHERE changes\(\) > 0/,
     );
     expect(withdrawRoute).toContain('PERMISSION_ALREADY_WITHDRAWN');
     expect(withdrawRoute).not.toContain('await audit(c.env.DB,actor,\'contact_permission_withdrawn\'');
