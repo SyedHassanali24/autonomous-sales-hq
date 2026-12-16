@@ -1642,9 +1642,15 @@ api.patch('/agents/:id', async (c) => {
   }
   schedule.mode='dry_run';
   const status=enabled?'dry_run':'paused';
-  await c.env.DB.prepare('UPDATE agents SET enabled=?,status=?,timezone=?,schedule_json=? WHERE id=?')
-    .bind(enabled?1:0,status,timezone,JSON.stringify(schedule),id).run();
-  await audit(c.env.DB,actor,'agent_schedule_updated','agent',id,{enabled,wake_time:schedule.wake_time,timezone,mode:'dry_run'});
+  const scheduleJson = JSON.stringify(schedule);
+  const agentWrites = await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE agents SET enabled=?,status=?,timezone=?,schedule_json=? WHERE id=? AND enabled=? AND status=? AND timezone=? AND schedule_json=?')
+      .bind(enabled?1:0,status,timezone,scheduleJson,id,agent.enabled,agent.status,agent.timezone,agent.schedule_json),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'agent_schedule_updated','agent',id,JSON.stringify({enabled,wake_time:schedule.wake_time,timezone,mode:'dry_run'})),
+  ]);
+  if ((agentWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'AGENT_UPDATE_CONFLICT'},409);
   return c.json({success:true,enabled,status,timezone,schedule});
 });
 
@@ -1669,8 +1675,12 @@ api.get('/scheduler/status', async (c) => {
 api.post('/scheduler/resume', async (c) => {
   const actor=c.get('member');
   if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
-  await c.env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES('agents_globally_paused','false') ON CONFLICT(setting_key) DO UPDATE SET value_json='false',updated_at=CURRENT_TIMESTAMP").run();
-  await audit(c.env.DB,actor,'scheduler_resumed','scheduler',null,{mode:'dry_run_only'});
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES('agents_globally_paused','false') ON CONFLICT(setting_key) DO UPDATE SET value_json='false',updated_at=CURRENT_TIMESTAMP"),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES (?,?,? ,?,?,?)",
+    ).bind(crypto.randomUUID(),actor.id,'scheduler_resumed','scheduler',null,JSON.stringify({mode:'dry_run_only'})),
+  ]);
   return c.json({success:true,globally_paused:false,agents_enabled:0});
 });
 
@@ -1681,8 +1691,10 @@ api.post('/scheduler/stop-all', async (c) => {
     c.env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES('agents_globally_paused','true') ON CONFLICT(setting_key) DO UPDATE SET value_json='true',updated_at=CURRENT_TIMESTAMP"),
     c.env.DB.prepare("UPDATE agents SET enabled=0,status='paused'"),
     c.env.DB.prepare("UPDATE tasks SET status='cancelled',claim_token=NULL,lease_until=NULL,completed_at=CURRENT_TIMESTAMP WHERE status IN ('queued','running')"),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES (?,?,? ,?,?,?)",
+    ).bind(crypto.randomUUID(),actor.id,'scheduler_stop_all','scheduler',null,JSON.stringify({paused:true})),
   ]);
-  await audit(c.env.DB,actor,'scheduler_stop_all','scheduler',null,{paused:true});
   return c.json({success:true,globally_paused:true,agents_enabled:0});
 });
 
@@ -1698,20 +1710,29 @@ api.post('/agents/:id/run-now', async (c) => {
   const minute=Math.floor(now.getTime()/60_000);
   const idempotencyKey='manual-dry-run:'+id+':'+minute;
   const taskId=crypto.randomUUID();
-  await c.env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES(?,?,'dry_run','queued',10,?,?,?,3)")
-    .bind(taskId,id,JSON.stringify({source:'manual_run_now'}),idempotencyKey,now.toISOString()).run();
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES(?,?,'dry_run','queued',10,?,?,?,3)")
+      .bind(taskId,id,JSON.stringify({source:'manual_run_now'}),idempotencyKey,now.toISOString()),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'agent_dry_run_queued','agent',id,JSON.stringify({task_id:taskId,idempotency_key:idempotencyKey})),
+  ]);
   const task=await c.env.DB.prepare('SELECT id,status,run_after FROM tasks WHERE idempotency_key=?').bind(idempotencyKey).first<{id:string;status:string;run_after:string}>();
-  await audit(c.env.DB,actor,'agent_dry_run_queued','agent',id,{task_id:task?.id||taskId});
-  return c.json({task:task||{id:taskId,status:'queued'},note:'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.'},201);
+  if (!task) return c.json({error:'DRY_RUN_TASK_NOT_CREATED'},500);
+  return c.json({task,note:'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.'},201);
 });
 
 api.post('/tasks/:id/cancel', async (c) => {
   const actor=c.get('member');
   if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
   const id=c.req.param('id');
-  const result=await c.env.DB.prepare("UPDATE tasks SET status='cancelled',claim_token=NULL,lease_until=NULL,completed_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'").bind(id).run();
-  if((result.meta?.changes||0)===0) return c.json({error:'TASK_NOT_QUEUED_OR_NOT_FOUND'},409);
-  await audit(c.env.DB,actor,'task_cancelled','task',id);
+  const cancelWrites=await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE tasks SET status='cancelled',claim_token=NULL,lease_until=NULL,completed_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'").bind(id),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'task_cancelled','task',id,'{}'),
+  ]);
+  if((cancelWrites[0]?.meta?.changes ?? 0)===0) return c.json({error:'TASK_NOT_QUEUED_OR_NOT_FOUND'},409);
   return c.json({success:true,status:'cancelled'});
 });
 api.all('*', (c) => c.json({ error:'NOT_FOUND', message:'API route not found.' },404));
