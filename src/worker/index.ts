@@ -241,6 +241,9 @@ api.patch('/agency/profile', async (c) => {
     return c.json({ error: 'AGENCY_NAME_REQUIRED' }, 400);
   }
 
+  const legalName = typeof body.legal_name === 'string' ? body.legal_name.trim() : '';
+  if (legalName.length > 150) return c.json({error:'INVALID_LEGAL_NAME'},400);
+
   const email = typeof body.business_email === 'string' ? normalizeEmail(body.business_email) : '';
   if (email && !validEmail(email)) return c.json({ error: 'INVALID_BUSINESS_EMAIL' }, 400);
 
@@ -252,12 +255,12 @@ api.patch('/agency/profile', async (c) => {
 
   await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO agency_profile (id,display_name,website_url,business_email,business_phone,country_code,timezone,identity_verified) VALUES (1,?,?,?,?, 'PK','Asia/Karachi',0) ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,website_url=excluded.website_url,business_email=excluded.business_email,business_phone=excluded.business_phone,country_code='PK',timezone='Asia/Karachi',identity_verified=0,updated_at=CURRENT_TIMESTAMP",
-    ).bind(body.display_name.trim(), website.url, email || null, phone || null),
+      "INSERT INTO agency_profile (id,display_name,legal_name,website_url,business_email,business_phone,country_code,timezone,identity_verified) VALUES (1,?,?,?,?,?, 'PK','Asia/Karachi',0) ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,legal_name=excluded.legal_name,website_url=excluded.website_url,business_email=excluded.business_email,business_phone=excluded.business_phone,country_code='PK',timezone='Asia/Karachi',identity_verified=0,updated_at=CURRENT_TIMESTAMP",
+    ).bind(body.display_name.trim(), legalName || null, website.url, email || null, phone || null),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES (?,?,?,?,?,?)",
     ).bind(crypto.randomUUID(),actor.id,'agency_profile_updated','agency_profile','1',JSON.stringify({
-      hasWebsite:!!website.url,hasBusinessEmail:!!email,hasBusinessPhone:!!phone,
+      hasLegalName:!!legalName,hasWebsite:!!website.url,hasBusinessEmail:!!email,hasBusinessPhone:!!phone,
     })),
   ]);
 
