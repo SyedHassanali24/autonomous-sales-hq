@@ -17,7 +17,7 @@ export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot' | 'pulse_dige
  * Fail-closed role-to-task map.
  * BEACON performs read-only workspace reporting; PULSE summarizes only
  * previously agreed follow-up dates; CLOSER summarizes saved discovery facts.
- * All three are deterministic, internal and read-only.
+ * SIGNAL rechecks saved score arithmetic/evidence completeness. All four are deterministic, internal and read-only.
  * Other roles remain on the inert dry-run heartbeat until their own handlers
  * and policy tests are implemented.
  */
