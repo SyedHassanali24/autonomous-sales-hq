@@ -12,6 +12,11 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('follow_up', 'pulse_digest')).toBe(true);
   });
 
+  it('maps STUDIO proposals to a read-only proposal readiness digest', () => {
+    expect(getScheduledAgentTaskType('proposals')).toBe('studio_readiness_digest');
+    expect(isAllowedAgentTask('proposals', 'studio_readiness_digest')).toBe(true);
+  });
+
   it('maps SIGNAL qualification to a read-only score review digest', () => {
     expect(getScheduledAgentTaskType('qualification')).toBe('signal_review_digest');
     expect(isAllowedAgentTask('qualification', 'signal_review_digest')).toBe(true);
@@ -48,6 +53,8 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('conversations', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('qualification', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('sales_support', 'signal_review_digest')).toBe(false);
+    expect(isAllowedAgentTask('outreach', 'studio_readiness_digest')).toBe(false);
+    expect(isAllowedAgentTask('proposals', 'closer_digest')).toBe(false);
   });
 
   it('fails closed for unknown roles and unimplemented task types', () => {
