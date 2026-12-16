@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getAgentOfficeStatus, type AgentOfficeAgent, type AgentOfficeTask } from '../src/client/agentOfficeModel';
+import { getAgentOfficeStatus, isAgentOfficeSnapshotFresh, type AgentOfficeAgent, type AgentOfficeTask } from '../src/client/agentOfficeModel';
 
 const agent: AgentOfficeAgent = {
   id: 'agent-orbit',
@@ -103,5 +103,25 @@ describe('Live Agent Office status model', () => {
   it('ignores tasks that belong to another agent', () => {
     const result = getAgentOfficeStatus(agent, [{ ...task('running'), agent_id: 'agent-scout' }], false);
     expect(result).toMatchObject({ kind: 'standby', moving: false, task: null });
+  });
+});
+
+
+describe('Live Agent Office sync freshness', () => {
+  it('marks a recent successful snapshot as live', () => {
+    expect(isAgentOfficeSnapshotFresh('2026-12-16T10:00:10.000Z', Date.parse('2026-12-16T10:00:20.000Z'))).toBe(true);
+  });
+
+  it('marks a snapshot stale after the 15-second freshness window', () => {
+    expect(isAgentOfficeSnapshotFresh('2026-12-16T10:00:00.000Z', Date.parse('2026-12-16T10:00:16.000Z'))).toBe(false);
+  });
+
+  it('treats missing or invalid timestamps as stale', () => {
+    expect(isAgentOfficeSnapshotFresh('', Date.parse('2026-12-16T10:00:20.000Z'))).toBe(false);
+    expect(isAgentOfficeSnapshotFresh('not-a-time', Date.parse('2026-12-16T10:00:20.000Z'))).toBe(false);
+  });
+
+  it('does not treat a clock-skewed future timestamp as live', () => {
+    expect(isAgentOfficeSnapshotFresh('2026-12-16T10:02:00.000Z', Date.parse('2026-12-16T10:00:00.000Z'))).toBe(false);
   });
 });
