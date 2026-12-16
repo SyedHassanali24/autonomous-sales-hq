@@ -842,7 +842,7 @@ api.post('/crm/businesses/:id/sources', async (c) => {
   const id = crypto.randomUUID();
   const sourceWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) SELECT ?,id,?,?,?,?,?,'unverified',? FROM businesses WHERE id=?",
+      "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) SELECT ?,id,?,?,?,?,'unverified',? FROM businesses WHERE id=?",
     ).bind(
       id,sourceUrl.toString(),body.source_name.trim(),body.collection_method,
       typeof body.evidence_summary === 'string' ? body.evidence_summary.trim() : null,
