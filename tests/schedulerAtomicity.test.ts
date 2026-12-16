@@ -43,7 +43,9 @@ describe('scheduler and dry-run control audit atomicity', () => {
     expect(runNow).toContain('await c.env.DB.batch([');
     expect(runNow).toContain('INSERT OR IGNORE INTO tasks');
     expect(runNow).toContain('WHERE changes() > 0');
-    expect(runNow).toContain("idempotency_key:idempotencyKey");
+    expect(runNow).toContain("getScheduledAgentTaskType(agent.role)");
+    expect(runNow).toContain("task_type:taskType");
+    expect(runNow).toContain("'agent_task_queued'");
   });
 
   it('cancels a queued task and writes audit only if the state transition succeeded', () => {
@@ -53,20 +55,21 @@ describe('scheduler and dry-run control audit atomicity', () => {
     expect(cancel).toContain('cancelWrites[0]?.meta?.changes ?? 0');
   });
 
-  it('keeps every scheduler execution on dry-run-only mode', () => {
+  it('keeps the scheduler internal-only and role-maps BEACON to read-only snapshots', () => {
     expect(worker).toContain("schedule.mode!=='dry_run'");
-    expect(worker).toContain("task_type='dry_run'");
-    expect(worker).toContain("mode:'dry_run_only'");
+    expect(worker).toContain("task.task_type==='beacon_snapshot'");
+    expect(worker).toContain("t.task_type='beacon_snapshot' AND a.role='analytics'");
+    expect(worker).toContain("mode:'internal_only'");
   });
 });
 
 
 describe('dry-run task and agent-run transition consistency', () => {
-  const runStart = worker.indexOf('async function runDryRunTask');
+  const runStart = worker.indexOf('async function runScheduledAgentTask');
   const runEnd = worker.indexOf('async function runScheduler', runStart);
   const runTask = worker.slice(runStart, runEnd);
 
-  it('commits task success and agent-run success in the same batch', () => {
+  it('commits role-aware task success and agent-run success in the same batch', () => {
     expect(runTask).toContain("await env.DB.batch([");
     expect(runTask).toContain("UPDATE tasks SET status='succeeded'");
     expect(runTask).toContain("UPDATE agent_runs SET status=CASE WHEN changes() > 0 THEN 'succeeded'");
@@ -116,14 +119,17 @@ describe('STOP ALL prevents late scheduler and manual task enqueue', () => {
   const schedulerCode = worker.slice(schedulerStart, beaconStart);
 
   it('rechecks the global pause and agent state inside the manual task INSERT', () => {
-    expect(runNowRoute).toContain("SELECT ?,?,'dry_run','queued',10");
+    expect(runNowRoute).toContain("SELECT ?,?,?, 'queued',10");
+    expect(runNowRoute).toContain("getScheduledAgentTaskType(agent.role)");
+    expect(runNowRoute).toContain("taskType==='beacon_snapshot'");
     expect(runNowRoute).toContain("setting_key='agents_globally_paused' AND value_json='false'");
     expect(runNowRoute).toContain("WHERE id=? AND enabled=1 AND status='dry_run'");
     expect(runNowRoute).toContain("error:'SCHEDULER_OR_AGENT_PAUSED'");
   });
 
   it('rechecks pause and agent state inside each scheduled daily task INSERT', () => {
-    expect(schedulerCode).toContain("SELECT ?,?,'dry_run','queued',50");
+    expect(schedulerCode).toContain("SELECT ?,?,?, 'queued',50");
+    expect(schedulerCode).toContain("getScheduledAgentTaskType(agent.role)");
     expect(schedulerCode).toContain("setting_key='agents_globally_paused' AND value_json='false'");
     expect(schedulerCode).toContain("WHERE id=? AND enabled=1 AND status='dry_run'");
   });
