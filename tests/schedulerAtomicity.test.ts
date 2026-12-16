@@ -81,7 +81,7 @@ describe('dry-run task and agent-run transition consistency', () => {
   });
 
   it('commits retry/failure task state and run history together', () => {
-    expect(runTask).toContain('const runStatus = retryable ?');
+    expect(runTask).toContain('const runStatus=retryable?');
     expect(runTask).toContain("UPDATE agent_runs SET status=CASE WHEN changes() > 0 THEN ?");
     expect(runTask).toContain('STOP ALL cancelled the task before failure handling.');
   });
