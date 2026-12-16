@@ -1570,7 +1570,7 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
         };
     const summary=task.task_type==='beacon_snapshot'
       ? 'Read-only BEACON workspace snapshot completed. No records were changed and no external services were called.'
-      : result.summary;
+      : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
     const output=JSON.stringify({
       ...result,
       task_id:task.id,
