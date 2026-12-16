@@ -27,7 +27,7 @@ Read-only Cloudflare API checks confirmed:
 - Preview D1 contains 30 migrated tables. Read-only audit after Preview #5 found zero rows in businesses, contacts, contact_permissions, discovery_records, deals, proposals and tasks; the members table contains one active owner membership for the owner-only Preview workspace. The latest read-only SQL returned `rowsWritten=0`.
 - The production Worker continues to show its production D1 binding and 15-minute schedule. Preview deployment metadata independently shows the Preview D1 override; do not confuse the parent Worker's production configuration with the Preview deployment's bindings.
 
-This is configuration-level verification only. Browser access, actual owner/non-owner sign-in, network inspection and interactive UI/accessibility tests remain unverified.
+This is configuration-level verification only. A read-only Cloudflare Access policy-test request returned `invalid_user_id`; the policy rule is confirmed, but actual identity allow/deny is untested. The unauthenticated Preview URL could not be opened by the web fetch tool; that is not evidence of Access denial. Browser owner/non-owner sign-in, network inspection and interactive UI/accessibility tests remain unverified.
 
 ## Required post-deploy verification
 
@@ -48,17 +48,22 @@ Only mark a check PASS after testing the actual isolated Preview and recording e
 
 | Check | Expected result | Evidence / status |
 |---|---|---|
+| Preview Worker destination | Named Harbour Table Preview uses the dedicated preview_worker destination | CONFIG PASS — Access app read-back |
+| Preview D1 binding | Named Preview uses only synthetic Preview D1 | CONFIG PASS — deployment #5 binding read-back |
+| Preview data baseline | No real business/customer data and no writes during audit | PASS — zero target rows; read-only query reports rowsWritten=0 |
+| Preview Cron | No scheduled job runs in Preview | SOURCE CONFIG PASS — `isPreview ? []`; Cloudflare Preview deployment response does not expose a direct per-preview schedule listing |
+| Access policy configuration | One Allow policy, owner email only | CONFIG PASS — app/policy read-back |
+| Owner sign-in | Owner can authenticate and open Demo Lab | NOT RUN — needs a real owner browser session |
+| Non-owner denial | Non-owner is denied by Access and cannot open Demo Lab | NOT RUN — no test identity/session available |
 | 360px and 390px mobile | No clipping or horizontal scroll | NOT RUN |
 | Tablet and desktop | Layout adapts; dashboard unaffected | NOT RUN |
 | Keyboard | All controls reachable; focus visible; filters operable | NOT RUN |
 | 200% zoom | Content reflows without loss | NOT RUN |
 | Screen reader | Navigation, headings, filter state and notices announced meaningfully | NOT RUN |
-| Owner account | Demo Lab visible and opens | NOT RUN |
-| Non-owner account | Demo Lab hidden and direct route denied | NOT RUN |
-| Demo interactions | Filters work; enquiry notice is local only | NOT RUN |
-| Network inspection | No unexpected external calls, message sends or payment calls | NOT RUN (static source regression passed; browser capture pending) |
-| D1 audit | Only synthetic Preview DB touched; no production writes | NOT RUN |
-| Regression | Existing dashboard, CRM, login and navigation still work | NOT RUN |
+| Demo interactions | Filters work; enquiry notice is local only | NOT RUN — browser interaction pending |
+| Network inspection | No unexpected external calls, message sends or payment calls | STATIC TEST PASS; live browser network capture NOT RUN |
+| Dashboard regression | Existing dashboard, CRM, login and navigation still work | NOT RUN |
+| Post-interaction D1 audit | Only synthetic Preview DB touched; no unexpected rows | NOT RUN — no interactive QA has been performed |
 
 ## Release decision
 
