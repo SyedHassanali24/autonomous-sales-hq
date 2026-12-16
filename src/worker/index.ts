@@ -1845,7 +1845,7 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                       ? await loadEchoDraftDigest(env.DB,now)
                       : task.task_type==='orbit_queue_audit'
                         ? await loadOrbitQueueAudit(env.DB,now)
-                         {
+                        : {
                           mode:'dry_run',
                           agent_id:task.agent_id,
                           task_id:task.id,
@@ -1875,7 +1875,7 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                       ? 'ECHO prepared internal drafts only for active evidence-backed response permissions. No message was sent or queued.'
                       : task.task_type==='orbit_queue_audit'
                         ? 'ORBIT queue audit completed. No task was claimed, enqueued, retried, repaired or cancelled.'
-                         'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
+                        : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
     const output=JSON.stringify({
       ...result,
       task_id:task.id,
