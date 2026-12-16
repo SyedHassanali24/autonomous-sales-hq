@@ -449,6 +449,9 @@ export default function App() {
 
 
   async function openBusiness(id:string) {
+    // Owner attestations are scoped to the open profile/deal and must never carry across a profile switch or reopen.
+    setAcceptedDealForm({customer_acceptance_ref:'',proposal_id:'',owner_confirmed_written_acceptance:false});
+    setPaymentEvidence({});
     setError(''); setSuccess(''); setLoading(true);
     try {
       const detail=await api<BusinessDetail>('/crm/businesses/'+id);
