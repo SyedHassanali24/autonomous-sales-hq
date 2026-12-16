@@ -250,13 +250,16 @@ api.patch('/agency/profile', async (c) => {
   const website = parseWebsite(body.website_url === undefined ? '' : body.website_url);
   if (!website) return c.json({ error: 'INVALID_WEBSITE_URL' }, 400);
 
-  await c.env.DB.prepare(
-    "INSERT INTO agency_profile (id,display_name,website_url,business_email,business_phone,country_code,timezone,identity_verified) VALUES (1,?,?,?,?, 'PK','Asia/Karachi',0) ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,website_url=excluded.website_url,business_email=excluded.business_email,business_phone=excluded.business_phone,country_code='PK',timezone='Asia/Karachi',identity_verified=0,updated_at=CURRENT_TIMESTAMP",
-  ).bind(body.display_name.trim(), website.url, email || null, phone || null).run();
-
-  await audit(c.env.DB, actor, 'agency_profile_updated', 'agency_profile', '1', {
-    hasWebsite: !!website.url, hasBusinessEmail: !!email, hasBusinessPhone: !!phone,
-  });
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO agency_profile (id,display_name,website_url,business_email,business_phone,country_code,timezone,identity_verified) VALUES (1,?,?,?,?, 'PK','Asia/Karachi',0) ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,website_url=excluded.website_url,business_email=excluded.business_email,business_phone=excluded.business_phone,country_code='PK',timezone='Asia/Karachi',identity_verified=0,updated_at=CURRENT_TIMESTAMP",
+    ).bind(body.display_name.trim(), website.url, email || null, phone || null),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES (?,?,?,?,?,?)",
+    ).bind(crypto.randomUUID(),actor.id,'agency_profile_updated','agency_profile','1',JSON.stringify({
+      hasWebsite:!!website.url,hasBusinessEmail:!!email,hasBusinessPhone:!!phone,
+    })),
+  ]);
 
   const profile = await c.env.DB.prepare(
     'SELECT id,display_name,legal_name,website_url,business_email,business_phone,country_code,timezone,identity_verified,updated_at FROM agency_profile WHERE id=1',
