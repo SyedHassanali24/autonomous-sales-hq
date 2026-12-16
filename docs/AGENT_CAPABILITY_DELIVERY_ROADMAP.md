@@ -137,7 +137,7 @@ BEACON and the legal-name form are part of draft, unmerged PR #30. Latest applic
 
 ### Still pending in Stage A
 
-BEACON is the first bounded capability, not a completed agent engine. The role-aware task executor remains dry-run-only. The following are not implemented/approved as operational agents:
+BEACON is the first bounded capability, not a completed agent engine. Six roles now have bounded internal-only handlers, while ORBIT, SCOUT, LENS and ECHO remain dry-run-only. The following are not implemented/approved as operational agents:
 - ORBIT dependency-aware task orchestration and handoffs.
 - SIGNAL evidence-bound rescore handler.
 - Role-specific task allowlist and executor beyond dry_run and the read-only BEACON snapshot.
