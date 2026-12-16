@@ -157,3 +157,8 @@ Draft PR #30 now maps `outreach` to `echo_draft_digest`. It selects only the lat
 ## ORBIT read-only scheduler queue audit — 16 December 2026
 
 Draft PR #30 maps `manager` to `orbit_queue_audit`. It reads queued/running/failed task metadata, agent status and the global pause, then flags expired leases, incomplete claims, role/task mismatches, paused/disabled queues and failures for owner review. It does not claim, enqueue, retry, repair or cancel tasks. This is not the future ORBIT dependency orchestrator; automated hand-offs remain pending.
+
+
+## Ten seeded role mappings — 16 December 2026
+
+The integration branch now defines one fail-closed task type per seeded role, including ORBIT's read-only queue audit. All ten remain disabled in Production, global pause remains true, and outbound pause remains enabled. This is a code/CI checkpoint only. The Preview D1 ledger reconciliation, separately approved migration 0010, integrated Preview deployment and actual browser QA remain release gates.
