@@ -669,24 +669,30 @@ api.post('/crm/businesses/:id/discoveries', async (c) => {
   }, 400);
 
   const id = crypto.randomUUID();
-  await c.env.DB.prepare(
-    'INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,existing_digital_setup,confirmed_need,requested_scope,timeline,budget_context,proposal_requested,proposal_request_evidence,next_step,follow_up_on) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-  ).bind(
-    id,businessId,actor.id,input.interaction_date,input.interaction_type,input.decision_maker_status,
-    input.interest_level,input.existing_digital_setup,input.confirmed_need,input.requested_scope,
-    input.timeline,input.budget_context,input.proposal_requested?1:0,input.proposal_request_evidence,
-    input.next_step,input.follow_up_on || null,
-  ).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'customer_discovery_recorded',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({
+  const discoveryPayload = {
     discovery_id:id,interaction_date:input.interaction_date,interaction_type:input.interaction_type,
     decision_maker_status:input.decision_maker_status,interest_level:input.interest_level,
     proposal_requested:input.proposal_requested,
-  })).run();
-  await audit(c.env.DB,actor,'customer_discovery_recorded','discovery_record',id,{
-    business_id:businessId,proposal_requested:input.proposal_requested,
-  });
+  };
+  const discoveryWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      'INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,existing_digital_setup,confirmed_need,requested_scope,timeline,budget_context,proposal_requested,proposal_request_evidence,next_step,follow_up_on) SELECT ?,id,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM businesses WHERE id=?',
+    ).bind(
+      id,actor.id,input.interaction_date,input.interaction_type,input.decision_maker_status,
+      input.interest_level,input.existing_digital_setup,input.confirmed_need,input.requested_scope,
+      input.timeline,input.budget_context,input.proposal_requested?1:0,input.proposal_request_evidence,
+      input.next_step,input.follow_up_on || null,businessId,
+    ),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'customer_discovery_recorded',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify(discoveryPayload)),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'customer_discovery_recorded','discovery_record',id,JSON.stringify({
+      business_id:businessId,proposal_requested:input.proposal_requested,
+    })),
+  ]);
+  if ((discoveryWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
   return c.json({ id, business_id:businessId, proposal_created:false, message_sent:false },201);
 });
 
