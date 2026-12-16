@@ -85,6 +85,11 @@ describe('Live Agent Office status model', () => {
     expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
   });
 
+  it('shows ORBIT queue audit as role-specific internal work', () => {
+    const result = getAgentOfficeStatus(agent, [task('running', 'orbit_queue_audit')], false);
+    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
+  });
+
   it('shows queued work without movement', () => {
     const result = getAgentOfficeStatus(agent, [task('queued')], false);
     expect(result).toMatchObject({ kind: 'queued', label: 'QUEUED', moving: false });
