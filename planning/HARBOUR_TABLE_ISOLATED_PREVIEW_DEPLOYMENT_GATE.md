@@ -92,7 +92,7 @@ This still does not verify actual browser sign-in, non-owner denial, viewport be
 
 ## Current integrated candidate — Preview schema and deployment gate, 16 December 2026
 
-The current integrated candidate is draft PR #30 on integration/sales-hq-owner-review-candidate. The last validated application/test head 081322b0f94edd775af4419b8d7c33ac45692142 passed CI #465 with 30 test files / 171 tests, Worker type-check and Cloudflare build. The integrated Preview workflow changes are newer code and require their own exact-head CI result.
+The current integrated candidate is draft PR #30 on integration/sales-hq-owner-review-candidate. The latest application/test head 32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c passed CI #479 with 31 test files / 175 tests, Worker type-check and Cloudflare build. The manual owner-gated Preview workflow and tests passed CI #471/#472. First-visit field card and playbook link passed CI #483/#484. Current docs head 4a3844673c1b9a0a412eafd4d2329369782efced passed CI #484 with 31 test files / 175 tests.
 
 ### Preview D1 read-only findings
 
