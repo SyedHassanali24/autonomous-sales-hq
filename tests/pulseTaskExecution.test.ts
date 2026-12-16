@@ -40,7 +40,7 @@ describe('PULSE scheduled follow-up digest stays internal and read-only', () => 
 
   it('does not send or notify customers and does not create extra reminder tasks', () => {
     expect(taskHandler).toContain('No customer was notified.');
-    expect(pulse).toContain('No additional reminder or task');
+    expect(pulse).toContain('creates no additional reminder or task');
     expect(pulse).not.toMatch(/sendMessage|sendEmail|fetch\s*\(/i);
   });
 });
