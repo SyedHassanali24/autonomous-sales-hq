@@ -11,11 +11,21 @@ const KNOWN_AGENT_ROLES = new Set([
   'analytics',
 ]);
 
+export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot';
+
 /**
- * Fail-closed task policy. Phase 4 intentionally permits only the inert
- * scheduler heartbeat for known agent roles. Role-specific capabilities must
- * be added here only alongside their own handler and policy tests.
+ * Fail-closed role-to-task map.
+ * BEACON is the first role-specific handler: a database-read-only snapshot.
+ * All other roles retain the inert dry-run heartbeat until their own handlers
+ * and policy tests are implemented.
  */
+export function getScheduledAgentTaskType(role: string): ScheduledAgentTaskType | null {
+  if (!KNOWN_AGENT_ROLES.has(role)) return null;
+  return role === 'analytics' ? 'beacon_snapshot' : 'dry_run';
+}
+
 export function isAllowedAgentTask(role: string, taskType: string): boolean {
-  return KNOWN_AGENT_ROLES.has(role) && taskType === 'dry_run';
+  if (!KNOWN_AGENT_ROLES.has(role)) return false;
+  if (taskType === 'dry_run') return true;
+  return role === 'analytics' && taskType === 'beacon_snapshot';
 }
