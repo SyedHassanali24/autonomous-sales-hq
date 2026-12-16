@@ -68,3 +68,37 @@ The consolidated Rule 42I text states a 15% standard rate for the services it co
 - Text of Notification SRB-3-4/27/2026 (30 June 2026; cross-check its reference/date against the SRB notifications list): https://tnc.com.pk/media/upload/amendments/downloads/2026-06-30/2026_No.SRB-3-4-27-2026_Dated_30-06-2026.pdf
 
 **Decision:** tax classification, registration and invoice treatment remain pending qualified review. No rate is approved by this research.
+
+
+## Statutory cross-check — current Schedule II and Rule 42I (16 December 2026)
+
+This section records a more specific cross-check of the official Sindh Code and SRB rule amendments. It refines the Schedule interpretation above but does **not** approve Brandwala's classification or invoice treatment.
+
+1. **General rate:** Section 8(1) of the Sindh Sales Tax on Services Act states a standard rate of 15%, unless a service/class is assigned a different rate in the Second Schedule.
+2. **Potential IT-development category:** Part-II of the Second Schedule (lower-than-standard-rate services), Serial 20, groups CPC 7331, 83131, 83132, 8314, 8315, 8316 and 843 under a 3% rate. CPC 8314 is expressly described as information technology (IT) design and development services.
+3. **Election condition:** The general conditions in Part-II say that a provider must e-file an option in the prescribed manner to avail the reduced rate for Serial 20. The Act's schedule therefore does not make 3% automatic merely because an activity resembles website development.
+4. **Rule 42I process:** The SRB consolidated Rules text specifies a 15% standard rate for covered software/IT system development consultants and a reduced 3% option by electronic Form S. The ordinary filing window is within 21 days from commencement of a financial year. For a person commencing this economic activity for the first time, the rule states the option may be submitted at least 14 days before commencement of the activity. The elected option continues for the financial year and subsequent financial years unless withdrawn in the prescribed time.
+5. **2026 rules amendment cross-check:** SRB Notification SRB-3-4/27/2026 (effective 1 July 2026) amended Rules 12, 31, 42A, 42B, 42C, 42CC and 42L; its published text does not amend Rule 42I. The SRB consolidated-rules index labels the full rules compilation as amended up to 1 July 2026.
+6. **Input-tax consequence:** Part-II states a condition concerning admissibility of input-tax deduction/adjustment for the reduced-rate schedule. Its application to a provider's actual election and expenses must be confirmed by the tax adviser; do not assume normal input-tax credit remains available under a reduced-rate option.
+
+### Practical consequence for Brandwala
+
+A responsive restaurant website may involve design/development work that appears relevant to CPC 8314, but the actual classification depends on what Brandwala undertakes and bills for. Digital-menu data entry, copy/content preparation, photography, hosting, domain subscriptions, third-party tools, ongoing maintenance and marketing/SEO may be separate or mixed activities. Do not assign the whole package to CPC 8314 by default.
+
+Before activating the package or quoting any tax figure, have an SRB officer or qualified Sindh service-tax adviser review:
+- the exact final deliverables and contract/invoice line items;
+- the provider's actual legal identity, place of business and registration position;
+- whether each component is CPC 8314, another CPC code, or outside the cited Rule 42I route;
+- whether Form S is available and has been validly/effectively elected for the relevant tax period;
+- input-tax adjustment treatment, invoicing, returns and recordkeeping.
+
+**Stop rule:** no 3% or 15% figure is approved for a customer quote by this memo. The applicable treatment remains pending written adviser/SRB confirmation tied to Brandwala's actual identity and service mix.
+
+### Additional official references checked
+
+- Government of Sindh, Sindh Code — Sindh Sales Tax on Services Act, 2011, codified English document (updated to 23 July 2026): https://sindhlaws.gov.pk/DownloadDocument.aspx?Lang=EN&PubID=PUB-17-000040
+- Section 8(1) (standard rate) and Second Schedule, Part-II, General Conditions and Serial 20 (CPC 8314 grouped under the reduced-rate option): in the official Act above.
+- SRB — Sindh Sales Tax on Services Rules, 2011, consolidated 2025–26 rules text; Rule 42I and Form S: https://www.srb.gos.pk/srb/wp-content/uploads/2025/11/Sindh-Sales-Tax-Rules-2011-25-26-1.pdf
+- SRB — Notification SRB-3-4/41/2025, dated 16 July 2025 (updates Rule 42I's CPC references and election wording): https://www.srb.gos.pk/srb/wp-content/uploads/2025/07/2-4.pdf
+- SRB — Notification SRB-3-4/27/2026, dated 30 June 2026 (amendments effective 1 July 2026; rule list cross-check): https://tnc.com.pk/media/upload/amendments/downloads/2026-06-30/2026_No.SRB-3-4-27-2026_Dated_30-06-2026.pdf
+- SRB — current Acts and Rules index (consolidated versions stated as amended up to 1 July 2026): https://www.srb.gos.pk/srb/acts-rules-amendments/
