@@ -29,7 +29,7 @@ export function buildOrbitQueueAudit(
     const runningClaimIncomplete=task.status==='running' && (!task.claim_token || !task.lease_until);
     const queuedWhilePaused=globallyPaused && ['queued','running'].includes(task.status);
     const queuedForDisabledAgent=['queued','running'].includes(task.status) &&
-      (task.agent_enabled!==1 || task.agent_status!=='dry_run');
+      (task.agent_enabled!==1 || ['paused','disabled'].includes(task.agent_status.toLowerCase()));
     const flags:string[]=[];
     if(!roleTaskAllowed) flags.push('ROLE_TASK_MISMATCH');
     if(leaseExpired) flags.push('LEASE_EXPIRED');
