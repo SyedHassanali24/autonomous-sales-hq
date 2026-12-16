@@ -142,3 +142,8 @@ Seven of the ten existing roles now have bounded internal-only task handlers in 
 ## SCOUT source-registry readiness check — 16 December 2026
 
 Draft PR #30 now maps `lead_discovery` to `scout_source_readiness_digest`. This is a read-only scan of the saved source registry, distinguishing approved documented APIs with owner-reviewed HTTPS terms and quotas from manual-only, under-review and blocked sources. It does not fetch websites/APIs or discover leads. Automated discovery remains separately gated on approved sources and browser QA; the role remains disabled and the global pause remains on.
+
+
+## LENS saved-source evidence audit — 16 December 2026
+
+Draft PR #30 now maps `research` to `lens_evidence_digest`. It reads only saved source records and the latest `source_reviewed` event, then separates owner-reviewed, rejected and unverified records using the existing LENS evidence rules. Only the specific statement the owner documented may be used as supporting evidence. It does not fetch websites/APIs, refresh evidence, update scores, or contact anyone. The role remains disabled and global pause remains on.
