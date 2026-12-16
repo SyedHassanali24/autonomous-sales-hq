@@ -177,12 +177,22 @@ api.post('/team/members', async (c) => {
   if (!validText(body.display_name, 2, 80)) return c.json({ error: 'DISPLAY_NAME_REQUIRED' }, 400);
   if (typeof body.role !== 'string' || !assignableRoles.has(body.role)) return c.json({ error: 'INVALID_MEMBER_ROLE' }, 400);
   const id = crypto.randomUUID();
+  const normalizedEmail = normalizeEmail(body.email);
   try {
-    await c.env.DB.prepare(
-      "INSERT INTO members(id,email,display_name,role,status,invited_by_member_id) VALUES(?,?,?,?, 'active', ?)",
-    ).bind(id, normalizeEmail(body.email), body.display_name.trim(), body.role, actor.id).run();
-  } catch { return c.json({ error: 'MEMBER_ALREADY_EXISTS' }, 409); }
-  await audit(c.env.DB, actor, 'member_added', 'member', id, { role: body.role });
+    const memberWrites = await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO members(id,email,display_name,role,status,invited_by_member_id) VALUES(?,?,?,?, 'active', ?)",
+      ).bind(id, normalizedEmail, body.display_name.trim(), body.role, actor.id),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(),actor.id,'member_added','member',id,JSON.stringify({role:body.role})),
+    ]);
+    if ((memberWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'MEMBER_CREATE_FAILED'},500);
+  } catch {
+    const duplicate = await c.env.DB.prepare('SELECT id FROM members WHERE email=?').bind(normalizedEmail).first();
+    if (duplicate) return c.json({ error: 'MEMBER_ALREADY_EXISTS' }, 409);
+    return c.json({error:'MEMBER_CREATE_ATOMIC_WRITE_FAILED'},500);
+  }
   const created = await c.env.DB.prepare(SELECT_MEMBER_BY_ID).bind(id).first<Member>();
   return c.json({
     member: created,
@@ -203,8 +213,14 @@ api.patch('/team/members/:id', async (c) => {
   if (body.role !== undefined && (typeof body.role !== 'string' || !assignableRoles.has(body.role))) return c.json({ error: 'INVALID_MEMBER_ROLE' }, 400);
   const nextRole = typeof body.role === 'string' ? body.role : target.role;
   const nextStatus = typeof body.status === 'string' ? body.status : target.status;
-  await c.env.DB.prepare("UPDATE members SET role=?, status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(nextRole, nextStatus, id).run();
-  await audit(c.env.DB, actor, 'member_updated', 'member', id, { role: nextRole, status: nextStatus });
+  const memberWrites = await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE members SET role=?, status=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND role=? AND status=?")
+      .bind(nextRole,nextStatus,id,target.role,target.status),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'member_updated','member',id,JSON.stringify({role:nextRole,status:nextStatus})),
+  ]);
+  if ((memberWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'MEMBER_UPDATE_CONFLICT'},409);
   return c.json({ success: true });
 });
 
