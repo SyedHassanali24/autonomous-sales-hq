@@ -136,7 +136,7 @@ Draft PR #30 now maps `proposals` to `studio_readiness_digest`. It reads only sa
 
 ## Internal role coverage — 16 December 2026
 
-Seven of the ten existing roles now have bounded internal-only task handlers in draft PR #30: BEACON, PULSE, CLOSER, RELAY, SIGNAL, STUDIO and SCOUT's source-registry readiness check. ORBIT, LENS and ECHO remain on the inert dry-run heartbeat pending separately gated orchestration, approved research and permission/provider capability. All ten production roles remain disabled; the global and outbound pauses remain enabled. This is code and CI evidence only, not a Preview or production deployment.
+All ten seeded roles now have bounded internal-only task handlers/readiness checks in draft PR #30: BEACON, PULSE, CLOSER, RELAY, SIGNAL, STUDIO, SCOUT, LENS, ECHO and ORBIT. ORBIT currently audits the scheduler queue only; dependency-aware orchestration remains pending. All ten Production roles remain disabled; global and outbound pauses remain enabled. This is code and CI evidence only, not a Preview or Production deployment.
 
 
 ## SCOUT source-registry readiness check — 16 December 2026
