@@ -171,3 +171,20 @@ The next real-world action is **one respectful customer discovery conversation w
 ## First verified sale definition
 
 A first sale is achieved only when the customer has accepted the written scope and commercial terms, the agreed payment has cleared and been independently verified, and the owner has recorded the deal as Won. Everything before that is a lead, conversation, proposal or pending deal—not revenue.
+
+
+## Updated prospect and readiness snapshot — 16 December 2026
+
+The live production CRM still contains five Karachi restaurant/cafe prospects: Cafe Momin (Rampart Row), Cafe Mubarak, Cafe Karam Khan, Hotel Al-Khairabad & Tea House and Cafe Darakhshan. A separate public-directory verification note is saved at `planning/prospects/RESTAURANT_PROSPECT_PUBLIC_VERIFICATION_2026-12-16.md`.
+
+The public-listing check supports plausible name/location matches, but does not confirm owner identity, customer need, decision-maker, budget, a request for a proposal or channel permission. Published hours conflict for some records and must be confirmed on the visit date. The CRM website fields are blank, but no official domain was verified by the directory check; say **“website not verified in our records”**, not **“the restaurant has no website.”**
+
+A read-only production D1 check on 16 December 2026 found:
+- Agency legal name and public website are blank; identity remains unverified.
+- No service or package is active/published.
+- No confirmed discovery, permission grant, conversation, proposal, accepted project or verified paid deal is recorded.
+- All ten production agent roles remain disabled; global pause remains true; outbound remains paused.
+
+Draft PR #30 adds an owner-only optional legal-name field and BEACON's read-only first-sale setup/milestone panel. Neither is deployed. The legal-name field is blank by default; saving a name does not verify it. These are product changes, not proof of readiness or approval to quote.
+
+No phone/WhatsApp/email contact or CRM update was made as part of the public-listing research. The next valid commercial milestone remains one real, respectful discovery conversation with an owner/authorized manager, followed by a separately recorded channel-specific permission only where the customer explicitly grants it. Do not quote any draft package until the owner approval checklist and tax/identity gates are complete.
