@@ -83,3 +83,22 @@ Exit: one real customer, accepted scope and independently verified payment. No s
 
 ## Definition of first sale
 A real business and decision-maker; an accepted scope with deliverables, exclusions, price and schedule; retained acceptance reference; independently verified payment; delivery owner and onboarding checklist. Only then mark the deal Won.
+
+## Integrated owner-review candidate status — 16 December 2026
+
+Draft PR #30 includes the first bounded BEACON read-only report and a separate First-Sale Readiness panel. It distinguishes legal-name presence from verified agency identity, active services/packages from drafts, confirmed customer discoveries from unqualified leads, proposals from written acceptance, and accepted projects from independently verified cleared-payment sales. The report performs reads only and does not activate agents, research externally or contact customers.
+
+The owner-only Agency Profile form now allows an optional legal-name value to be entered exactly as it appears on official documents. It remains blank until the owner supplies it, and saving it does not set the identity-verification flag.
+
+CRM record/event/audit writes are now consistently batched across core business, source, contact, discovery, score, inbound-conversation, service/package, agency profile, team, proposal/deal and scheduler flows. CSV import rechecks deduplication inside the batch and returns actual committed counts. Scheduler task and agent-run states are reconciled during cancellation and expired-lease recovery.
+
+Latest application head before this documentation update passed CI #460: 30 test files / 169 tests, Worker/TypeScript type-check and Cloudflare build. The integrated candidate remains draft/unmerged; this roadmap and the latest owner-checklist updates still require exact-head CI after documentation commits.
+
+### Still-blocked release items
+
+- Preview D1 is missing migration 0010 proposal tax evidence and proposals.tax_evidence_ref. Integrated Preview deployment is blocked until explicit owner approval of the Preview-only migration and checksum verification.
+- Owner browser QA for Access allow/deny, functional end-to-end flows and responsive/accessibility review remain outstanding.
+- Production release, production schema changes, legal identity verification, tax treatment, final offer scope/pricing/capacity/payment/cancellation/support approval remain separate owner gates.
+- Ten production agent roles remain disabled, global pause remains true, outbound remains paused and automation remains assisted. Live Agent Office visuals and autonomous outreach are not part of this candidate.
+
+No production or Preview database write, customer contact, outbound message, agent activation, merge or deployment is authorized by this status note.
