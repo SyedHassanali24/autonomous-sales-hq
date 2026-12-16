@@ -25,6 +25,35 @@ This confirms that the dashboard foundation is deployed and protected. It does *
 
 Deployment is manual by design. Routine pushes to `main` do not publish production. The workflow also has a job-level guard: a manual dispatch from a feature branch is skipped and cannot deploy feature-branch code to the production Worker or its production D1 database. Do not use this production workflow to create previews; previews require a separately named Worker and isolated D1 database.
 
+## Database migration release procedure
+
+This repository currently tracks applied schema files in the application table `schema_migrations`. Production D1 was inspected on 2026-12-16:
+- Application migration rows `0001` through `0009` are present.
+- The custom `schema_migrations.checksum` for migration `0009` matches that SQL file's Git blob SHA.
+- Cloudflare CLI's separate `d1_migrations` bookkeeping table is **not present**.
+
+**Important:** do not run a blanket `cf d1 migrations apply <DATABASE_ID> --dir database/migrations` against this existing production database until the two migration ledgers have been deliberately reconciled. Cloudflare's CLI uses its own `d1_migrations` table; because that table is currently absent, it would not know that this application already applied `0001`–`0009` and could attempt to replay them.
+
+### Controlled release for proposal tax-evidence migration 0010
+
+This sequence applies only when the matching PR has been reviewed and merged, and a production release is explicitly approved:
+
+1. Confirm `main` contains `database/migrations/0010_proposal_tax_evidence.sql` and the Worker code that reads/writes `proposals.tax_evidence_ref`.
+2. Confirm production still has `0001`–`0009` recorded and `proposals.tax_evidence_ref` is absent. Stop if either check differs.
+3. Take/confirm an available D1 recovery point before writing.
+4. In the **production** D1 Studio for database ID `dfbfb388-1e4a-454c-975f-9d66e3dc8428`, execute only the new migration's schema statement:
+   `ALTER TABLE proposals ADD COLUMN tax_evidence_ref TEXT NOT NULL DEFAULT '';`
+5. In a separate write, record the migration in the repository's existing application ledger, using the Git blob SHA of the exact merged migration file:
+   `INSERT INTO schema_migrations(migration_id, checksum) VALUES ('0010_proposal_tax_evidence', '<verified Git blob SHA>');`
+   Do not copy a checksum from a different branch/file revision.
+6. Verify independently with `PRAGMA table_info(proposals)` and `SELECT migration_id, checksum FROM schema_migrations WHERE migration_id='0010_proposal_tax_evidence'`. Confirm one column and one matching ledger row.
+7. Only after the schema check passes, manually run **Deploy to Cloudflare** with `main` selected. Verify CI/build/dry-run/deploy, Worker health and owner-only Access.
+8. Verify proposal-read APIs and the owner-only approval rejection path against the deployed Worker. Do not create real proposal or customer records for smoke testing.
+
+If step 4 succeeds but step 5 fails, stop and reconcile the schema and ledger before retrying. Do not re-run the `ALTER TABLE` statement; it is not idempotent. If a write or deployment result is uncertain, inspect the live schema and ledger before taking any further action.
+
+This procedure is specific to migration 0010. Future migrations require a new reviewed sequence. No production migration or deployment is authorized by this document.
+
 ## GitHub secret and token handling
 
 - The workflow uses the repository Actions secret `CLOUDFLARE_API_TOKEN`.
