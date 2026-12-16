@@ -71,7 +71,8 @@ export function buildStudioReadinessDigest(
       'Only saved explicit proposal requests from confirmed decision-makers are considered.',
       'A readiness candidate is not a proposal, quote, offer, or customer commitment.',
       'No package is automatically selected; tax, price, capacity and customer terms require separate owner review.',
-      'No proposal is created, approved, delivered, or sent; no customer is contacted.',
+      'No proposal is created, approved, delivered, or sent.',
+      'No customer is contacted.',
     ],
   };
 }
