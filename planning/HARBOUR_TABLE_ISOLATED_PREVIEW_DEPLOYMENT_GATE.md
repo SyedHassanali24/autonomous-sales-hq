@@ -2,7 +2,7 @@
 
 **Date:** 16 December 2026  
 **Feature branch:** `feat/harbour-table-demo`  
-**Status:** Preview deployment succeeded for source commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`; Cloudflare API verification confirms Preview D1 and owner-only Access configuration. Browser/manual QA remains incomplete. PR #27 remains draft.
+**Status:** Latest Preview deployment #4 succeeded for source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; Cloudflare API readback confirms its Preview D1 binding and Preview Access audience. Latest PR head is `9b967982c860cd2de562a049effd8dfd795bbaf9`; later commits only update/fix the accessibility test. Browser/manual QA remains incomplete. PR #27 remains draft.
 
 ## Production boundary
 
@@ -10,19 +10,19 @@ The production configuration must not be used as a preview deployment target. Th
 
 The isolated Preview deployment evidence in PR #27 records:
 - Preview URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev
-- Unique deployment URL: https://85864051-autonomous-sales-hq.eastwala12.workers.dev
+- Latest unique deployment URL (Preview deployment #4): https://f825aecc-autonomous-sales-hq.eastwala12.workers.dev
 - Dedicated synthetic-only Preview D1: `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`)
 - Preview-only Access audience and `APP_ENV=preview` metadata.
-- Preview workflow run #3 completed successfully for commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`.
+- Preview workflow run #4 (`49716588612`) completed successfully for commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; Cloudflare API confirms deployment #4 is the latest Preview deployment.
 
-The latest PR head recorded on 16 December 2026 is `3de921a89cdd921a85e8cc2a3bddc71c61427634`. Its changes after the deployed source commit are documentation-only; the source-filtered Preview workflow therefore did not redeploy. CI push run #292 and pull_request run #293 both passed on this latest head, including type-check, unit tests and Cloudflare build. No application source/config change after the deployed source commit is recorded.
+The latest PR head is `9b967982c860cd2de562a049effd8dfd795bbaf9`. Three commits after deployed Preview source `e417a4f6644b6c53f1cafa097940307cf25f75e1` modify only `tests/harbourTableAccessibility.test.ts`; the demo component, CSS, Worker and Preview config are unchanged after deployment. CI push run #49717237856 and pull_request run #49717244541 both passed on this latest head, including type-check, unit tests and Cloudflare build.
 
 ## Independent Cloudflare verification — 16 December 2026
 
 Read-only Cloudflare API checks confirmed:
 
 - Preview `harbour-table-demo` exists with Preview ID `c2125407bcb34ffc87372dca4f1154bc` and the expected stable URL.
-- Latest Preview deployment #3 is commit `eecb5c987958ec0acd1069ace8bf7305abe277e6`; deployment environment sets `APP_ENV=preview` and binds `DB` to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- Latest Preview deployment #4 is commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; deployment environment sets `APP_ENV=preview` and binds `DB` to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
 - Separate Access application `e7224ed0-99dc-4da3-a88d-171a4a8a3a16` targets `preview_worker`; its only Allow policy restricts access to the workspace owner email.
 - Preview D1 contains 30 migrated tables; key business/contact/permission/discovery/deal/proposal/member/task tables all have zero rows.
 - The production Worker continues to show its production D1 binding and 15-minute schedule. Preview deployment metadata independently shows the Preview D1 override; do not confuse the parent Worker's production configuration with the Preview deployment's bindings.
