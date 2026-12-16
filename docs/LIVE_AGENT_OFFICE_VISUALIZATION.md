@@ -8,6 +8,7 @@ Requested by the workspace owner on 16 December 2026.
 - A distinct, consistent accent colour for each role, with a dedicated desk and status.
 - A central shared work table and a status marker for each desk.
 - Read-only agent/task/scheduler refresh every five seconds while the AI Agents screen is open.
+- The live badge changes to `SYNC STALE` when no successful snapshot has arrived within 15 seconds, or the saved timestamp is missing/invalid.
 - An initials marker travels from the desk toward the shared table only when the scheduler returns a persisted `running` task that is allowed for that specific role and the global pause is off.
 - The supported role-specific internal task types are `beacon_snapshot`, `pulse_digest`, `closer_digest`, `relay_handover_digest`, `signal_review_digest`, `studio_readiness_digest`, `scout_source_readiness_digest`, `lens_evidence_digest`, `echo_draft_digest`, and `orbit_queue_audit`.
 - A `dry_run` heartbeat is labelled HEARTBEAT and remains stationary. Queued tasks do not animate.
