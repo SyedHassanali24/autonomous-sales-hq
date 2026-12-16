@@ -127,3 +127,8 @@ Draft PR #30 now maps `conversations` to `relay_handover_digest`. The task reads
 ## SIGNAL saved-score consistency digest — 16 December 2026
 
 Draft PR #30 now maps the `qualification` role to `signal_review_digest`. It reads only the latest stored lead score per business, recalculates the deterministic weighted score from its stored factors, checks priority consistency, and counts complete user-entered evidence notes. Mismatched/incomplete records are flagged for human review. It does not create a new score, change CRM priority, verify the underlying evidence, or infer buying intent or marketing permission. The role remains disabled; the global pause remains on.
+
+
+## STUDIO proposal-readiness digest — 16 December 2026
+
+Draft PR #30 now maps `proposals` to `studio_readiness_digest`. It reads only saved proposal requests from confirmed decision-makers and current active packages. It flags missing confirmed need, requested scope or proposal-request evidence, and whether an active package exists. It never chooses a package, creates a proposal/quote, approves tax treatment, or sends customer communications. The role remains disabled and global pause remains on.
