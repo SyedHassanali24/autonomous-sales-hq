@@ -31,10 +31,11 @@ export function buildStudioReadinessDigest(
   const items=requests.map(request=>{
     const hasConfirmedNeed=request.confirmed_need.trim().length>=8;
     const hasRequestedScope=request.requested_scope.trim().length>=8;
+    const hasProposalRequestEvidence=request.proposal_request_evidence.trim().length>=8;
     const packageAvailable=packages.length>0;
     const readiness= !packageAvailable
       ? 'blocked_no_active_package' as const
-      : !hasConfirmedNeed || !hasRequestedScope
+      : !hasConfirmedNeed || !hasRequestedScope || !hasProposalRequestEvidence
         ? 'needs_scope_clarification' as const
         : 'owner_review_candidate' as const;
     return {
@@ -45,7 +46,7 @@ export function buildStudioReadinessDigest(
       readiness,
       confirmed_need_recorded:hasConfirmedNeed,
       requested_scope_recorded:hasRequestedScope,
-      proposal_request_evidence_recorded:request.proposal_request_evidence.trim().length>=8,
+      proposal_request_evidence_recorded:hasProposalRequestEvidence,
       timeline_recorded:request.timeline.trim().length>0,
       budget_context_recorded:request.budget_context.trim().length>0,
       available_active_packages:packages.length,
@@ -53,7 +54,7 @@ export function buildStudioReadinessDigest(
         ? 'Owner reviews the customer request, selects an active package, and separately verifies scope, tax, price, delivery capacity and terms.'
         : readiness==='blocked_no_active_package'
           ? 'Owner must publish an appropriate service and package before any proposal can be prepared.'
-          : 'Clarify the recorded need and requested deliverables with the customer before any proposal work.',
+          : 'Clarify the recorded need, requested deliverables and proposal-request evidence before any proposal work.',
     };
   });
   return {
