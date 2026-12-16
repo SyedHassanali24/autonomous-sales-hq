@@ -17,3 +17,9 @@ describe('business website entry remains optional and evidence-safe', () => {
     expect(app).toContain('a blank field does not prove the business has no website.');
   });
 });
+
+
+it('does not describe a blank CRM website field as proof that a business has no website', () => {
+  expect(app).toContain("b.domain||'Website not recorded'");
+  expect(app).not.toContain("b.domain||'No website added'");
+});
