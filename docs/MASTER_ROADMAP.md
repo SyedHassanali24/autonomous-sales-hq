@@ -102,3 +102,8 @@ Latest application/test head 32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c passed CI 
 - Ten production agent roles remain disabled, global pause remains true, outbound remains paused and automation remains assisted. The owner-requested Live Agent Office visualization is now included in draft PR #30 as a read-only UI: it shows the ten existing roles in one shared floor, with distinct colours and status refresh every five seconds. A role marker moves only when its enabled agent has a real persisted running task and the global pause is off. This visual layer does not activate agents. Autonomous outreach remains disabled.
 
 No production or Preview database write, customer contact, outbound message, agent activation, merge or deployment is authorized by this status note.
+
+
+## First role-aware scheduler capability — 16 December 2026
+
+Draft PR #30 now maps only the analytics role to a read-only `beacon_snapshot` task. The shared BEACON report builder is used by the Analytics endpoint and the internal task handler. All other roles remain dry-run-only until their own handlers exist. Task-type/role mismatch is rejected, global pause is checked during both enqueue and claim, and task/run completion remains claim-token guarded. No agent is enabled and no runtime data or deployment is changed by this code update.
