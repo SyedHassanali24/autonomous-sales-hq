@@ -133,7 +133,7 @@ The first-sale metrics are SELECT-only and are not a readiness approval. A recor
 
 The owner-only Agency Profile form now includes an optional legal-name field, blank by default. It accepts only a value entered by the owner, stores no assumed legal identity, and every profile save keeps `identity_verified=0` until a separate evidence-verification process is completed.
 
-BEACON and the legal-name form are part of **draft, unmerged PR #30**, current candidate head `f011677af46aeb7082e788b54e214cb633185a42`. Exact-head CI #460 (`49755428742`) passed **30 test files / 169 tests**, Worker/TypeScript type-check and Cloudflare build.
+BEACON and the legal-name form are part of draft, unmerged PR #30. Latest application/test head is `32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c`; CI #479 (`49760354962`) passed **31 test files / 175 tests**, Worker/TypeScript type-check and Cloudflare build. Current docs head `2a0d2bd69087c5c37ee2b73404884b3e9f022107` passed CI #481 (`49760660064`) with 31 test files / 175 tests and the same build/type-check gates.
 
 ### Still pending in Stage A
 
@@ -153,7 +153,7 @@ BEACON is the first bounded capability, not a completed agent engine. The role-a
 
 ### Release boundary
 
-The BEACON report and Analytics UI are not yet in production. PR #30 remains draft and unmerged; Preview integration remains blocked pending the separately approved Preview-only migration 0010. No production deployment or database writes are authorized by this roadmap update.
+The BEACON report and Analytics UI are not yet in production. PR #30 remains draft and unmerged. Preview ledger is missing 0002_migration_tracking and has pending checksums for 0003–0009; those eight records require explicit owner-approved reconciliation. Migration 0010 requires a separate approval, and integrated Preview deployment requires a third explicit approval via the manual owner-gated workflow. No production deployment or database writes are authorized by this roadmap update.
 
 
 ### Existing SIGNAL input path — human-entered, not autonomous
