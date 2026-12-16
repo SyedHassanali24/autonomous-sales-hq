@@ -112,3 +112,8 @@ Draft PR #30 now maps only the analytics role to a read-only `beacon_snapshot` t
 ## PULSE read-only follow-up digest — 16 December 2026
 
 Draft PR #30 now maps the `follow_up` role to `pulse_digest`. The task reuses the existing deterministic PULSE report builder and the same SELECT-only query as the Follow-ups screen. It selects only the latest discovery per business, classifies only recorded customer-agreed follow-up dates, and stores the digest in task/run history. It creates no additional reminder row, sends no notification and contacts no customer. The role remains disabled and global pause remains on; this capability is code-only until the separate preview/release gates pass.
+
+
+## CLOSER deterministic discovery digest — 16 December 2026
+
+Draft PR #30 now maps the `sales_support` role to `closer_digest`. It reads only the latest saved discovery record per business and passes its stored facts to the deterministic `buildCloserSummary` helper. The task result records what is known, what remains unknown, and bounded next-step suggestions. It does not infer buying intent, budget or consent, does not create proposals and sends no messages. The role remains disabled and the global pause remains on.
