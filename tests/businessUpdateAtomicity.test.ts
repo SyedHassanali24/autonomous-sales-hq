@@ -21,3 +21,25 @@ describe('business profile update audit atomicity', () => {
     expect(updateRoute).toContain("error:'BUSINESS_NOT_FOUND'");
   });
 });
+
+
+describe('business creation dedupe and audit atomicity', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const start = worker.indexOf("api.post('/crm/businesses'");
+  const end = worker.indexOf("api.get('/crm/messages/:messageId/echo-draft'", start);
+  const createRoute = worker.slice(start, end);
+
+  it('rechecks domain and normalized-name identity inside the insert statement', () => {
+    expect(createRoute).toContain('businessWrites = await c.env.DB.batch([');
+    expect(createRoute).toContain('INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority) SELECT');
+    expect(createRoute).toContain('WHERE NOT EXISTS (SELECT 1 FROM businesses');
+    expect(createRoute).toContain("normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?");
+  });
+
+  it('writes creation event and audit only after the business insert succeeds', () => {
+    expect(createRoute).toContain("'created',? WHERE changes() > 0");
+    expect(createRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
+    expect(createRoute).toContain('businessWrites[0]?.meta?.changes ?? 0');
+    expect(createRoute).toContain("error:'POSSIBLE_DUPLICATE'");
+  });
+});
