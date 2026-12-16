@@ -80,7 +80,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         <div className="office-station-main">
           <div className="office-avatar" aria-hidden="true">
             <span>{initials(agent.name)}</span>
-            <i>{initials(agent.name)}</i>
+            <i />
           </div>
           <div className="office-agent-copy">
             <strong>{agent.name}</strong>
@@ -89,7 +89,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           <span className={`office-state office-state--${state.kind}`}>{state.label}</span>
         </div>
         <div className={`office-motion-track ${state.moving ? 'is-moving' : ''}`} aria-hidden="true">
-          <i />
+          <i>{initials(agent.name)}</i>
         </div>
         <div className="office-station-foot">
           <span>
