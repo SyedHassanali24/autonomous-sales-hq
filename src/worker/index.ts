@@ -1543,10 +1543,13 @@ async function runDryRunTask(env:Bindings, task:TaskRow, now:Date):Promise<void>
     const result={mode:'dry_run',agent_id:task.agent_id,task_id:task.id,processed_at:now.toISOString(),lead_discovery:'not_run',ai_calls:0,outbound_messages:0,summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.'};
     const output=JSON.stringify(result);
     const completedAt=new Date().toISOString();
-    await env.DB.prepare("UPDATE tasks SET status='succeeded',output_json=?,claim_token=NULL,lease_until=NULL,completed_at=?,last_error_code=NULL WHERE id=? AND claim_token=? AND status='running'")
-      .bind(output,completedAt,task.id,task.claim_token).run();
-    await env.DB.prepare("UPDATE agent_runs SET status='succeeded',finished_at=?,summary=? WHERE id=?")
-      .bind(completedAt,result.summary,runId).run();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tasks SET status='succeeded',output_json=?,claim_token=NULL,lease_until=NULL,completed_at=?,last_error_code=NULL WHERE id=? AND claim_token=? AND status='running'")
+        .bind(output,completedAt,task.id,task.claim_token),
+      env.DB.prepare(
+        "UPDATE agent_runs SET status=CASE WHEN changes() > 0 THEN 'succeeded' WHEN (SELECT status FROM tasks WHERE id=?)='cancelled' THEN 'cancelled' ELSE 'failed' END,finished_at=?,summary=CASE WHEN changes() > 0 THEN ? WHEN (SELECT status FROM tasks WHERE id=?)='cancelled' THEN 'STOP ALL cancelled the task before completion.' ELSE 'Task claim was lost before completion.' END WHERE id=? AND status='running'",
+      ).bind(task.id,completedAt,result.summary,task.id,runId),
+    ]);
   } catch (error) {
     const message=error instanceof Error?error.message:'DRY_RUN_FAILED';
     const retryable=task.attempts < task.max_attempts;
@@ -1554,10 +1557,16 @@ async function runDryRunTask(env:Bindings, task:TaskRow, now:Date):Promise<void>
     const retryAt=new Date(now.getTime()+delay*60_000).toISOString();
     const nextStatus=retryable?'queued':'failed';
     const completedAt=retryable?null:new Date().toISOString();
-    await env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code=?,completed_at=? WHERE id=? AND claim_token=? AND status='running'")
-      .bind(nextStatus,retryAt,message.slice(0,120),completedAt,task.id,task.claim_token).run();
-    await env.DB.prepare('UPDATE agent_runs SET status=?,finished_at=?,error_code=?,summary=? WHERE id=?')
-      .bind(retryable?'retry_queued':'failed',new Date().toISOString(),message.slice(0,120),retryable?'Retry queued after bounded backoff.':'Task exhausted retry limit.',runId).run();
+    const failureAt = new Date().toISOString();
+    const runStatus = retryable ? 'retry_queued' : 'failed';
+    const runSummary = retryable ? 'Retry queued after bounded backoff.' : 'Task exhausted retry limit.';
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code=?,completed_at=? WHERE id=? AND claim_token=? AND status='running'")
+        .bind(nextStatus,retryAt,message.slice(0,120),completedAt,task.id,task.claim_token),
+      env.DB.prepare(
+        "UPDATE agent_runs SET status=CASE WHEN changes() > 0 THEN ? WHEN (SELECT status FROM tasks WHERE id=?)='cancelled' THEN 'cancelled' ELSE 'failed' END,finished_at=?,error_code=CASE WHEN changes() > 0 THEN ? ELSE 'CLAIM_LOST' END,summary=CASE WHEN changes() > 0 THEN ? WHEN (SELECT status FROM tasks WHERE id=?)='cancelled' THEN 'STOP ALL cancelled the task before failure handling.' ELSE 'Task claim was lost before failure handling.' END WHERE id=? AND status='running'",
+      ).bind(runStatus,task.id,failureAt,message.slice(0,120),runSummary,task.id,runId),
+    ]);
   }
 }
 
