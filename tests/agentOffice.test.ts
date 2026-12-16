@@ -9,10 +9,10 @@ const agent: AgentOfficeAgent = {
   status: 'ready',
 };
 
-const task = (status: string): AgentOfficeTask => ({
+const task = (status: string, task_type = 'dry_run'): AgentOfficeTask => ({
   id: 'task-1',
   agent_id: agent.id,
-  task_type: 'dry_run',
+  task_type,
   status,
 });
 
@@ -28,7 +28,18 @@ describe('Live Agent Office status model', () => {
   });
 
   it('shows movement only for an enabled agent with an actual running task', () => {
-    const result = getAgentOfficeStatus(agent, [task('running')], false);
+    const result = getAgentOfficeStatus(agent, [task('running', 'beacon_snapshot')], false);
+    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
+  });
+
+
+  it('keeps dry-run heartbeats stationary and does not label them as productive work', () => {
+    const result = getAgentOfficeStatus(agent, [task('running', 'dry_run')], false);
+    expect(result).toMatchObject({ kind: 'heartbeat', label: 'HEARTBEAT', moving: false, reason: null });
+  });
+
+  it('shows the PULSE internal digest as role-specific work', () => {
+    const result = getAgentOfficeStatus(agent, [task('running', 'pulse_digest')], false);
     expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
   });
 
