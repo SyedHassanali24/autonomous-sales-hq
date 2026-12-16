@@ -125,3 +125,13 @@ This is a dated internal state check from production D1. It is not a customer-fa
 The next safe commercial action is not a quote, proposal, agent activation or outbound campaign. First resolve the business/legal identity and service-tax treatment; finalize the actual deliverables, capacity, price, payment/cancellation/support terms; then activate the service and publish one package. Separately, carry out one respectful problem-first discovery conversation with a verified owner/authorized manager, and record customer statements and channel-specific permission only if explicitly granted.
 
 **Do not quote the draft PKR 45,000 / 10–14 working-day placeholder. Do not claim the agency is identity-verified or the offer is active.**
+
+
+### Additional Sales HQ readiness UI — draft PR #30, 16 December 2026
+
+- The owner-only Agency Profile now offers an optional `Registered legal name (exact wording)` field. It is blank by default. Enter a value only when it exactly matches official registration/tax documents. Saving the profile still resets/keeps `identity_verified=0`; the field is not evidence and does not verify the agency.
+- BEACON Analytics now has a separate read-only First-Sale Readiness panel. It separates setup gates (legal name present, identity verified, active service, active package) from real customer milestones (confirmed discovery, proposal, accepted project, verified paid deal).
+- The production D1 values are unchanged and were checked read-only on 16 December 2026: legal name and website blank, identity unverified, zero active services/packages, zero confirmed discoveries/proposals/accepted projects/verified paid deals, zero enabled agents and global pause true.
+- These changes are in draft PR #30 only; the UI and report have **not** been deployed to Production or the integrated Preview.
+
+The standard add-business form already allows website URL to remain blank. Do not fabricate a website for a restaurant that has no website; save an empty URL and record any public-site observation separately as evidence.
