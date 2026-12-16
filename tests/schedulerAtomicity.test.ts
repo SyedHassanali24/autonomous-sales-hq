@@ -105,3 +105,26 @@ describe('scheduler lease and STOP ALL run reconciliation', () => {
     expect(schedulerCode).toContain("AND status='running' AND changes() > 0");
   });
 });
+
+
+describe('STOP ALL prevents late scheduler and manual task enqueue', () => {
+  const runNowStart = worker.indexOf("api.post('/agents/:id/run-now'");
+  const cancelStart = worker.indexOf("api.post('/tasks/:id/cancel'", runNowStart);
+  const runNowRoute = worker.slice(runNowStart, cancelStart);
+  const schedulerStart = worker.indexOf('async function runScheduler');
+  const beaconStart = worker.indexOf("api.get('/agents/beacon/report'", schedulerStart);
+  const schedulerCode = worker.slice(schedulerStart, beaconStart);
+
+  it('rechecks the global pause and agent state inside the manual task INSERT', () => {
+    expect(runNowRoute).toContain("SELECT ?,?,'dry_run','queued',10");
+    expect(runNowRoute).toContain("setting_key='agents_globally_paused' AND value_json='false'");
+    expect(runNowRoute).toContain("WHERE id=? AND enabled=1 AND status='dry_run'");
+    expect(runNowRoute).toContain("error:'SCHEDULER_OR_AGENT_PAUSED'");
+  });
+
+  it('rechecks pause and agent state inside each scheduled daily task INSERT', () => {
+    expect(schedulerCode).toContain("SELECT ?,?,'dry_run','queued',50");
+    expect(schedulerCode).toContain("setting_key='agents_globally_paused' AND value_json='false'");
+    expect(schedulerCode).toContain("WHERE id=? AND enabled=1 AND status='dry_run'");
+  });
+});
