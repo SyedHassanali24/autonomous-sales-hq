@@ -187,6 +187,8 @@ These changes are code and tests in draft PR #30 only. No live CRM data, Preview
 - The STUDIO digest reads only explicit proposal requests from confirmed decision-makers and currently active packages, and flags missing need/scope/request evidence. It never selects a package, creates a quote or draft, or sends a proposal.
 - The SCOUT readiness task reads only Source Registry metadata and identifies owner-reviewed documented APIs with HTTPS terms and quotas. It does not fetch any source or discover leads.
 - The LENS digest reads only saved business source rows and the latest owner-review event. It separates owner-reviewed, rejected and unverified evidence and never fetches or refreshes a website/API.
+- The ECHO digest uses the existing deterministic `buildEchoDraft` helper only when a linked contact, supported exact channel, current evidence-backed `customer_requested_service_response` permission, required contact detail and no prior outbound reply are present. Drafts are internal-only and never sent/queued.
+
 - The ECHO digest prepares deterministic internal drafts only for the latest inbound message in an open conversation with a linked contact, current evidence-backed permission for that exact channel, required contact details, and no prior outbound reply. Drafts are not sent or queued; no customer is contacted.
 - All seven task outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
 - The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits each task type only for its mapped role; unknown role/task combinations fail closed.
