@@ -24,7 +24,7 @@ describe('production deployment workflow safety', () => {
       "if: github.ref == 'refs/heads/main' && inputs.owner_approved == true && inputs.production_schema_verified == true",
     );
     expect(deployWorkflow).toContain('RELEASE_REFERENCE');
-    expect(deployWorkflow).toContain('RELEASE_REFERENCE}"');
+    expect(deployWorkflow).toContain('"$RELEASE_REFERENCE"');
   });
 
   it('allows the deploy job to run only for the main branch', () => {
