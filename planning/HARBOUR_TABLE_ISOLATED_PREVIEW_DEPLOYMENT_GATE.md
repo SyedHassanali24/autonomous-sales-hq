@@ -90,21 +90,28 @@ Cloudflare API readback of the named native Preview confirms:
 This still does not verify actual browser sign-in, non-owner denial, viewport behavior, keyboard/screen-reader behavior or browser network activity. Keep those manual rows NOT RUN until evidence exists.
 
 
-## Integrated candidate — Preview schema prerequisite (read-only verification, 16 December 2026)
+## Current integrated candidate — Preview schema and deployment gate, 16 December 2026
 
-The integrated PR #30 Worker selects and writes `proposals.tax_evidence_ref`. The existing isolated Preview D1 was checked read-only:
-- Application migration ledger ends at `0009_owner_reviewed_proposals`; migration 0010 is absent.
-- `PRAGMA table_info(proposals)` confirms `tax_evidence_ref` is absent.
-- Both read-only checks reported zero rows written.
+The current integrated candidate is draft PR #30 on integration/sales-hq-owner-review-candidate. The last validated application/test head 081322b0f94edd775af4419b8d7c33ac45692142 passed CI #465 with 30 test files / 171 tests, Worker type-check and Cloudflare build. The integrated Preview workflow changes are newer code and require their own exact-head CI result.
 
-Do not deploy the integrated candidate to this Preview until migration 0010 is applied to the Preview D1 through an explicitly approved, controlled schema step and the application-ledger row is verified against the exact migration blob SHA. Production D1 must remain untouched. This is not a reason to run a blanket migrations command.
+### Preview D1 read-only findings
 
+Preview D1 UUID: 5498bec6-1d49-4ce7-89c5-f61761670ad2.
 
-## Current integrated-head and schema recheck — 16 December 2026
+- Schema objects sampled for migrations 0003–0009 exist.
+- schema_migrations has 0001_initial but is missing 0002_migration_tracking.
+- Rows 0003–0009 exist with literal pending checksums.
+- proposals.tax_evidence_ref and migration 0010 ledger row are absent.
+- Production D1 separately contains the 0002 row and actual migration hashes for 0003–0009. These match current Git blob SHAs.
+- All preflight queries were read-only; zero rows were written.
 
-- PR #30 remains an open draft at head `c4d020f8c817081c95768b1eeeaaf1daa35b4329`; exact-head CI #407 (`49745293926`) succeeded, including type-check, unit tests and Cloudflare build.
-- The application/test-code head `5a5d469f3e0367005c65046504fd5ccd59f3288f` passed CI #405 (`49745109821`): 24 test files / 116 tests. Later commits on the current head were documentation-only.
-- Migration `0010_proposal_tax_evidence` file blob SHA was re-read from the exact PR #30 tree: `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
-- Fresh read-only check confirms the Preview D1 (`5498bec6-1d49-4ce7-89c5-f61761670ad2`) still has only migrations `0001`–`0009` and lacks `proposals.tax_evidence_ref`. Production D1 independently has migrations `0001`–`0009` and also lacks that column. The databases remain separate; no writes were made.
-- Do not apply migration 0010 or deploy integrated Preview on a generic “continue” instruction. The required owner approval is specifically for the isolated Preview D1 schema write and checksum verification; it does not authorize any production change.
-- Manual browser QA is still not run. The Live Agent Office/AI-agent visual is deferred and is not part of this release.
+### Required owner-gated sequence
+
+1. Obtain explicit approval to reconcile the Preview ledger: insert the missing 0002 row using its verified Git blob SHA; conditionally update the seven 0003–0009 pending hashes to their verified Git blob SHAs. Verify all eight rows independently.
+2. Obtain separate explicit approval to apply migration 0010's one-column tax_evidence_ref alteration and exact checksum ledger row. Re-read the migration file SHA immediately before the operation.
+3. Verify the column and 0010 ledger row read-only.
+4. Obtain separate explicit approval for integrated Preview deployment.
+5. Dispatch the new .github/workflows/preview-harbour-table.yml manually from main, as the owner account, with release reference and all three attestations true: preview_ledger_reconciled, preview_migration_0010_applied, preview_deploy_approved. The workflow has no push trigger and performs no D1 migrations.
+6. Complete real browser QA: owner login, non-owner denial, end-to-end flows, responsive, keyboard, zoom, screen-reader and network checks.
+
+No step in this sequence is authorized by a generic continue. No Preview or production D1 write, migration, integrated Preview deployment, PR merge, or production deployment has occurred. Live Agent Office UI remains deferred and all agent/outbound controls remain paused.
