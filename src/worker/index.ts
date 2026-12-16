@@ -15,6 +15,7 @@ import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
 import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
+import { buildOrbitQueueAudit, type OrbitTaskSnapshot } from '../shared/orbit';
 import { validateSourceReview } from '../shared/lens';
 import { verifyCloudflareAccessJwt } from '../shared/accessJwt';
 import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
@@ -1531,6 +1532,21 @@ async function settingValue(db:D1Database, key:string):Promise<unknown> {
   try { return JSON.parse(row.value_json) as unknown; } catch { return row.value_json; }
 }
 
+async function loadOrbitQueueAudit(db:D1Database, generatedAt:Date) {
+  const [paused,taskResult]=await Promise.all([
+    settingValue(db,'agents_globally_paused'),
+    db.prepare(
+      `SELECT t.id,t.agent_id,a.name AS agent_name,a.role AS agent_role,
+        a.enabled AS agent_enabled,a.status AS agent_status,t.task_type,t.status,
+        t.run_after,t.lease_until,t.claim_token,t.attempts,t.last_error_code
+      FROM tasks t JOIN agents a ON a.id=t.agent_id
+      WHERE t.status IN ('queued','running','failed')
+      ORDER BY t.run_after ASC,t.priority ASC LIMIT 200`,
+    ).all<OrbitTaskSnapshot>(),
+  ]);
+  return buildOrbitQueueAudit(taskResult.results||[],paused!==false,generatedAt.toISOString());
+}
+
 async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
   const eligible=await db.prepare(
     `WITH active_permission AS (
@@ -1802,7 +1818,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                   ? 'LENS saved-source evidence audit started; no website fetch or rescore.'
                   : task.task_type==='echo_draft_digest'
                     ? 'ECHO internal draft preparation started; active channel permission required.'
-                    : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
+                    : task.task_type==='orbit_queue_audit'
+                      ? 'ORBIT read-only queue audit started; no task changes or handoffs.'
+                      : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
   await env.DB.prepare("INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES(?,?,?,'running',?)")
     .bind(runId,task.agent_id,task.id,startedSummary).run();
   try {
@@ -1825,7 +1843,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                     ? await loadLensEvidenceDigest(env.DB,now)
                     : task.task_type==='echo_draft_digest'
                       ? await loadEchoDraftDigest(env.DB,now)
-                      : {
+                      : task.task_type==='orbit_queue_audit'
+                        ? await loadOrbitQueueAudit(env.DB,now)
+                         {
                           mode:'dry_run',
                           agent_id:task.agent_id,
                           task_id:task.id,
@@ -1853,7 +1873,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                     ? 'LENS evidence audit completed from saved source records only. No website was fetched. No score was changed.'
                     : task.task_type==='echo_draft_digest'
                       ? 'ECHO prepared internal drafts only for active evidence-backed response permissions. No message was sent or queued.'
-                      : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
+                      : task.task_type==='orbit_queue_audit'
+                        ? 'ORBIT queue audit completed. No task was claimed, enqueued, retried, repaired or cancelled.'
+                         'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
     const output=JSON.stringify({
       ...result,
       task_id:task.id,
@@ -1925,7 +1947,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
   const claimToken=crypto.randomUUID();
   const leaseUntil=new Date(scheduledAt.getTime()+120_000).toISOString();
   await env.DB.prepare(
-    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
+    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach') OR (t.task_type='orbit_queue_audit' AND a.role='manager')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
   ).bind(claimToken,leaseUntil,nowIso).run();
   const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? ORDER BY t.priority ASC,t.run_after ASC")
     .bind(claimToken).all<TaskRow>();
@@ -2062,7 +2084,9 @@ api.post('/agents/:id/run-now', async (c) => {
                   ? 'A read-only LENS evidence audit task was queued. It checks saved source review records only; it does not fetch websites or change scores.'
                   : taskType==='echo_draft_digest'
                     ? 'An internal ECHO draft-preparation task was queued. Only open inbound conversations with active evidence-backed channel permission and no prior reply qualify. Nothing is sent.'
-                    : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
+                    : taskType==='orbit_queue_audit'
+                      ? 'A read-only ORBIT queue audit task was queued. It reports stale leases, paused queues and role mismatches without changing task state.'
+                       'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
   return c.json({task,note},201);
 });
 
