@@ -14,7 +14,7 @@ Workspace settings:
 - automation_mode = assisted
 - default timezone = Asia/Karachi
 
-The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest from recorded customer-agreed dates; sales_support runs deterministic closer_digest from saved discovery facts; conversations runs relay_handover_digest from manually recorded inbound messages; qualification runs signal_review_digest to inspect existing score arithmetic/evidence completeness; proposals runs studio_readiness_digest from explicitly requested discoveries and active packages; and lead_discovery runs scout_source_readiness_digest against the owner-reviewed source registry. ORBIT, LENS and ECHO remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
+The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest from recorded customer-agreed dates; sales_support runs deterministic closer_digest from saved discovery facts; conversations runs relay_handover_digest from manually recorded inbound messages; qualification runs signal_review_digest to inspect existing score arithmetic/evidence completeness; proposals runs studio_readiness_digest from explicitly requested discoveries and active packages; lead_discovery runs scout_source_readiness_digest against the owner-reviewed source registry; and research runs lens_evidence_digest against saved source-review records. ORBIT and ECHO remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
 
 ## Design principles
 
@@ -186,6 +186,7 @@ These changes are code and tests in draft PR #30 only. No live CRM data, Preview
 - The SIGNAL review reads only the latest stored score per business, recalculates the deterministic weighted total, checks priority consistency and counts evidence notes without rewriting the stored score or CRM priority.
 - The STUDIO digest reads only explicit proposal requests from confirmed decision-makers and currently active packages, and flags missing need/scope/request evidence. It never selects a package, creates a quote or draft, or sends a proposal.
 - The SCOUT readiness task reads only Source Registry metadata and identifies owner-reviewed documented APIs with HTTPS terms and quotas. It does not fetch any source or discover leads.
+- The LENS digest reads only saved business source rows and the latest owner-review event. It separates owner-reviewed, rejected and unverified evidence and never fetches or refreshes a website/API.
 - All seven task outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
 - The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits each task type only for its mapped role; unknown role/task combinations fail closed.
 - Manual Run now uses the same role mapping and idempotency; it does not bypass owner-only controls.
@@ -197,5 +198,5 @@ This is the first bounded role-specific handler, not a completed agent engine. I
 
 - ORBIT dependency-aware task orchestration and handoffs.
 - SIGNAL evidence-bound rescore handler.
-- Role-specific handlers for ORBIT, LENS and ECHO; the SCOUT source-registry readiness digest is implemented but does not conduct discovery. All seven bounded internal handlers still need browser QA before any role activation.
+- Role-specific handlers for ORBIT and ECHO; SCOUT source readiness and LENS saved-evidence audits are implemented but do not conduct external discovery/research. All eight bounded internal handlers still need browser QA before any role activation.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
