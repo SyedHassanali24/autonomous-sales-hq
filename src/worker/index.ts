@@ -11,6 +11,7 @@ import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
 import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
 import { validateSourceReview } from '../shared/lens';
+import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -957,7 +958,12 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
   const contact = await c.env.DB.prepare('SELECT id,business_id,business_email,business_phone,public_source_url FROM contacts WHERE id=?').bind(contactId).first<{id:string;business_id:string;business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
   if (!contact) return c.json({ error: 'CONTACT_NOT_FOUND' }, 404);
   const body = await readJsonObject(c.req.raw);
-  if (!body || !['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  if (!hasOwnerVerifiedPermissionAttestation(body)) return c.json({
+    error: 'OWNER_PERMISSION_ATTESTATION_REQUIRED',
+    message: 'The owner must confirm that explicit, current permission was independently verified for this exact contact, channel and purpose.',
+  }, 400);
+  if (!['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
   if (!validText(body.purpose,3,120) || !validText(body.evidence_ref,8,500)) return c.json({ error: 'PURPOSE_AND_EVIDENCE_REFERENCE_REQUIRED' }, 400);
   if (body.channel === 'email' && !contact.business_email) return c.json({ error: 'CONTACT_HAS_NO_EMAIL_FOR_THIS_CHANNEL' }, 400);
   if (['whatsapp','phone'].includes(String(body.channel)) && !contact.business_phone) return c.json({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' }, 400);
@@ -972,8 +978,8 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
   ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim()).run();
   await c.env.DB.prepare(
     "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_evidence_recorded',?)",
-  ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,channel:body.channel,purpose:body.purpose.trim()})).run();
-  await audit(c.env.DB,actor,'contact_permission_recorded','contact_permission',permissionId,{channel:body.channel});
+  ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true})).run();
+  await audit(c.env.DB,actor,'contact_permission_recorded','contact_permission',permissionId,{channel:body.channel,owner_attested_explicit_permission:true});
   return c.json({id:permissionId,status:'granted'},201);
 });
 
