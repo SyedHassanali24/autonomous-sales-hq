@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxEvidenceRef, validateProposalTaxReview, validateProposalTaxTreatmentNote } from '../src/shared/proposals';
 
@@ -59,6 +60,13 @@ describe('proposal tax-treatment approval gate', () => {
 
 describe('proposal tax evidence review', () => {
   const confirmedNote = 'SRB written classification advice reviewed on 2026-12-16; treatment recorded for the exact listed service scope and supply period.';
+
+
+  it('resets owner review state whenever tax note or evidence URL changes', () => {
+    const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('setProposalTaxTreatmentNotes({...proposalTaxTreatmentNotes,[item.id]:e.target.value});setProposalTaxEvidenceReviewed({...proposalTaxEvidenceReviewed,[item.id]:false})');
+    expect(app).toContain('setProposalTaxEvidenceRefs({...proposalTaxEvidenceRefs,[item.id]:e.target.value});setProposalTaxEvidenceReviewed({...proposalTaxEvidenceReviewed,[item.id]:false})');
+  });
 
   it('accepts only durable HTTPS evidence references without embedded credentials', () => {
     expect(validateProposalTaxEvidenceRef('https://www.srb.gos.pk/srb/acts-rules-amendments/')).toBe('https://www.srb.gos.pk/srb/acts-rules-amendments/');
