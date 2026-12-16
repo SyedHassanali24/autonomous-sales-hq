@@ -163,9 +163,9 @@ Keep PR #27 draft. No owner/non-owner login, browser responsive/accessibility, b
 
 ## Integrated release candidate status — 16 December 2026
 
-- The selected integrated candidate is PR #30, branch `integration/sales-hq-owner-review-candidate`, head `eea86d9d4584181bb6c6fbacafb390577b8a01a2`.
+- The selected integrated candidate is PR #30, branch `integration/sales-hq-owner-review-candidate`, head `5a5d469f3e0367005c65046504fd5ccd59f3288f`.
 - It combines the Harbour Table Demo Lab with configurable/hardened Access JWT validation, owner-attested contact permissions, tax-evidence proposal approval, owner-attested sale verification, and the manual production deployment guard.
-- Exact-head CI run #400 (`49743394480`) passed: 24 test files / 115 tests, Worker/TypeScript type-check and Cloudflare build.
+- Exact-head CI run #405 (`49745109821`) passed: 24 test files / 116 tests, Worker/TypeScript type-check and Cloudflare build.
 - Named Preview deployment #5 remains app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`. It predates the integrated App.tsx/Worker and is **not** evidence of the integrated candidate's browser behavior.
 - No integrated Preview deployment, interactive owner/non-owner login, responsive/accessibility browser QA or post-interaction D1 audit has been performed. Keep PR #30 draft until an isolated Preview of this exact integration head is built and the manual matrix is completed.
 - Production Worker, production D1, routes and schedules remain unchanged; migration 0010 is present in source only and has not been applied.
