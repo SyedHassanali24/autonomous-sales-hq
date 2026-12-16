@@ -1,0 +1,45 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+const pulse = readFileSync(new URL('../src/shared/pulse.ts', import.meta.url), 'utf8');
+
+function routeBlock(start: string, end: string): string {
+  const startAt = worker.indexOf(start);
+  const endAt = worker.indexOf(end, startAt + start.length);
+  if (startAt < 0 || endAt < 0) throw new Error(`Could not locate route block: ${start}`);
+  return worker.slice(startAt, endAt);
+}
+
+describe('PULSE scheduled follow-up digest stays internal and read-only', () => {
+  const loaderStart = worker.indexOf('async function loadPulseReport');
+  const loaderEnd = worker.indexOf('async function runScheduledAgentTask', loaderStart);
+  const loader = worker.slice(loaderStart, loaderEnd);
+  const pulseRoute = routeBlock("api.get('/agents/pulse/reminders'", "api.post('/crm/businesses/:id/discoveries'");
+  const taskHandler = worker.slice(worker.indexOf('async function runScheduledAgentTask'), worker.indexOf('async function runScheduler'));
+
+  it('reads only each business latest discovery and its recorded follow-up date', () => {
+    expect(loader).toContain('ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC)');
+    expect(loader).toContain('WHERE row_num=1 AND follow_up_on IS NOT NULL');
+    expect(loader).toContain('buildPulseReport(result.results||[],asOf)');
+    expect(loader).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
+    expect(loader).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|REPLACE)\s+(?:INTO\s+)?/i);
+  });
+
+  it('uses the same read-only loader for the dashboard endpoint', () => {
+    expect(pulseRoute).toContain('loadPulseReport(c.env.DB,new Date())');
+    expect(pulseRoute).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
+  });
+
+  it('allows PULSE task execution only through the follow_up role mapping', () => {
+    expect(taskHandler).toContain("task.task_type==='pulse_digest'");
+    expect(worker).toContain("t.task_type='pulse_digest' AND a.role='follow_up'");
+    expect(worker).toContain("role === 'follow_up' ? 'pulse_digest'");
+  });
+
+  it('does not send or notify customers and does not create extra reminder tasks', () => {
+    expect(taskHandler).toContain('No customer was notified.');
+    expect(pulse).toContain('No additional reminder or task');
+    expect(pulse).not.toMatch(/sendMessage|sendEmail|fetch\s*\(/i);
+  });
+});
