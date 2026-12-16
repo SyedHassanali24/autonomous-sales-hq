@@ -20,10 +20,15 @@ This confirms that the dashboard foundation is deployed and protected. It does *
 1. Open the repository's GitHub Actions tab.
 2. Select `Deploy to Cloudflare`.
 3. Use **Run workflow** and select the `main` branch only.
-4. Confirm type-check, tests, build, dry run and deployment all pass.
-5. Verify the production Worker URL and sign-in after deployment.
+4. Supply the required `release_reference` (approved PR or change reference).
+5. Set `owner_approved` to true only after the owner has explicitly authorized this exact production release.
+6. Set `production_schema_verified` to true only after checking that the live production D1 schema and application migration ledger match the Worker version being released. For a release with no schema changes, verify and record that no unapplied migration is required.
+7. Confirm type-check, tests, build, dry run and deployment all pass.
+8. Verify the production Worker URL, owner-only sign-in and relevant read-only health checks after deployment.
 
-Deployment is manual by design. Routine pushes to `main` do not publish production. The workflow also has a job-level guard: a manual dispatch from a feature branch is skipped and cannot deploy feature-branch code to the production Worker or its production D1 database. Do not use this production workflow to create previews; previews require a separately named Worker and isolated D1 database.
+Deployment is manual by design. Routine pushes to `main` do not publish production. A dispatch from a feature branch is skipped. The job also skips unless both owner and production-schema attestations are true, and it rejects a blank or overlong release reference.
+
+These inputs are explicit operator attestations, not automated verification: the workflow does not query D1 or independently prove the caller's identity/authority. The actual owner approval and D1 preflight must be completed before dispatch; the checkbox inputs do not replace those controls. Do not use this production workflow to create previews; previews require a separately named Worker and isolated D1 database.
 
 ## Database migration release procedure
 
