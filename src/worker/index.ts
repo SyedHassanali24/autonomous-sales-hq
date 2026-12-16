@@ -735,14 +735,20 @@ api.patch('/crm/businesses/:id', async (c) => {
   if (!updates.length) return c.json({ error: 'NO_CHANGES' }, 400);
   updates.push('updated_at=CURRENT_TIMESTAMP');
   values.push(id);
-  await c.env.DB.prepare('UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?').bind(...values).run();
   const nextStage = typeof body.pipeline_stage === 'string' ? body.pipeline_stage : current.pipeline_stage;
+  const updateStatements = [
+    c.env.DB.prepare('UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?').bind(...values),
+  ];
   if (nextStage !== current.pipeline_stage) {
-    await c.env.DB.prepare(
-      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'stage_changed',?)",
-    ).bind(crypto.randomUUID(),id,actor.id,JSON.stringify({from:current.pipeline_stage,to:nextStage})).run();
+    updateStatements.push(c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'stage_changed',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),id,actor.id,JSON.stringify({from:current.pipeline_stage,to:nextStage})));
   }
-  await audit(c.env.DB, actor, 'business_updated', 'business', id, { fields:Object.keys(body) });
+  updateStatements.push(c.env.DB.prepare(
+    "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+  ).bind(crypto.randomUUID(),actor.id,'business_updated','business',id,JSON.stringify({fields:Object.keys(body)})));
+  const updateWrites = await c.env.DB.batch(updateStatements);
+  if ((updateWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
   return c.json({ success: true });
 });
 
