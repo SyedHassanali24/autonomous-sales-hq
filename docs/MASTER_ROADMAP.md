@@ -90,7 +90,7 @@ Draft PR #30 includes the first bounded BEACON read-only report and a separate F
 
 The owner-only Agency Profile form now allows an optional legal-name value to be entered exactly as it appears on official documents. It remains blank until the owner supplies it, and saving it does not set the identity-verification flag.
 
-CRM record/event/audit writes are now consistently batched across core business, source, contact, discovery, score, inbound-conversation, service/package, agency profile, team, proposal/deal and scheduler flows. CSV import rechecks deduplication inside the batch and returns actual committed counts. Scheduler task and agent-run states are reconciled during cancellation and expired-lease recovery.
+CRM record/event/audit writes are now consistently batched across core business, source, contact, discovery, score, inbound-conversation, service/package, agency profile, team, proposal/deal and scheduler flows. CSV import rechecks deduplication inside the batch and returns actual committed counts. Scheduler task and agent-run states are reconciled during cancellation and expired-lease recovery; scheduled and manual task inserts re-check the global pause and agent-enabled state inside the SQL statement, closing the late-enqueue race after STOP ALL.
 
 Latest application head before this documentation update passed CI #460: 30 test files / 169 tests, Worker/TypeScript type-check and Cloudflare build. The integrated candidate remains draft/unmerged; this roadmap and the latest owner-checklist updates still require exact-head CI after documentation commits.
 
