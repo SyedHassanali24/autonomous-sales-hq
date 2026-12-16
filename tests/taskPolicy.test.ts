@@ -12,6 +12,11 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('follow_up', 'pulse_digest')).toBe(true);
   });
 
+  it('maps LENS research to a read-only source evidence digest', () => {
+    expect(getScheduledAgentTaskType('research')).toBe('lens_evidence_digest');
+    expect(isAllowedAgentTask('research', 'lens_evidence_digest')).toBe(true);
+  });
+
   it('maps SCOUT lead discovery to a read-only source readiness digest', () => {
     expect(getScheduledAgentTaskType('lead_discovery')).toBe('scout_source_readiness_digest');
     expect(isAllowedAgentTask('lead_discovery', 'scout_source_readiness_digest')).toBe(true);
@@ -61,6 +66,8 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('proposals', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('research', 'scout_source_readiness_digest')).toBe(false);
     expect(isAllowedAgentTask('lead_discovery', 'studio_readiness_digest')).toBe(false);
+    expect(isAllowedAgentTask('lead_discovery', 'lens_evidence_digest')).toBe(false);
+    expect(isAllowedAgentTask('research', 'scout_source_readiness_digest')).toBe(false);
   });
 
   it('fails closed for unknown roles and unimplemented task types', () => {
