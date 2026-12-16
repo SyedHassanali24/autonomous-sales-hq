@@ -1,31 +1,58 @@
 name: Deploy isolated Cloudflare Preview
 
 on:
-  push:
-    branches: [feat/harbour-table-demo]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'cloudflare.config.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.ts'
-      - '.github/workflows/preview-harbour-table.yml'
+  # Integrated Preview releases are manual and owner-gated. Never deploy on routine pushes.
+  workflow_dispatch:
+    inputs:
+      release_reference:
+        description: "Approved integrated Preview release reference"
+        required: true
+        type: string
+      preview_ledger_reconciled:
+        description: "I verified Preview migration ledger checksums 0002–0009 against the approved migration artifacts."
+        required: true
+        type: boolean
+        default: false
+      preview_migration_0010_applied:
+        description: "I verified Preview migration 0010 and its exact schema_migrations checksum."
+        required: true
+        type: boolean
+        default: false
+      preview_deploy_approved:
+        description: "I explicitly approve deployment of this integrated Worker to isolated Preview."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: autonomous-sales-hq-harbour-table-preview
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   preview:
+    # Must be dispatched/re-run by the owner account on main after all Preview-only schema gates are complete.
+    if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.preview_ledger_reconciled == true && inputs.preview_migration_0010_applied == true && inputs.preview_deploy_approved == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       CF_SEND_TELEMETRY: "false"
     steps:
+      - name: Verify release reference
+        env:
+          RELEASE_REFERENCE: ${{ inputs.release_reference }}
+        run: |
+          if [ -z "$(printf '%s' "$RELEASE_REFERENCE" | tr -d '[:space:]')" ]; then
+            echo "::error::An approved integrated Preview release reference is required."
+            exit 1
+          fi
+          if [ "${#RELEASE_REFERENCE}" -gt 200 ]; then
+            echo "::error::Release reference must be 200 characters or fewer."
+            exit 1
+          fi
+          printf 'Approved integrated Preview reference: %s\n' "$RELEASE_REFERENCE"
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Node.js
@@ -46,6 +73,8 @@ jobs:
         run: npm run typecheck
       - name: Run unit tests
         run: npm test
+      - name: Build Cloudflare output
+        run: npm run build
       - name: Deploy isolated Worker Preview only
         run: npx cf previews deploy --preview-name harbour-table-demo
         env:
