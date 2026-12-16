@@ -137,10 +137,10 @@ BEACON and the legal-name form are part of draft, unmerged PR #30. Latest applic
 
 ### Still pending in Stage A
 
-BEACON is the first bounded capability, not a completed agent engine. Six roles now have bounded internal-only handlers, while ORBIT, SCOUT, LENS and ECHO remain dry-run-only. The following are not implemented/approved as operational agents:
+BEACON was the first bounded capability; the integration branch now has ten bounded internal task handlers/readiness checks, not a completed autonomous agent engine. All remain code-only until release gates pass. The following are not implemented/approved as autonomous operations:
 - ORBIT dependency-aware task orchestration and handoffs beyond the queue-audit capability.
 - Automatic SIGNAL rescoring remains pending; the current SIGNAL task only audits the latest stored score for consistency/evidence completeness.
-- Role-specific handlers beyond the seven bounded internal task types (ORBIT orchestration, SCOUT actual discovery, LENS research, and ECHO drafting remain gated).
+- Autonomous actions beyond the ten bounded internal handlers remain gated: ORBIT dependency orchestration/handoffs, SCOUT external discovery, LENS external research, ECHO sending, and all provider-backed customer contact.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
 
 ### Actual runtime state — unchanged
@@ -171,14 +171,14 @@ The integrated candidate now commits the CRM record and its dependent event/audi
 
 The CSV import rechecks business identity inside each insert so concurrent imports cannot create a second matching domain/name-city record. Dependent contact/source/event rows are skipped if that business insert did not succeed; returned import counts and the audit snapshot are derived from the actual committed batch state.
 
-Scheduler task/run transitions are reconciled so STOP ALL and expired leases cannot leave a cancelled task represented as a successful agent run. The executor is now role-aware for BEACON's database-read-only snapshot and keeps all other roles on dry_run; it does not conduct research, call an LLM or contact customers.
+Scheduler task/run transitions are reconciled so STOP ALL and expired leases cannot leave a cancelled task represented as a successful agent run. The executor now uses an explicit role-to-task allowlist for all ten seeded roles. BEACON, PULSE, CLOSER, RELAY, SIGNAL, STUDIO, SCOUT, LENS, ECHO and ORBIT have bounded internal task handlers/readiness checks; ORBIT remains a queue audit, not an orchestrator. The executor does not call an LLM or contact customers.
 
 These changes are code and tests in draft PR #30 only. No live CRM data, Preview D1 or production D1 was changed. PULSE currently summarizes saved follow-up dates only; it does not create internal reminder rows or send any notification.
 
 
 ### Role-aware internal scheduled handlers — implemented in draft PR #30
 
-- `analytics` maps to `beacon_snapshot`; `follow_up` maps to `pulse_digest`; `sales_support` maps to `closer_digest`; `conversations` maps to `relay_handover_digest`; `qualification` maps to `signal_review_digest`; `proposals` maps to `studio_readiness_digest`; and `lead_discovery` maps to `scout_source_readiness_digest`. ORBIT, LENS and ECHO remain on the inert `dry_run` heartbeat.
+- `analytics` maps to `beacon_snapshot`; `follow_up` maps to `pulse_digest`; `sales_support` maps to `closer_digest`; `conversations` maps to `relay_handover_digest`; `qualification` maps to `signal_review_digest`; `proposals` maps to `studio_readiness_digest`; `lead_discovery` maps to `scout_source_readiness_digest`; `research` maps to `lens_evidence_digest`; `outreach` maps to `echo_draft_digest`; and `manager` maps to `orbit_queue_audit`.
 - The shared BEACON report builder performs SELECT-only queries and is reused by both the authenticated Analytics endpoint and the scheduled/manual task handler.
 - The PULSE digest reads only the latest discovery record per business and its recorded follow-up date and next step. It labels upcoming, due-today and overdue items; it does not invent dates, create extra reminders or notify a customer.
 - The CLOSER digest reads only each business's latest saved discovery record and uses the deterministic `buildCloserSummary` helper to highlight recorded facts, unknown fields and safe next-step suggestions. It does not infer buying intent, budget or consent, and does not create a proposal.
