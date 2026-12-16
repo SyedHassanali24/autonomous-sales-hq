@@ -71,6 +71,6 @@ describe('agency legal-name capture stays unverified', () => {
     expect(app).toContain("legal_name:''");
     expect(app).toContain('Registered legal name (exact wording)');
     expect(app).toContain('do not guess');
-    expect(app).toContain('agencyProfile.legal_name||\'\'');
+    expect(app).toContain("legal_name:profileData.profile.legal_name||''");
   });
 });
