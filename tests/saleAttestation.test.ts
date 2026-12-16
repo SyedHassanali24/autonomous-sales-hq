@@ -51,4 +51,10 @@ describe('owner-attested sale recording', () => {
     expect(app).toContain('owner_confirmed_payment_cleared');
     expect(app).toContain("member?.role==='owner'&&<form className=\"detail-form\" onSubmit={createAcceptedDeal}");
   });
+
+  it('resets all sale attestations whenever a business profile is opened or switched', () => {
+    const openBusiness = app.slice(app.indexOf('async function openBusiness'), app.indexOf('async function saveContact'));
+    expect(openBusiness).toContain("setAcceptedDealForm({customer_acceptance_ref:'',proposal_id:'',owner_confirmed_written_acceptance:false})");
+    expect(openBusiness).toContain('setPaymentEvidence({})');
+  });
 });
