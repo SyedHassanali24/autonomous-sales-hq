@@ -22,26 +22,22 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('conversations', 'relay_handover_digest')).toBe(true);
   });
 
-  it('maps SIGNAL qualification to a read-only score review digest', () => {
-    expect(getScheduledAgentTaskType('qualification')).toBe('signal_review_digest');
-    expect(isAllowedAgentTask('qualification', 'signal_review_digest')).toBe(true);
-  });
-
   it('maps CLOSER sales support to a deterministic discovery summary', () => {
     expect(getScheduledAgentTaskType('sales_support')).toBe('closer_digest');
     expect(isAllowedAgentTask('sales_support', 'closer_digest')).toBe(true);
   });
 
-  it('keeps unimplemented roles on the inert dry-run heartbeat', () => {
+  it('keeps roles without a bounded internal handler on the dry-run heartbeat', () => {
     expect(getScheduledAgentTaskType('manager')).toBe('dry_run');
     expect(getScheduledAgentTaskType('research')).toBe('dry_run');
+    expect(getScheduledAgentTaskType('lead_discovery')).toBe('dry_run');
     expect(isAllowedAgentTask('manager', 'dry_run')).toBe(true);
     expect(isAllowedAgentTask('research', 'dry_run')).toBe(true);
-    expect(isAllowedAgentTask('qualification', 'dry_run')).toBe(true);
   });
 
-  it('allows legacy analytics dry-run tasks while rejecting role/task mismatches', () => {
+  it('allows legacy dry-run tasks while rejecting role/task mismatches', () => {
     expect(isAllowedAgentTask('analytics', 'dry_run')).toBe(true);
+    expect(isAllowedAgentTask('qualification', 'dry_run')).toBe(true);
     expect(isAllowedAgentTask('manager', 'beacon_snapshot')).toBe(false);
     expect(isAllowedAgentTask('research', 'beacon_snapshot')).toBe(false);
     expect(isAllowedAgentTask('analytics', 'pulse_digest')).toBe(false);
@@ -50,8 +46,6 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('analytics', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('outreach', 'relay_handover_digest')).toBe(false);
     expect(isAllowedAgentTask('conversations', 'closer_digest')).toBe(false);
-    expect(isAllowedAgentTask('qualification', 'closer_digest')).toBe(false);
-    expect(isAllowedAgentTask('sales_support', 'signal_review_digest')).toBe(false);
     expect(isAllowedAgentTask('qualification', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('sales_support', 'signal_review_digest')).toBe(false);
   });
