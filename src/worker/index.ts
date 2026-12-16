@@ -34,7 +34,7 @@ type Member = {
   id: string; email: string; display_name: string; role: MemberRole;
   status: 'active' | 'disabled'; created_at: string;
 };
-type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> }; ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string };
+type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> }; APP_ENV?: string; ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string };
 type AgentRow = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type TaskRow = { id:string; agent_id:string; agent_role:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; idempotency_key:string; run_after:string; lease_until:string|null; attempts:number; last_error_code:string|null; claim_token:string|null; max_attempts:number; completed_at:string|null };
 type Variables = { identity: AccessIdentity; member: Member };
