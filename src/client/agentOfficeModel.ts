@@ -51,7 +51,7 @@ export function getAgentOfficeStatus(
     return { kind: 'heartbeat', label: 'HEARTBEAT', moving: false, task: runningTask, reason: null };
   }
 
-  if (runningTask && ['beacon_snapshot', 'pulse_digest'].includes(runningTask.task_type)) {
+  if (runningTask && ['beacon_snapshot', 'pulse_digest', 'closer_digest'].includes(runningTask.task_type)) {
     return { kind: 'working', label: 'WORKING', moving: true, task: runningTask, reason: null };
   }
 
