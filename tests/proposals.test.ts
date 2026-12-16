@@ -99,9 +99,9 @@ describe('proposal approval audit atomicity', () => {
 
   it('commits the proposal status change and both audit records in one conditional D1 batch', () => {
     expect(approvalRoute).toContain('const approvalWrites = await c.env.DB.batch([');
-    expect(approvalRoute).toMatch(/UPDATE proposals SET status='approved'[\\s\\S]*WHERE id=\\? AND status='draft'/);
-    expect(approvalRoute).toMatch(/INSERT INTO lead_events[\\s\\S]*WHERE changes\\(\\) > 0/);
-    expect(approvalRoute).toMatch(/INSERT INTO audit_log[\\s\\S]*WHERE changes\\(\\) > 0/);
+    expect(approvalRoute).toMatch(/UPDATE proposals SET status='approved'[\s\S]*WHERE id=\? AND status='draft'/);
+    expect(approvalRoute).toMatch(/INSERT INTO lead_events[\s\S]*WHERE changes\(\) > 0/);
+    expect(approvalRoute).toMatch(/INSERT INTO audit_log[\s\S]*WHERE changes\(\) > 0/);
   });
 
   it('rejects a second or concurrent approval when the draft transition changed no rows', () => {
