@@ -65,3 +65,45 @@ export function validateProposalInput(body: Record<string, unknown>): ProposalIn
 export function validateProposalApprovalNote(value: unknown): string | null {
   return requiredText(value, 10, 1000);
 }
+
+/** Prevents internal approval while tax classification is explicitly unresolved or unsupported. */
+export function validateProposalTaxTreatmentNote(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const note = value.trim();
+  if (note.length < 30 || note.length > 500) return null;
+  if (/\b(pending|must be confirmed|confirm before|to be confirmed|awaiting|not yet confirmed|unresolved)\b/i.test(note)) return null;
+  if (!/\b(SRB|tax adviser|tax advisor|accountant|written advice|classification letter|official notification)\b/i.test(note)) return null;
+  return note;
+}
+/** Requires a durable HTTPS reference to the source the owner reviewed. */
+export function validateProposalTaxEvidenceRef(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const reference = value.trim();
+  if (!reference || reference.length > 1000) return null;
+
+  try {
+    const url = new URL(reference);
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export type ProposalTaxReview = {
+  tax_treatment_note: string;
+  tax_evidence_ref: string;
+  tax_evidence_reviewed: true;
+};
+
+/** Requires all three parts of the owner attestation before internal approval. */
+export function validateProposalTaxReview(body: Record<string, unknown>): ProposalTaxReview | null {
+  const taxNote = validateProposalTaxTreatmentNote(body.tax_treatment_note);
+  const evidenceRef = validateProposalTaxEvidenceRef(body.tax_evidence_ref);
+  if (!taxNote || !evidenceRef || body.tax_evidence_reviewed !== true) return null;
+  return {
+    tax_treatment_note: taxNote,
+    tax_evidence_ref: evidenceRef,
+    tax_evidence_reviewed: true,
+  };
+}

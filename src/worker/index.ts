@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { validateSourceApproval } from '../shared/sources';
 import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../shared/saleVerification';
 import { validateDiscoveryInput } from '../shared/discovery';
-import { validateProposalApprovalNote, validateProposalInput } from '../shared/proposals';
+import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxReview } from '../shared/proposals';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { isAllowedAgentTask } from '../shared/taskPolicy';
@@ -1032,7 +1032,7 @@ api.patch('/compliance/sources/:id', async (c) => {
 
 api.get('/proposals', async (c) => {
   const result = await c.env.DB.prepare(
-    'SELECT p.id,p.business_id,b.name AS business_name,p.status,p.currency,p.total_minor,p.scope_json,p.proposal_title,p.valid_until,p.delivery_days_min,p.delivery_days_max,p.payment_terms,p.tax_treatment_note,p.assumptions_json,p.exclusions_json,p.customer_request_evidence,p.internal_only,p.approval_note,p.approved_at,p.created_at,sp.name AS package_name FROM proposals p JOIN businesses b ON b.id=p.business_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id ORDER BY p.created_at DESC LIMIT 200',
+    'SELECT p.id,p.business_id,b.name AS business_name,p.status,p.currency,p.total_minor,p.scope_json,p.proposal_title,p.valid_until,p.delivery_days_min,p.delivery_days_max,p.payment_terms,p.tax_treatment_note,p.tax_evidence_ref,p.assumptions_json,p.exclusions_json,p.customer_request_evidence,p.internal_only,p.approval_note,p.approved_at,p.created_at,sp.name AS package_name FROM proposals p JOIN businesses b ON b.id=p.business_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id ORDER BY p.created_at DESC LIMIT 200',
   ).all();
   return c.json({ proposals:result.results || [] });
 });
@@ -1113,10 +1113,10 @@ api.post('/proposals/:id/approve', async (c) => {
   if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
   const id = c.req.param('id');
   const proposal = await c.env.DB.prepare(
-    "SELECT p.id,p.business_id,p.status,p.service_package_id,p.discovery_record_id,p.valid_until,p.tax_treatment_note,d.proposal_requested,d.decision_maker_status,sp.status AS package_status,s.status AS service_status FROM proposals p LEFT JOIN discovery_records d ON d.id=p.discovery_record_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id LEFT JOIN services s ON s.id=sp.service_id WHERE p.id=?",
+    "SELECT p.id,p.business_id,p.status,p.service_package_id,p.discovery_record_id,p.valid_until,p.tax_treatment_note,p.tax_evidence_ref,d.proposal_requested,d.decision_maker_status,sp.status AS package_status,s.status AS service_status FROM proposals p LEFT JOIN discovery_records d ON d.id=p.discovery_record_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id LEFT JOIN services s ON s.id=sp.service_id WHERE p.id=?",
   ).bind(id).first<{
     id:string;business_id:string;status:string;service_package_id:string|null;discovery_record_id:string|null;
-    valid_until:string|null;tax_treatment_note:string;proposal_requested:number|null;
+    valid_until:string|null;tax_treatment_note:string;tax_evidence_ref:string;proposal_requested:number|null;
     decision_maker_status:string|null;package_status:string|null;service_status:string|null;
   }>();
   if (!proposal) return c.json({error:'PROPOSAL_NOT_FOUND'},404);
@@ -1129,16 +1129,26 @@ api.post('/proposals/:id/approve', async (c) => {
     return c.json({error:'PROPOSAL_EXPIRED'},409);
   }
   const body = await readJsonObject(c.req.raw);
-  const approvalNote = body && validateProposalApprovalNote(body.approval_note);
+  if (!body) return c.json({error:'INVALID_JSON'},400);
+  const taxReview = validateProposalTaxReview(body);
+  if (!taxReview) return c.json({
+    error:'TAX_EVIDENCE_REVIEW_REQUIRED',
+    message:'Internal approval requires a confirmed tax-treatment note, an HTTPS reference to the supporting SRB or qualified-adviser evidence, and explicit owner attestation that the source was opened and checked against this exact scope and supply period. The app does not determine tax classification or rates.',
+  },409);
+  const approvalNote = validateProposalApprovalNote(body.approval_note);
   if (!approvalNote) return c.json({error:'OWNER_APPROVAL_NOTE_REQUIRED'},400);
 
   await c.env.DB.prepare(
-    "UPDATE proposals SET status='approved',approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft'",
-  ).bind(actor.id,approvalNote,id).run();
+    "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft'",
+  ).bind(taxReview.tax_treatment_note,taxReview.tax_evidence_ref,actor.id,approvalNote,id).run();
   await c.env.DB.prepare(
     "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'proposal_approved_internally',?)",
   ).bind(crypto.randomUUID(),proposal.business_id,actor.id,JSON.stringify({proposal_id:id,internal_only:true})).run();
-  await audit(c.env.DB,actor,'proposal_approved_internally','proposal',id,{business_id:proposal.business_id});
+  await audit(c.env.DB,actor,'proposal_approved_internally','proposal',id,{
+    business_id:proposal.business_id,
+    tax_evidence_ref:taxReview.tax_evidence_ref,
+    tax_evidence_reviewed:true,
+  });
   return c.json({success:true,status:'approved',internal_only:true,message_sent:false,customer_notified:false});
 });
 

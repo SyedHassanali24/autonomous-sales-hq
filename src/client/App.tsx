@@ -21,7 +21,7 @@ type BusinessSource = { id:string; source_url:string; source_name:string; collec
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
 type DiscoveryRecord = { id:string; interaction_date:string; interaction_type:string; decision_maker_status:string; interest_level:string; existing_digital_setup:string; confirmed_need:string; requested_scope:string; timeline:string; budget_context:string; proposal_requested:number; proposal_request_evidence:string; next_step:string; follow_up_on:string|null; created_at:string };
-type Proposal = { id:string; business_id:string; business_name:string; status:string; currency:string; total_minor:number; scope_json:string; proposal_title:string; valid_until:string|null; delivery_days_min:number|null; delivery_days_max:number|null; payment_terms:string; tax_treatment_note:string; assumptions_json:string; exclusions_json:string; customer_request_evidence:string; internal_only:number; approval_note:string; approved_at:string|null; created_at:string; package_name:string|null };
+type Proposal = { id:string; business_id:string; business_name:string; status:string; currency:string; total_minor:number; scope_json:string; proposal_title:string; valid_until:string|null; delivery_days_min:number|null; delivery_days_max:number|null; payment_terms:string; tax_treatment_note:string; tax_evidence_ref:string; assumptions_json:string; exclusions_json:string; customer_request_evidence:string; internal_only:number; approval_note:string; approved_at:string|null; created_at:string; package_name:string|null };
 type ProposalRequest = { discovery_record_id:string; business_id:string; business_name:string; interaction_date:string; confirmed_need:string; requested_scope:string; proposal_request_evidence:string; timeline:string; budget_context:string };
 type ProposalPackage = { service_package_id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; delivery_days_min:number|null; delivery_days_max:number|null; service_name:string };
 
@@ -152,6 +152,9 @@ export default function App() {
   const [proposalPackages,setProposalPackages]=useState<ProposalPackage[]>([]);
   const [proposalForm,setProposalForm]=useState(newProposalForm);
   const [proposalApprovalNotes,setProposalApprovalNotes]=useState<Record<string,string>>({});
+  const [proposalTaxTreatmentNotes,setProposalTaxTreatmentNotes]=useState<Record<string,string>>({});
+  const [proposalTaxEvidenceRefs,setProposalTaxEvidenceRefs]=useState<Record<string,string>>({});
+  const [proposalTaxEvidenceReviewed,setProposalTaxEvidenceReviewed]=useState<Record<string,boolean>>({});
 
   const [services,setServices]=useState<Service[]>([]);
   const [packageMap,setPackageMap]=useState<Record<string,ServicePackage[]>>({});
@@ -576,15 +579,26 @@ export default function App() {
     finally { setLoading(false); }
   }
 
-  async function approveProposal(proposalId:string) {
+  async function approveProposal(proposalId:string,currentTaxNote:string,currentEvidenceRef:string) {
     if(member?.role!=='owner') return;
     const approvalNote=proposalApprovalNotes[proposalId]||'';
+    const taxTreatmentNote=proposalTaxTreatmentNotes[proposalId]??currentTaxNote;
+    const taxEvidenceRef=proposalTaxEvidenceRefs[proposalId]??currentEvidenceRef;
+    if(!proposalTaxEvidenceReviewed[proposalId]) { setError('Open and review the tax evidence source, then confirm the review checkbox.'); return; }
     if(approvalNote.trim().length<10) { setError('Write a meaningful owner approval note (at least 10 characters).'); return; }
     setLoading(true); setError(''); setSuccess('');
     try {
-      await api('/proposals/'+proposalId+'/approve',{method:'POST',body:JSON.stringify({approval_note:approvalNote})});
+      await api('/proposals/'+proposalId+'/approve',{method:'POST',body:JSON.stringify({
+        approval_note:approvalNote,
+        tax_treatment_note:taxTreatmentNote,
+        tax_evidence_ref:taxEvidenceRef,
+        tax_evidence_reviewed:true,
+      })});
       setProposalApprovalNotes({...proposalApprovalNotes,[proposalId]:''});
-      setSuccess('Proposal approved internally. No message or customer notification was sent.');
+      setProposalTaxTreatmentNotes({...proposalTaxTreatmentNotes,[proposalId]:''});
+      setProposalTaxEvidenceRefs({...proposalTaxEvidenceRefs,[proposalId]:''});
+      setProposalTaxEvidenceReviewed({...proposalTaxEvidenceReviewed,[proposalId]:false});
+      setSuccess('Proposal approved internally. Tax evidence review recorded; no message or customer notification was sent.');
       await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not approve proposal.'); }
     finally { setLoading(false); }
@@ -997,15 +1011,24 @@ export default function App() {
             <div className="safety-note"><ShieldCheck size={17}/><span><b>No outbound:</b> proposal creation and internal approval never send email/WhatsApp, notify a customer or activate agents. Sharing must be handled separately after a customer explicitly requests the proposal.</span></div>
             {proposals.length===0?<div className="empty-state"><FileText size={28}/><b>No proposal drafts yet</b><span>First record a genuine discovery meeting and obtain an explicit proposal request. An active owner-approved service package is also required.</span></div>:<div className="proposal-list">{proposals.map(item=>{
               const snapshot=proposalSnapshot(item.scope_json);
+              const taxEvidenceUrl=proposalTaxEvidenceRefs[item.id]??item.tax_evidence_ref;
               return <article className="proposal-card" key={item.id}>
                 <div className="proposal-head"><div><div className="eyebrow">{item.business_name} · {item.package_name||'Package unavailable'}</div><h3>{item.proposal_title||'Untitled proposal'}</h3></div><span className={'status-chip '+(item.status==='approved'?'active':'draft')}>{item.status==='approved'?'OWNER APPROVED · INTERNAL':'DRAFT'}</span></div>
                 <div className="proposal-meta"><b>{item.currency} {(item.total_minor/100).toLocaleString()}</b><span>{item.delivery_days_min??'—'}–{item.delivery_days_max??'—'} days</span><span>{item.valid_until?'Valid until '+item.valid_until:'No expiry set'}</span></div>
                 <div className="proposal-columns"><div><b>Scope</b><ul>{(snapshot.scope||[]).map((entry,i)=><li key={i}>{entry}</li>)}</ul></div><div><b>Exclusions</b><ul>{(snapshot.exclusions||[]).map((entry,i)=><li key={i}>{entry}</li>)}</ul></div></div>
                 <p className="proposal-note"><b>Payment terms:</b> {item.payment_terms}</p>
                 <p className="proposal-note"><b>Tax treatment:</b> {item.tax_treatment_note}</p>
+                {item.tax_evidence_ref&&<p className="proposal-note"><b>Tax evidence:</b> <a href={item.tax_evidence_ref} target="_blank" rel="noreferrer">Open reviewed source</a></p>}
                 <p className="proposal-note"><b>Customer request evidence:</b> {item.customer_request_evidence}</p>
-                {item.status==='approved'&&<p className="proposal-internal-label">Internal approval recorded. This proposal has not been sent or shown to the customer.</p>}
-                {item.status==='draft'&&member?.role==='owner'&&<div className="proposal-approval"><label>Owner approval note<input value={proposalApprovalNotes[item.id]||''} onChange={e=>setProposalApprovalNotes({...proposalApprovalNotes,[item.id]:e.target.value})} placeholder="Confirm scope, price, capacity and tax treatment"/></label><button className="secondary-button" disabled={loading||(proposalApprovalNotes[item.id]||'').trim().length<10} onClick={()=>void approveProposal(item.id)}>Approve internally</button></div>}
+                {item.status==='approved'&&<p className="proposal-internal-label">Internal approval recorded. The owner attested that the linked tax source was reviewed for this scope. This proposal has not been sent or shown to the customer.</p>}
+                {item.status==='draft'&&member?.role==='owner'&&<div className="proposal-approval">
+                  <label className="proposal-approval-wide">Final tax-treatment note<textarea rows={3} maxLength={500} value={proposalTaxTreatmentNotes[item.id]??item.tax_treatment_note} onChange={e=>setProposalTaxTreatmentNotes({...proposalTaxTreatmentNotes,[item.id]:e.target.value})}/></label>
+                  <label className="proposal-approval-wide">Supporting tax evidence URL (HTTPS)<input type="url" maxLength={1000} value={taxEvidenceUrl} onChange={e=>setProposalTaxEvidenceRefs({...proposalTaxEvidenceRefs,[item.id]:e.target.value})} placeholder="Official SRB source or qualified-adviser document link"/></label>
+                  {taxEvidenceUrl.startsWith('https://')&&<a className="proposal-evidence-link" href={taxEvidenceUrl} target="_blank" rel="noopener noreferrer">Open source in a new tab to review</a>}
+                  <label className="proposal-review-check"><input type="checkbox" checked={proposalTaxEvidenceReviewed[item.id]===true} onChange={e=>setProposalTaxEvidenceReviewed({...proposalTaxEvidenceReviewed,[item.id]:e.target.checked})}/><span>I opened and reviewed this source, and confirmed it applies to this exact service scope, supply period and provider. The app does not determine tax classification or rates.</span></label>
+                  <label className="proposal-approval-wide">Owner approval note<input value={proposalApprovalNotes[item.id]||''} onChange={e=>setProposalApprovalNotes({...proposalApprovalNotes,[item.id]:e.target.value})} placeholder="Confirm scope, price, capacity and delivery"/></label>
+                  <button className="secondary-button" disabled={loading||!proposalTaxEvidenceReviewed[item.id]||!taxEvidenceUrl.startsWith('https://')||(proposalTaxTreatmentNotes[item.id]??item.tax_treatment_note).trim().length<30||(proposalApprovalNotes[item.id]||'').trim().length<10} onClick={()=>void approveProposal(item.id,item.tax_treatment_note,item.tax_evidence_ref||'')}>Approve internally</button>
+                </div>}
                 {item.approval_note&&<p className="form-hint">Approval note: {item.approval_note}</p>}
               </article>;
             })}</div>}
