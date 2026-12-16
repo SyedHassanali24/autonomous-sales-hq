@@ -59,12 +59,17 @@ describe('integrated owner-reviewed release candidate', () => {
     expect(deployment).toContain('inputs.production_schema_verified == true');
   });
 
-  it('ships proposal tax migration 0010 with a documented controlled application procedure', () => {
+  it('ships proposal tax migration 0010 with a documented Preview ledger reconciliation and controlled application procedure', () => {
     const migration = read('../database/migrations/0010_proposal_tax_evidence.sql');
     const deploymentDocs = read('../docs/DEPLOYMENT.md');
+    const previewRunbook = read('../docs/PREVIEW_MIGRATION_0010_OWNER_APPROVAL_RUNBOOK.md');
     expect(migration).toContain("ALTER TABLE proposals ADD COLUMN tax_evidence_ref TEXT NOT NULL DEFAULT ''");
     expect(deploymentDocs).toContain('do not run a blanket');
     expect(deploymentDocs).toContain('Preview D1');
     expect(deploymentDocs).toContain('exact merged migration file');
+    expect(previewRunbook).toContain('0002_migration_tracking');
+    expect(previewRunbook).toContain('pending checksum placeholder');
+    expect(previewRunbook).toContain('separate explicit owner approval');
+    expect(previewRunbook).toContain('0010_proposal_tax_evidence');
   });
 });
