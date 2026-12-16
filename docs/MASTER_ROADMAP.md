@@ -92,7 +92,7 @@ The owner-only Agency Profile form now allows an optional legal-name value to be
 
 CRM record/event/audit writes are now consistently batched across core business, source, contact, discovery, score, inbound-conversation, service/package, agency profile, team, proposal/deal and scheduler flows. CSV import rechecks deduplication inside the batch and returns actual committed counts. Scheduler task and agent-run states are reconciled during cancellation and expired-lease recovery; scheduled and manual task inserts re-check the global pause and agent-enabled state inside the SQL statement, closing the late-enqueue race after STOP ALL.
 
-Latest application/test head 32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c passed CI #479: 31 test files / 175 tests, Worker/TypeScript type-check and Cloudflare build. Current deployment/provisioning docs passed CI #480; current Harbour Table deployment-gate docs at head 2a0d2bd69087c5c37ee2b73404884b3e9f022107 passed CI #481: 31 test files / 175 tests, type-check and Cloudflare build. PR #30 remains draft/unmerged.
+Latest application/test head 32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c passed CI #479: 31 test files / 175 tests, Worker/TypeScript type-check and Cloudflare build. Deployment/provisioning docs passed CI #480, Harbour Table gate docs passed CI #481, and Master/Agent roadmaps, first-visit field card and playbook link passed CI #482–#484. Current docs head 4a3844673c1b9a0a412eafd4d2329369782efced passed CI #484: 31 test files / 175 tests, type-check and Cloudflare build. PR #30 remains draft/unmerged.
 
 ### Still-blocked release items
 
