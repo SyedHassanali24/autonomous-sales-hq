@@ -1999,7 +1999,7 @@ api.patch('/agents/:id', async (c) => {
 
 api.get('/tasks', async (c) => {
   const limit=Math.max(1,Math.min(100,Number(c.req.query('limit')||50)));
-  const result=await c.env.DB.prepare('SELECT t.id,t.agent_id,a.name AS agent_name,t.task_type,t.status,t.priority,t.input_json,t.output_json,t.idempotency_key,t.run_after,t.lease_until,t.attempts,t.max_attempts,t.last_error_code,t.completed_at FROM tasks t JOIN agents a ON a.id=t.agent_id ORDER BY CASE WHEN t.status='running' THEN 0 WHEN t.status='queued' THEN 1 ELSE 2 END, CASE WHEN t.status IN ('running','queued') THEN t.run_after END ASC, COALESCE(t.completed_at,t.run_after) DESC LIMIT ?').bind(limit).all();
+  const result=await c.env.DB.prepare("SELECT t.id,t.agent_id,a.name AS agent_name,t.task_type,t.status,t.priority,t.input_json,t.output_json,t.idempotency_key,t.run_after,t.lease_until,t.attempts,t.max_attempts,t.last_error_code,t.completed_at FROM tasks t JOIN agents a ON a.id=t.agent_id ORDER BY CASE WHEN t.status='running' THEN 0 WHEN t.status='queued' THEN 1 ELSE 2 END, CASE WHEN t.status IN ('running','queued') THEN t.run_after END ASC, COALESCE(t.completed_at,t.run_after) DESC LIMIT ?").bind(limit).all();
   return c.json({tasks:result.results||[]});
 });
 
