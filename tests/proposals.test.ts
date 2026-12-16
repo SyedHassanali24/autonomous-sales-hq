@@ -109,3 +109,28 @@ describe('proposal approval audit atomicity', () => {
     expect(approvalRoute).toContain("error:'PROPOSAL_APPROVAL_RACE'");
   });
 });
+
+
+describe('proposal creation audit atomicity', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const start = worker.indexOf("api.post('/proposals'");
+  const end = worker.indexOf("api.post('/proposals/:id/approve'", start);
+  const createRoute = worker.slice(start, end);
+
+  it('rechecks customer request, active package and duplicate proposal inside the insert statement', () => {
+    expect(createRoute).toContain('const createWrites = await c.env.DB.batch([');
+    expect(createRoute).toMatch(/INSERT INTO proposals[\\s\\S]*SELECT[\\s\\S]*d\\.proposal_requested=1[\\s\\S]*d\\.decision_maker_status='confirmed'/);
+    expect(createRoute).toContain("sp.status='active'");
+    expect(createRoute).toContain("s.status='active'");
+    expect(createRoute).toContain('NOT EXISTS (SELECT 1 FROM proposals existing');
+    expect(createRoute).toContain("existing.status NOT IN ('declined','expired','withdrawn')");
+  });
+
+  it('writes the draft, lead event and audit row conditionally in one D1 batch', () => {
+    expect(createRoute).toMatch(/INSERT INTO lead_events[\\s\\S]*WHERE changes\\(\\) > 0/);
+    expect(createRoute).toMatch(/INSERT INTO audit_log[\\s\\S]*WHERE changes\\(\\) > 0/);
+    expect(createRoute).toContain('createWrites[0]?.meta?.changes ?? 0');
+    expect(createRoute).toContain("error:'PROPOSAL_NOT_CREATED'");
+    expect(createRoute).not.toMatch(/INSERT INTO proposals[\\s\\S]*\\.run\\s*\\(/);
+  });
+});
