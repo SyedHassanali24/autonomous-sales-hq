@@ -1531,6 +1531,74 @@ async function settingValue(db:D1Database, key:string):Promise<unknown> {
   try { return JSON.parse(row.value_json) as unknown; } catch { return row.value_json; }
 }
 
+async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
+  const eligible=await db.prepare(
+    `WITH active_permission AS (
+      SELECT cp.id,cp.contact_id,cp.channel,cp.evidence_ref,
+        ROW_NUMBER() OVER (PARTITION BY cp.contact_id,cp.channel,cp.purpose ORDER BY cp.captured_at DESC,cp.id DESC) AS permission_rank
+      FROM contact_permissions cp
+      WHERE cp.purpose=? AND cp.status='granted' AND cp.revoked_at IS NULL
+        AND (cp.expires_at IS NULL OR cp.expires_at>CURRENT_TIMESTAMP)
+        AND length(trim(cp.evidence_ref))>=8
+    ),
+    latest_inbound AS (
+      SELECT m.id AS message_id,m.body,m.created_at,c.id AS conversation_id,
+        c.channel,c.contact_id,b.name AS business_name,
+        ct.display_name AS contact_name,ct.business_email,ct.business_phone,ct.public_source_url,
+        CASE WHEN c.channel='website' THEN 'website_chat' ELSE c.channel END AS permission_channel,
+        ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY m.created_at DESC,m.id DESC) AS message_rank
+      FROM messages m
+      JOIN conversations c ON c.id=m.conversation_id
+      JOIN businesses b ON b.id=c.business_id
+      JOIN contacts ct ON ct.id=c.contact_id AND ct.business_id=c.business_id
+      WHERE m.direction='inbound' AND c.status='open'
+        AND c.contact_id IS NOT NULL
+        AND c.channel IN ('email','whatsapp','phone','website','website_chat')
+        AND ( (c.channel='email' AND length(trim(COALESCE(ct.business_email,'')))>0)
+          OR (c.channel IN ('whatsapp','phone') AND length(trim(COALESCE(ct.business_phone,'')))>0)
+          OR (c.channel IN ('website','website_chat') AND length(trim(COALESCE(ct.public_source_url,'')))>0) )
+        AND NOT EXISTS (SELECT 1 FROM messages out WHERE out.conversation_id=c.id AND out.direction='outbound')
+    )
+    SELECT li.message_id,li.conversation_id,li.body,li.business_name,li.contact_name,
+      li.permission_channel,li.contact_id,ap.id AS permission_id,ap.evidence_ref
+    FROM latest_inbound li
+    JOIN active_permission ap ON ap.contact_id=li.contact_id
+      AND ap.channel=li.permission_channel AND ap.permission_rank=1
+    WHERE li.message_rank=1
+    ORDER BY li.created_at DESC
+    LIMIT 10`,
+  ).bind(ECHO_PERMISSION_PURPOSE).all<{
+    message_id:string;conversation_id:string;body:string;business_name:string;
+    contact_name:string|null;permission_channel:'email'|'whatsapp'|'phone'|'website_chat';
+    contact_id:string;permission_id:string;evidence_ref:string;
+  }>();
+  const drafts=(eligible.results||[]).map(message=>({
+    message_id:message.message_id,
+    conversation_id:message.conversation_id,
+    permission_id:message.permission_id,
+    permission_purpose:ECHO_PERMISSION_PURPOSE,
+    draft:buildEchoDraft({
+      business_name:'Brandwala Digital Studio',
+      contact_name:message.contact_name,
+      channel:message.permission_channel,
+      customer_message:message.body,
+    }),
+  }));
+  return {
+    agent:'ECHO',
+    mode:'internal_only',
+    generated_at:generatedAt.toISOString(),
+    total:drafts.length,
+    drafts,
+    notes:[
+      'Only the latest inbound message in an open conversation with an active evidence-backed permission for the exact channel is included.',
+      'The conversation must have a linked contact, channel details and no existing outbound reply.',
+      'Drafts are deterministic internal scaffolds; they include the inbound customer text verbatim and require owner review.',
+      'No email, WhatsApp, phone or website message is sent or queued; no customer is contacted.',
+    ],
+  };
+}
+
 async function loadLensEvidenceDigest(db:D1Database, generatedAt:Date) {
   const result=await db.prepare(
     `SELECT s.id,s.business_id,b.name AS business_name,s.source_url,s.source_name,
@@ -1732,7 +1800,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                 ? 'SCOUT source-registry readiness check started; no external source fetch.'
                 : task.task_type==='lens_evidence_digest'
                   ? 'LENS saved-source evidence audit started; no website fetch or rescore.'
-                  : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
+                  : task.task_type==='echo_draft_digest'
+                    ? 'ECHO internal draft preparation started; active channel permission required.'
+                    : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
   await env.DB.prepare("INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES(?,?,?,'running',?)")
     .bind(runId,task.agent_id,task.id,startedSummary).run();
   try {
@@ -1753,16 +1823,18 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                   ? await loadScoutSourceReadiness(env.DB,now)
                   : task.task_type==='lens_evidence_digest'
                     ? await loadLensEvidenceDigest(env.DB,now)
-                    : {
-                        mode:'dry_run',
-                        agent_id:task.agent_id,
-                        task_id:task.id,
-                        processed_at:now.toISOString(),
-                        lead_discovery:'not_run',
-                        ai_calls:0,
-                        outbound_messages:0,
-                        summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.',
-                      };
+                    : task.task_type==='echo_draft_digest'
+                      ? await loadEchoDraftDigest(env.DB,now)
+                      : {
+                          mode:'dry_run',
+                          agent_id:task.agent_id,
+                          task_id:task.id,
+                          processed_at:now.toISOString(),
+                          lead_discovery:'not_run',
+                          ai_calls:0,
+                          outbound_messages:0,
+                          summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.',
+                        };
     const summary=task.task_type==='beacon_snapshot'
       ? 'Read-only BEACON workspace snapshot completed. No records were changed and no external services were called.'
       : task.task_type==='pulse_digest'
@@ -1779,7 +1851,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                   ? 'SCOUT source readiness scan completed from registry metadata only. No website/API was fetched and no lead was added.'
                   : task.task_type==='lens_evidence_digest'
                     ? 'LENS evidence audit completed from saved source records only. No website was fetched and no score was changed.'
-                    : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
+                    : task.task_type==='echo_draft_digest'
+                      ? 'ECHO prepared internal drafts only for active evidence-backed response permissions. No message was sent or queued.'
+                      : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
     const output=JSON.stringify({
       ...result,
       task_id:task.id,
@@ -1851,7 +1925,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
   const claimToken=crypto.randomUUID();
   const leaseUntil=new Date(scheduledAt.getTime()+120_000).toISOString();
   await env.DB.prepare(
-    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
+    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
   ).bind(claimToken,leaseUntil,nowIso).run();
   const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? ORDER BY t.priority ASC,t.run_after ASC")
     .bind(claimToken).all<TaskRow>();
@@ -1986,7 +2060,9 @@ api.post('/agents/:id/run-now', async (c) => {
                 ? 'A read-only SCOUT source-registry readiness task was queued. It does not fetch websites or APIs and does not add leads.'
                 : taskType==='lens_evidence_digest'
                   ? 'A read-only LENS evidence audit task was queued. It checks saved source review records only; it does not fetch websites or change scores.'
-                  : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
+                  : taskType==='echo_draft_digest'
+                    ? 'An internal ECHO draft-preparation task was queued. Only open inbound conversations with active evidence-backed channel permission and no prior reply qualify. Nothing is sent.'
+                    : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
   return c.json({task,note},201);
 });
 
