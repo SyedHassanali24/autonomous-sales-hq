@@ -613,13 +613,21 @@ api.post('/crm/businesses/:id/conversations/inbound', async (c) => {
   const conversationId = crypto.randomUUID();
   const messageId = crypto.randomUUID();
   const recordedAt = new Date().toISOString();
-  await c.env.DB.prepare('INSERT INTO conversations(id,business_id,contact_id,channel,status,language,created_at,updated_at) VALUES(?,?,?,? ,\'open\',?,?,?)')
-    .bind(conversationId,businessId,input.contact_id,input.channel,input.language,recordedAt,recordedAt).run();
-  await c.env.DB.prepare('INSERT INTO messages(id,conversation_id,direction,body,approval_status,created_at) VALUES(?,?,\'inbound\',?,\'not_applicable\',?)')
-    .bind(messageId,conversationId,input.body,recordedAt).run();
-  await c.env.DB.prepare("INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'inbound_conversation_recorded',?)")
-    .bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({conversation_id:conversationId,message_id:messageId,channel:input.channel,source:'manual'})).run();
-  await audit(c.env.DB,actor,'inbound_conversation_recorded','conversation',conversationId,{business_id:businessId,channel:input.channel});
+  const inboundWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO conversations(id,business_id,contact_id,channel,status,language,created_at,updated_at) SELECT ?,id,?,?,'open',?,?,? FROM businesses WHERE id=?",
+    ).bind(conversationId,input.contact_id,input.channel,input.language,recordedAt,recordedAt,businessId),
+    c.env.DB.prepare(
+      "INSERT INTO messages(id,conversation_id,direction,body,approval_status,created_at) SELECT ?,?,'inbound',?,'not_applicable',? WHERE changes() > 0",
+    ).bind(messageId,conversationId,input.body,recordedAt),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'inbound_conversation_recorded',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({conversation_id:conversationId,message_id:messageId,channel:input.channel,source:'manual'})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'inbound_conversation_recorded','conversation',conversationId,JSON.stringify({business_id:businessId,channel:input.channel})),
+  ]);
+  if ((inboundWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
   return c.json({
     conversation_id:conversationId,message_id:messageId,direction:'inbound',message_sent:false,customer_notified:false,
     handover:buildRelayHandover({business_name:business.name,channel:input.channel,body:input.body,recorded_at:recordedAt}),
