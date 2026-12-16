@@ -1091,20 +1091,27 @@ api.post('/proposals', async (c) => {
     package_name:packageRecord.name,
   };
   const id = crypto.randomUUID();
-  await c.env.DB.prepare(
-    "INSERT INTO proposals(id,business_id,status,currency,total_minor,scope_json,discovery_record_id,service_package_id,proposal_title,valid_until,delivery_days_min,delivery_days_max,payment_terms,tax_treatment_note,assumptions_json,exclusions_json,created_by_member_id,customer_request_evidence,internal_only) VALUES(?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)",
-  ).bind(
-    id,discovery.business_id,packageRecord.currency,packageRecord.price_minor,JSON.stringify(scopeSnapshot),
-    discovery.id,packageRecord.id,input.proposal_title,input.valid_until || null,
-    packageRecord.delivery_days_min,packageRecord.delivery_days_max,input.payment_terms,
-    input.tax_treatment_note,JSON.stringify(input.assumptions),JSON.stringify(input.exclusions),
-    actor.id,discovery.proposal_request_evidence.trim(),
-  ).run();
-
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'proposal_draft_created',?)",
-  ).bind(crypto.randomUUID(),discovery.business_id,actor.id,JSON.stringify({proposal_id:id,package_id:packageRecord.id,total_minor:packageRecord.price_minor,currency:packageRecord.currency})).run();
-  await audit(c.env.DB,actor,'proposal_draft_created','proposal',id,{business_id:discovery.business_id,package_id:packageRecord.id});
+  const createWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO proposals(id,business_id,status,currency,total_minor,scope_json,discovery_record_id,service_package_id,proposal_title,valid_until,delivery_days_min,delivery_days_max,payment_terms,tax_treatment_note,assumptions_json,exclusions_json,created_by_member_id,customer_request_evidence,internal_only) SELECT ?,d.business_id,'draft',sp.currency,sp.price_minor,?,d.id,sp.id,?,?,sp.delivery_days_min,sp.delivery_days_max,?,?,?,?,?,d.proposal_request_evidence,1 FROM discovery_records d JOIN service_packages sp ON sp.id=? AND sp.status='active' JOIN services s ON s.id=sp.service_id AND s.status='active' WHERE d.id=? AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8 AND sp.price_minor>0 AND sp.currency IN ('PKR','USD') AND NOT EXISTS (SELECT 1 FROM proposals existing WHERE existing.discovery_record_id=d.id AND existing.status NOT IN ('declined','expired','withdrawn'))",
+    ).bind(
+      id,JSON.stringify(scopeSnapshot),input.proposal_title,input.valid_until || null,
+      input.payment_terms,input.tax_treatment_note,JSON.stringify(input.assumptions),
+      JSON.stringify(input.exclusions),actor.id,packageRecord.id,discovery.id,
+    ),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'proposal_draft_created',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),discovery.business_id,actor.id,JSON.stringify({proposal_id:id,discovery_record_id:discovery.id,package_id:packageRecord.id})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'proposal_draft_created','proposal',id,JSON.stringify({business_id:discovery.business_id,discovery_record_id:discovery.id,package_id:packageRecord.id})),
+  ]);
+  if ((createWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({
+      error:'PROPOSAL_NOT_CREATED',
+      message:'The discovery request or active package changed, expired, or already has a proposal. Refresh readiness before retrying.',
+    },409);
+  }
   return c.json({id,status:'draft',internal_only:true,message_sent:false,customer_notified:false},201);
 });
 
