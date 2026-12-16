@@ -81,6 +81,9 @@ function agentTaskSummary(task:AgentTask):string {
   }
   try {
     const value=JSON.parse(task.output_json) as Record<string,unknown>;
+    if (task.task_type === 'orbit_queue_audit') {
+      return `${Number(value.needs_owner_review||0)} owner review · ${Number(value.expired_leases||0)} expired leases · ${Number(value.role_task_mismatches||0)} role mismatches`;
+    }
     if (task.task_type === 'echo_draft_digest') {
       return `${Number(value.total||0)} internal drafts · permission-gated · not sent`;
     }
@@ -1025,7 +1028,7 @@ export default function App() {
               <div><span>SUCCEEDED</span><b>{schedulerStatus.succeeded}</b></div>
               <div><span>FAILED</span><b>{schedulerStatus.failed}</b></div>
             </div>
-            <div className="safety-note"><ShieldCheck size={17}/><span><b>Internal-only tasks:</b> most roles run a no-side-effect heartbeat. BEACON, PULSE and CLOSER provide deterministic internal digests; RELAY provides verbatim inbound handovers; SIGNAL checks saved score consistency and evidence completeness; STUDIO checks proposal readiness without drafting; SCOUT checks source registry approval without fetching sources; LENS audits saved owner-reviewed evidence without re-fetching websites; ECHO prepares internal drafts only for active permission-backed inbound requests and never sends. No AI model calls, websites, lead discovery, emails, WhatsApp messages or customer contact.</span></div>
+            <div className="safety-note"><ShieldCheck size={17}/><span><b>Internal-only tasks:</b> most roles run a no-side-effect heartbeat. BEACON, PULSE and CLOSER provide deterministic internal digests; RELAY provides verbatim inbound handovers; SIGNAL checks saved score consistency and evidence completeness; STUDIO checks proposal readiness without drafting; SCOUT checks source registry approval without fetching sources; LENS audits saved owner-reviewed evidence without re-fetching websites; ECHO prepares internal drafts only for active permission-backed inbound requests and never sends; ORBIT audits task queues without changing them. No AI model calls, websites, lead discovery, emails, WhatsApp messages or customer contact.</span></div>
             {member?.role==='owner'&&<div className="scheduler-actions"><button className={schedulerStatus.globally_paused?'primary-button':'danger-button'} disabled={loading} onClick={()=>void toggleGlobalScheduler()}>{schedulerStatus.globally_paused?'Resume scheduler':'STOP ALL'}</button><span>{schedulerStatus.globally_paused?'Resume does not enable agents. Enable each agent separately.':'STOP ALL disables every agent and cancels queued/running tasks.'}</span></div>}
           </article>
 
