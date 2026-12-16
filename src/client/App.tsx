@@ -457,7 +457,7 @@ export default function App() {
       setContactForm({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
       setSourceForm({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
       setScoreForm({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
-      setPermissionForm({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:''});
+      setPermissionForm({contact_id:'',channel:'email',purpose:'Requested business quotation',evidence_ref:'',owner_confirmed_explicit_permission:false});
     } catch(e) { setError(e instanceof Error?e.message:'Could not load business detail.'); }
     finally { setLoading(false); }
   }
