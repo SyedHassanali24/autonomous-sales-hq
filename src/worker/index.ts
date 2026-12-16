@@ -1850,7 +1850,7 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                 : task.task_type==='scout_source_readiness_digest'
                   ? 'SCOUT source readiness scan completed from registry metadata only. No website/API was fetched and no lead was added.'
                   : task.task_type==='lens_evidence_digest'
-                    ? 'LENS evidence audit completed from saved source records only. No website was fetched and no score was changed.'
+                    ? 'LENS evidence audit completed from saved source records only. No website was fetched. No score was changed.'
                     : task.task_type==='echo_draft_digest'
                       ? 'ECHO prepared internal drafts only for active evidence-backed response permissions. No message was sent or queued.'
                       : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
