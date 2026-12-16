@@ -18,10 +18,10 @@ export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot' | 'pulse_dige
  * BEACON performs read-only workspace reporting; PULSE summarizes only
  * previously agreed follow-up dates; CLOSER summarizes saved discovery facts.
  * SIGNAL rechecks saved score arithmetic/evidence completeness; STUDIO reviews
- * explicit proposal-request readiness without creating a proposal. All five are
- * deterministic, internal and read-only.
- * Other roles remain on the inert dry-run heartbeat until their own handlers
- * and policy tests are implemented.
+ * explicit proposal-request readiness without creating a proposal; SCOUT checks
+ * the source registry; LENS audits saved evidence; ECHO drafts internally only;
+ * ORBIT audits the scheduler queue. Every task is bounded and role-specific.
+ * Unknown role/task combinations fail closed.
  */
 export function getScheduledAgentTaskType(role: string): ScheduledAgentTaskType | null {
   if (!KNOWN_AGENT_ROLES.has(role)) return null;
