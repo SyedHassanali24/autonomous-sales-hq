@@ -8,7 +8,7 @@
 
 ## Purpose
 
-Integrated PR #30 contains Worker code that reads and writes `proposals.tax_evidence_ref`. The named Preview D1 currently has application migrations `0001` through `0009`, and the `proposals.tax_evidence_ref` column is absent. The integrated Worker must not be deployed to this Preview schema until the owner explicitly approves this single Preview-only migration and its ledger checksum.
+Integrated PR #30 contains Worker code that reads and writes `proposals.tax_evidence_ref`. The named Preview D1 has the expected schema objects sampled for migrations `0003` through `0009`, but its application ledger is not clean: `0001` has a real checksum, `0003`–`0009` rows still contain the literal `pending` placeholder, and `0002` is a bootstrap migration that creates the ledger and seeds `0001` (so a separate `0002` ledger row is not expected). The `proposals.tax_evidence_ref` column is absent. The integrated Worker must not be deployed until the prior ledger checksums are reconciled under explicit approval and migration 0010 is applied and verified under a separate explicit Preview-only approval.
 
 This document is a prepared procedure. It does not grant its own authorization and must not be interpreted as approval to perform a database write or deploy a Worker.
 
@@ -40,16 +40,49 @@ Do not begin until all are true:
 4. A recovery point or documented disposable-Preview recovery plan is available.
 5. Read-only preflight confirms:
    - `schema_migrations` exists;
+   - `0001_initial` has the verified bootstrap checksum;
+   - `0003`–`0009` rows exist and each checksum is exactly `pending`;
+   - no separate `0002` row exists (expected: migration 0002 bootstraps the ledger and inserts the 0001 row);
    - `0010_proposal_tax_evidence` is absent;
    - `proposals.tax_evidence_ref` is absent;
-   - application ledger currently includes the expected prior migration rows through `0009_owner_reviewed_proposals`.
-6. Preview remains synthetic-only, owner-Access protected, with agents disabled, outbound paused and no Cron triggers.
+   - expected schema objects/columns from 0003–0009 have been sampled read-only and are present.
+6. The owner has explicitly approved the exact reconciliation of the seven existing `pending` checksums to the verified Git blob SHAs listed below. Approval for migration 0010 alone does not authorize these additional ledger writes.
+7. Preview remains synthetic-only, owner-Access protected, with agents disabled, outbound paused and no Cron triggers.
 
 If the column or ledger row already exists, stop and inspect the actual state. Do not repeat the ALTER. If the migration ledger is not at the expected state, stop and reconcile before writing.
 
+## Checksum reconciliation — separate owner approval required
+
+Read-only preflight on 16 December 2026 found these exact Preview ledger rows:
+
+| Migration | Current Preview checksum | Current Git blob SHA |
+|---|---|---|
+| 0003_access_membership | `pending` | `c63c865268d7323d3e9feb2a82775f43e714fd2a` |
+| 0004_source_registry | `pending` | `f23b6cdaff7c2ec3da1752f2908a521ffb7326c1` |
+| 0005_sale_verification_and_packages | `pending` | `30407ebe0d0bbbdd6a9df8cae5fd4cfe894d63c8` |
+| 0006_scheduler_leases_and_retries | `pending` | `1fa5fc3dd1b62c0a199471df89172dc6537974a7` |
+| 0007_manual_csv_import_provenance | `pending` | `e090db74e54715653d9caead0debb3eb815ab296` |
+| 0008_discovery_records | `pending` | `dd1793fb9adb16d364cf28aa397d61a4f78d9d1d` |
+| 0009_owner_reviewed_proposals | `pending` | `22fce502e012518d87a1954ecf12b08e54a28bad` |
+
+The schema samples found the corresponding `members`, `source_registry`, `sources`, `contact_permissions`, `service_packages`, task lease/retry columns, `lead_import_batches`, `discovery_records`, owner-reviewed `proposals`, and acceptance/payment fields in `deals`. This is a schema-shape check, not proof that the placeholder ledger checksums are trustworthy.
+
+Before migration 0010, obtain explicit owner approval for reconciling these seven rows. If approved, re-fetch the seven migration files and re-check their exact Git blob SHAs immediately before writing. Then perform seven separate conditional updates, each in this form (substitute the exact migration ID and SHA from the table):
+
+```sql
+UPDATE schema_migrations
+SET checksum = '<verified_git_blob_sha>'
+WHERE migration_id = '<exact_migration_id>'
+  AND checksum = 'pending';
+```
+
+After each update, independently SELECT that row and require exactly one matching ID/SHA. If any update changes zero rows or returns an unexpected result, stop and inspect; do not overwrite a non-pending checksum. Do not record a separate `0002` row.
+
+This reconciliation is a database write separate from adding migration 0010. It is not covered by approval for the 0010 column alone.
+
 ## Controlled execution — only after explicit approval
 
-Use Cloudflare D1 Studio against **Preview UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2` only**. Execute one statement per write; never bundle statements or target production.
+Use Cloudflare D1 Studio against **Preview UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2` only**. Execute one statement per write; never bundle statements or target production. Proceed only after the approved 0003–0009 checksum reconciliation has been independently verified.
 
 ### Write 1 — add the one column
 
@@ -121,10 +154,10 @@ After a successful Preview schema migration, obtain a separate go-ahead for inte
 ## Current recorded preflight
 
 As of 16 December 2026, fresh read-only verification showed:
-- Preview D1 ledger: migrations `0001`–`0009`; no `0010_proposal_tax_evidence` row.
-- Preview `proposals.tax_evidence_ref`: absent.
+- Preview D1 ledger: `0001_initial` plus `0003`–`0009`; no separate `0002` row (expected for the bootstrap migration); 0003–0009 checksum values remain literal `pending`; no `0010_proposal_tax_evidence` row.
+- Preview schema samples for migrations 0003–0009 are present, but `proposals.tax_evidence_ref` is absent.
 - Production D1 ledger: migrations `0001`–`0009` with actual checksums; no migration 0010.
 - Production `proposals.tax_evidence_ref`: absent.
 - All read-only checks reported `rowsWritten=0`.
 
-**Current decision: WAIT FOR THE OWNER'S EXPLICIT PREVIEW-ONLY MIGRATION APPROVAL.**
+**Current decision: WAIT FOR EXPLICIT OWNER APPROVAL TO RECONCILE PREVIEW LEDGER CHECKSUMS 0003–0009, THEN SEPARATE EXPLICIT APPROVAL FOR PREVIEW MIGRATION 0010.**
