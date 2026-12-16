@@ -81,6 +81,9 @@ function agentTaskSummary(task:AgentTask):string {
   }
   try {
     const value=JSON.parse(task.output_json) as Record<string,unknown>;
+    if (task.task_type === 'studio_readiness_digest') {
+      return `${Number(value.owner_review_candidates||0)} owner review · ${Number(value.needs_scope_clarification||0)} clarification · ${Number(value.blocked_no_active_package||0)} no package`;
+    }
     if (task.task_type === 'signal_review_digest') {
       return `${Number(value.consistent||0)} consistent · ${Number(value.needs_manual_review||0)} manual review · ${Number(value.incomplete_evidence||0)} incomplete`;
     }
