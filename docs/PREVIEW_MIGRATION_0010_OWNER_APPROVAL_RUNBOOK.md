@@ -173,3 +173,22 @@ As of 16 December 2026, fresh read-only verification showed:
 - All read-only checks reported `rowsWritten=0`.
 
 **Current decision: WAIT FOR EXPLICIT OWNER APPROVAL TO RECONCILE THE MISSING PREVIEW 0002 ROW AND PENDING CHECKSUMS 0003–0009, THEN SEPARATE EXPLICIT APPROVAL FOR PREVIEW MIGRATION 0010.**
+
+
+## Read-only migration artifact revalidation — 16 December 2026
+
+The migration files on integrated candidate commit `12c400d3d116dd90ddebcc7f9d3e3b56462a3156` were re-read from GitHub and their current Git blob SHAs compared with the values above. All nine references match:
+
+| Migration | Revalidated Git blob SHA | Result |
+|---|---|---|
+| 0002_migration_tracking | `16f353671f99ab297f7e5408ec08f127ed675b1f` | Match |
+| 0003_access_membership | `c63c865268d7323d3e9feb2a82775f43e714fd2a` | Match |
+| 0004_source_registry | `f23b6cdaff7c2ec3da1752f2908a521ffb7326c1` | Match |
+| 0005_sale_verification_and_packages | `30407ebe0d0bbbdd6a9df8cae5fd4cfe894d63c8` | Match |
+| 0006_scheduler_leases_and_retries | `1fa5fc3dd1b62c0a199471df89172dc6537974a7` | Match |
+| 0007_manual_csv_import_provenance | `e090db74e54715653d9caead0debb3eb815ab296` | Match |
+| 0008_discovery_records | `dd1793fb9adb16d364cf28aa397d61a4f78d9d1d` | Match |
+| 0009_owner_reviewed_proposals | `22fce502e012518d87a1954ecf12b08e54a28bad` | Match |
+| 0010_proposal_tax_evidence | `6c66ece7007e3283ccb6b5cadc6769c74d69cc67` | Match |
+
+This check validates repository artifacts only. It did not connect to Cloudflare D1, inspect or change the live Preview ledger, run SQL, deploy a Worker, or authorize either database approval step. Re-fetch and compare the exact migration blobs again immediately before any separately approved Preview write.
