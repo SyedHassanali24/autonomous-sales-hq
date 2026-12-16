@@ -67,6 +67,8 @@ describe('scheduler and dry-run control audit atomicity', () => {
     expect(worker).toContain("t.task_type='relay_handover_digest' AND a.role='conversations'");
     expect(worker).toContain("task.task_type==='signal_review_digest'");
     expect(worker).toContain("t.task_type='signal_review_digest' AND a.role='qualification'");
+    expect(worker).toContain("task.task_type==='studio_readiness_digest'");
+    expect(worker).toContain("t.task_type='studio_readiness_digest' AND a.role='proposals'");
     expect(worker).toContain("mode:'internal_only'");
   });
 });
@@ -134,6 +136,7 @@ describe('STOP ALL prevents late scheduler and manual task enqueue', () => {
     expect(runNowRoute).toContain("taskType==='closer_digest'");
     expect(runNowRoute).toContain("taskType==='relay_handover_digest'");
     expect(runNowRoute).toContain("taskType==='signal_review_digest'");
+    expect(runNowRoute).toContain("taskType==='studio_readiness_digest'");
     expect(runNowRoute).toContain("setting_key='agents_globally_paused' AND value_json='false'");
     expect(runNowRoute).toContain("WHERE id=? AND enabled=1 AND status='dry_run'");
     expect(runNowRoute).toContain("error:'SCHEDULER_OR_AGENT_PAUSED'");
