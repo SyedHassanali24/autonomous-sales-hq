@@ -4,8 +4,8 @@
 **Pull request:** #27  
 **Current state:** Draft / not merged / not deployed to production  
 **Preview state:** Isolated native Cloudflare Preview deployment #5 succeeded for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (Preview workflow run #6 / GitHub run `49737066217`, 16 December 2026).  
-**Latest branch head:** `18b6bc6854211dc870e15d438e333025fdcb1e95`. The two commits after Preview deployment #5 (`de87b40` and `18b6bc6`) add tests only; no application code/assets/config changed after deployment #5. The deployed App.tsx and shared owner-only role guard match the branch source.  
-**Automated CI:** PASS on latest branch head `18b6bc6854211dc870e15d438e333025fdcb1e95` (push run #49737194655 / run #357 and pull_request run #49737204198 / run #358; type-check, unit tests and Cloudflare build all succeeded).  
+**Latest branch head:** `41aafb1bada8e1fc92906afc99b6a4923ffab242`. Seven commits after Preview deployment #5 were compared against deployed app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`; the changed paths are QA/deployment documentation and tests only. No application source, static assets, or Cloudflare config changed. The deployed App.tsx and shared owner-only role guard therefore match the current branch source.  
+**Automated CI:** PASS on latest branch head `41aafb1bada8e1fc92906afc99b6a4923ffab242` (push run #49738636887 and pull_request run #49738642881; type-check, unit tests and Cloudflare build all succeeded).  
 **Manual QA:** NOT YET RUN.
 
 ## Independent Cloudflare verification — 16 December 2026
@@ -25,13 +25,13 @@
 - Live Cloudflare Preview deployment #5 confirms `APP_ENV=preview`, Preview-only Access audience `3a560b8d…`, and `DB` bound to the dedicated Preview D1 UUID above.
 - Cloudflare Access application `Autonomous Sales HQ Previews — Owner Only` uses destination type `preview_worker` and has an Allow policy for the workspace owner identity only.
 - Read-only Preview D1 audit confirms 30 migrated tables and zero rows in businesses, contacts, contact_permissions, discovery_records, deals, proposals and tasks. The only member row is the active owner membership used for the owner-only Preview workspace.
-- The latest two commits after deployed app source #5 change tests only; the current branch head includes the same App.tsx, shared role guard, Worker, Preview config and static assets deployed by Preview #5.
+- Seven commits after deployed app source #5 change QA/deployment documentation and tests only; the current branch head includes the same App.tsx, shared role guard, Worker, Preview config and static assets deployed by Preview #5.
 
 ## Automated validation evidence
 
-- Latest branch-head CI push run #49737194655 (#357) and pull_request run #49737204198 (#358): success. Both jobs completed type-check, unit tests and Cloudflare build successfully.
+- Latest branch-head CI push run #49738636887 and pull_request run #49738642881: success. Both jobs completed type-check, unit tests and Cloudflare build successfully.
 - Preview deployment workflow run #6 (`49737066217`) for `44565cac56fd22c2099d9d579de54b7ee0fc1977`: success; Cloudflare Preview deployment number is #5 (`b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`). Cloudflare API readback confirms this is the latest Preview deployment.
-- CI for deployed app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`: success (type-check, unit tests and Cloudflare build via Preview workflow run #6); latest branch-head CI including added tests also passed in runs #357 and #358.
+- CI for deployed app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`: success (type-check, unit tests and Cloudflare build via Preview workflow run #6); latest branch-head CI including added tests also passed in push run #49738636887 and PR run #49738642881.
 
 ## Manual checks still required
 
