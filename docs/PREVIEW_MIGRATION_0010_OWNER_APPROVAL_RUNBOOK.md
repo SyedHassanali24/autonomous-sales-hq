@@ -34,7 +34,7 @@ Expected schema change:
 
 Do not begin until all are true:
 
-1. The owner has explicitly approved the exact operation: **apply migration 0010 to isolated Preview D1 UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`, record the verified checksum, and verify the result**.
+1. The owner has explicitly approved the **Preview-only ledger reconciliation** for UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`: insert the missing 0002 row and replace the seven 0003–0009 `pending` hashes with the verified Git blob SHAs.
 2. The target name and UUID are independently read back in Cloudflare and match the Preview D1 above. Never infer a target from a saved dropdown or prior session.
 3. The exact source migration file is re-read from the approved PR/merged commit and its Git blob SHA is verified.
 4. A recovery point or documented disposable-Preview recovery plan is available.
@@ -46,7 +46,7 @@ Do not begin until all are true:
    - `0010_proposal_tax_evidence` is absent;
    - `proposals.tax_evidence_ref` is absent;
    - expected schema objects/columns from 0003–0009 have been sampled read-only and are present.
-6. The owner has explicitly approved reconciling all eight pre-0010 ledger records: insert the missing `0002_migration_tracking` row and replace the seven `pending` checksums for `0003`–`0009` with the verified Git blob SHAs below. Approval for migration 0010 alone does not authorize these additional ledger writes.
+6. After the ledger has been reconciled and independently verified, the owner has separately and explicitly approved **migration 0010**: add the one `tax_evidence_ref` column and record the exact 0010 Git blob SHA. Approval for ledger reconciliation does not authorize this schema change; approval for migration 0010 does not authorize reconciliation of prior rows.
 7. Preview remains synthetic-only, owner-Access protected, with agents disabled, outbound paused and no Cron triggers.
 
 If the column or ledger row already exists, stop and inspect the actual state. Do not repeat the ALTER. If the migration ledger is not at the expected state, stop and reconcile before writing.
@@ -93,7 +93,7 @@ This reconciliation is a database write separate from adding migration 0010. It 
 
 ## Controlled execution — only after explicit approval
 
-Use Cloudflare D1 Studio against **Preview UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2` only**. Execute one statement per write; never bundle statements or target production. Proceed only after the approved 0003–0009 checksum reconciliation has been independently verified.
+Use Cloudflare D1 Studio against **Preview UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2` only**. Execute one statement per write; never bundle statements or target production. Proceed only after the approved 0002 + 0003–0009 ledger reconciliation has been independently verified and the separate migration 0010 approval is recorded.
 
 ### Write 1 — add the one column
 
@@ -145,7 +145,8 @@ Expected: exactly one correctly defined column. Record the timestamp, Preview UU
 
 ## Failure handling
 
-- If Write 1 succeeds but Write 2 fails, stop. Do not repeat Write 1. Inspect the column and ledger, preserve evidence, then reconcile the single missing ledger row only after confirming the exact checksum and target database.
+- If the 0002 insert succeeds but a subsequent 0003–0009 checksum update fails, stop; inspect every row read-only and reconcile only with explicit owner approval. Do not repeat a successful insert blindly.
+- If the 0010 column ALTER succeeds but its ledger INSERT fails, stop. Do not repeat the ALTER. Inspect the column and ledger read-only, preserve evidence, then reconcile only the one missing 0010 ledger row after confirming the exact SHA and target database.
 - If any response is uncertain, use read-only inspection before any retry.
 - If the ledger row exists with a different checksum, stop. Do not overwrite it silently.
 - If any command targets production UUID `dfbfb388-1e4a-454c-975f-9d66e3dc8428`, cancel and do not execute it.
