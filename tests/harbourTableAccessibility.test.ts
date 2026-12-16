@@ -5,7 +5,7 @@ const css = readFileSync(new URL('../src/client/harbour-table-demo.css', import.
 
 function customColor(name: string): string {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = css.match(# remove wrong word boundary(#[0-9a-fA-F]{6})\\s*;`));
+  const match = css.match(new RegExp(`${escaped}:\\s*(#[0-9a-fA-F]{6})\\s*;`));
   if (!match) throw new Error(`Missing CSS color token: ${name}`);
   return match[1].toLowerCase();
 }
