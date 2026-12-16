@@ -122,3 +122,8 @@ Draft PR #30 now maps the `sales_support` role to `closer_digest`. It reads only
 ## RELAY inbound handover digest — 16 December 2026
 
 Draft PR #30 now maps `conversations` to `relay_handover_digest`. The task reads only the latest inbound message per open conversation, retains the exact message body verbatim, and creates a human-review handover record in task history. It does not infer intent, urgency or consent, and it sends no reply or notification. The role remains disabled; global pause remains on.
+
+
+## SIGNAL saved-score consistency digest — 16 December 2026
+
+Draft PR #30 now maps the `qualification` role to `signal_review_digest`. It reads only the latest stored lead score per business, recalculates the deterministic weighted score from its stored factors, checks priority consistency, and counts complete user-entered evidence notes. Mismatched/incomplete records are flagged for human review. It does not create a new score, change CRM priority, verify the underlying evidence, or infer buying intent or marketing permission. The role remains disabled; the global pause remains on.
