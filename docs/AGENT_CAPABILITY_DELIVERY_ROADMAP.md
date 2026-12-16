@@ -133,7 +133,7 @@ The first-sale metrics are SELECT-only and are not a readiness approval. A recor
 
 The owner-only Agency Profile form now includes an optional legal-name field, blank by default. It accepts only a value entered by the owner, stores no assumed legal identity, and every profile save keeps `identity_verified=0` until a separate evidence-verification process is completed.
 
-BEACON and the legal-name form are part of draft, unmerged PR #30. Latest application/test head is `32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c`; CI #479 (`49760354962`) passed **31 test files / 175 tests**, Worker/TypeScript type-check and Cloudflare build. Current docs head `2a0d2bd69087c5c37ee2b73404884b3e9f022107` passed CI #481 (`49760660064`) with 31 test files / 175 tests and the same build/type-check gates.
+BEACON and the legal-name form are part of draft, unmerged PR #30. Latest application/test head is `32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c`; CI #479 (`49760354962`) passed **31 test files / 175 tests**, Worker/TypeScript type-check and Cloudflare build. Current docs head `4a3844673c1b9a0a412eafd4d2329369782efced` passed CI #484 (`49761301614`) with 31 test files / 175 tests and the same build/type-check gates.
 
 ### Still pending in Stage A
 
