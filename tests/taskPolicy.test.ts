@@ -66,6 +66,8 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('proposals', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('research', 'scout_source_readiness_digest')).toBe(false);
     expect(isAllowedAgentTask('lead_discovery', 'studio_readiness_digest')).toBe(false);
+    expect(isAllowedAgentTask('research', 'scout_source_readiness_digest')).toBe(false);
+    expect(isAllowedAgentTask('lead_discovery', 'lens_evidence_digest')).toBe(false);
     expect(isAllowedAgentTask('lead_discovery', 'lens_evidence_digest')).toBe(false);
     expect(isAllowedAgentTask('research', 'scout_source_readiness_digest')).toBe(false);
   });
