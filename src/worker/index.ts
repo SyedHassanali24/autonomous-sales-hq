@@ -884,14 +884,24 @@ api.post('/crm/businesses/:id/score', async (c) => {
   const id = crypto.randomUUID();
   const evidenceNotes = Object.fromEntries(fields.map(field => [field, String((evidence as Record<string,unknown>)[field]).trim()]));
   const explanation = 'Weighted research-fit score: need fit 30%, business potential 25%, observable digital gap 20%, contactability 15%, market fit 10%. Evidence notes are user-entered and are not independently verified. Contactability is not marketing consent. This score is not verified buying intent.';
-  await c.env.DB.prepare(
-    'INSERT INTO lead_scores(id,business_id,score,priority,factors_json,explanation) VALUES(?,?,?,?,?,?)',
-  ).bind(id,businessId,score,priority,JSON.stringify({scores:factors,evidence:evidenceNotes}),explanation).run();
-  await c.env.DB.prepare('UPDATE businesses SET priority=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(priority,businessId).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'lead_scored',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({score,priority,factors,evidence:evidenceNotes})).run();
-  await audit(c.env.DB,actor,'lead_scored','business',businessId,{score,priority,evidence_factor_count:fields.length});
+  const factorSnapshot = JSON.stringify({scores:factors,evidence:evidenceNotes});
+  const eventId = crypto.randomUUID();
+  const eventPayload = JSON.stringify({score,priority,factors,evidence:evidenceNotes});
+  const scoreWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      'INSERT INTO lead_scores(id,business_id,score,priority,factors_json,explanation) SELECT ?,id,?,?,?,? FROM businesses WHERE id=?',
+    ).bind(id,score,priority,factorSnapshot,explanation,businessId),
+    c.env.DB.prepare(
+      'UPDATE businesses SET priority=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes() > 0',
+    ).bind(priority,businessId),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'lead_scored',? WHERE changes() > 0",
+    ).bind(eventId,businessId,actor.id,eventPayload),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'lead_scored','business',businessId,JSON.stringify({score,priority,evidence_factor_count:fields.length})),
+  ]);
+  if ((scoreWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
   return c.json({score,priority,factors,evidence:evidenceNotes,explanation},201);
 });
 
