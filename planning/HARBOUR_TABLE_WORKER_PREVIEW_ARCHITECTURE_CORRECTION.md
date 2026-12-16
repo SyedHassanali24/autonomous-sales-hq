@@ -140,3 +140,22 @@ The workflow-filter commit `eecb5c987958ec0acd1069ace8bf7305abe277e6` was deploy
 - Latest deployed environment again reports `APP_ENV=preview`, the dedicated Preview D1 ID and the Preview-only Access audience.
 
 The latest Preview deployment workflow succeeded, and CI passed on the same commit for push and pull_request events. The Preview workflow now skips planning-only edits; CI still runs on documentation changes.
+
+
+## Latest native Preview #5 and access reconciliation — 16 December 2026
+
+A further source/Cloudflare reconciliation was completed after role-guard changes:
+
+- The app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` deployed as named Harbour Table Preview #5 (Preview workflow run #6, GitHub Actions run `49737066217`; deployment ID `b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`).
+- Stable URL remains `https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`; unique deployment URL is `https://b3bbbdeb-autonomous-sales-hq.eastwala12.workers.dev`.
+- Cloudflare's native Preview API confirms `APP_ENV=preview`, D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`, and Preview Access audience `3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b`.
+- Preview Access app `e7224ed0-99dc-4da3-a88d-171a4a8a3a16` has one `preview_worker` destination and one Allow policy for the owner identity email. A Cloudflare policy-test endpoint call could not be completed because the API returned `invalid_user_id`; policy configuration is confirmed, but actual identity allow/deny is NOT tested.
+- The parent Worker's generic version-preview URL (observed from Worker architecture) is not the named Harbour Table native Preview. It shows production D1 binding and must not be used for Harbour Table QA. Use only the named Preview hostname after owner login.
+- Read-only Preview D1 audit after deployment #5 found no business/contact/permission/discovery/deal/proposal/task records; one owner membership remains. Query metadata reports `rowsWritten=0`.
+- The Preview source has no scheduled trigger in `cloudflare.config.ts` when `isPreview` is true. Preview deployment metadata returned bindings/env/assets but not an independent schedule field; record this as source-config assurance, not a direct per-Preview trigger API test.
+- Latest branch head `18b6bc6854211dc870e15d438e333025fdcb1e95` passed CI push run #357 (`49737194655`) and pull_request run #358 (`49737204198`). These two test-only commits follow deployed Preview #5; app source/config/assets are unchanged after deployment #5.
+- The unauthenticated Preview URL could not be opened by the external web fetch tool. This is not evidence of an Access denial. Manual owner login and a non-owner denial test are still required.
+
+### Current decision
+
+Keep PR #27 draft. No owner/non-owner login, browser responsive/accessibility, browser network inspection, or dashboard regression check is marked PASS. No production Worker, production D1, production Access policy, route, schedule, customer data, or AFSANA resource was changed in this work.
