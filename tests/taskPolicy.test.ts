@@ -12,6 +12,11 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('follow_up', 'pulse_digest')).toBe(true);
   });
 
+  it('maps SIGNAL qualification to a read-only score review digest', () => {
+    expect(getScheduledAgentTaskType('qualification')).toBe('signal_review_digest');
+    expect(isAllowedAgentTask('qualification', 'signal_review_digest')).toBe(true);
+  });
+
   it('maps RELAY conversations to a verbatim owner-review handover digest', () => {
     expect(getScheduledAgentTaskType('conversations')).toBe('relay_handover_digest');
     expect(isAllowedAgentTask('conversations', 'relay_handover_digest')).toBe(true);
@@ -44,6 +49,8 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('analytics', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('outreach', 'relay_handover_digest')).toBe(false);
     expect(isAllowedAgentTask('conversations', 'closer_digest')).toBe(false);
+    expect(isAllowedAgentTask('qualification', 'closer_digest')).toBe(false);
+    expect(isAllowedAgentTask('sales_support', 'signal_review_digest')).toBe(false);
     expect(isAllowedAgentTask('qualification', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('sales_support', 'signal_review_digest')).toBe(false);
   });
