@@ -119,9 +119,12 @@ describe('Live Agent Office accessibility structure', () => {
     expect(markup).toContain('role="list" aria-label="Right office desks"');
     expect(markup).toContain('role="group" aria-label="Shared work table"');
     expect(markup).toContain('role="listitem"');
+    expect(markup).toContain('role="group" aria-label="Agent status legend"');
   });
 
-  it('does not make the entire floor a continuously announced live region', () => {
-    expect(markup).not.toContain('aria-live="polite"');
+  it('announces sync freshness without repeatedly announcing the whole floor', () => {
+    const floorTag = markup.match(/<div className="office-floor"[^>]*>/)?.[0] ?? '';
+    expect(floorTag).not.toContain('aria-live');
+    expect(markup).toContain('aria-live="polite" aria-atomic="true"');
   });
 });
