@@ -1627,7 +1627,8 @@ api.get('/agents/beacon/report', async (c) => {
   const db=c.env.DB;
   const [
     businessTotal,businessStages,discoveries,proposalStages,dealStages,verifiedRevenue,
-    taskStages,runStages,agentTotals,activePackages,activeServices,
+    taskStages,runStages,agentTotals,activePackages,activeServices,agencyProfile,
+    confirmedDiscoveries,proposalCount,acceptedProjects,
   ]=await Promise.all([
     db.prepare('SELECT COUNT(*) AS total FROM businesses').first<{total:number}>(),
     db.prepare('SELECT pipeline_stage AS stage,COUNT(*) AS total FROM businesses GROUP BY pipeline_stage ORDER BY pipeline_stage').all<{stage:string;total:number}>(),
@@ -1640,6 +1641,10 @@ api.get('/agents/beacon/report', async (c) => {
     db.prepare('SELECT COUNT(*) AS total, SUM(CASE WHEN enabled=1 THEN 1 ELSE 0 END) AS enabled FROM agents').first<{total:number;enabled:number}>(),
     db.prepare("SELECT COUNT(*) AS total FROM service_packages WHERE status='active'").first<{total:number}>(),
     db.prepare("SELECT COUNT(*) AS total FROM services WHERE status='active'").first<{total:number}>(),
+    db.prepare('SELECT legal_name,identity_verified FROM agency_profile WHERE id=1').first<{legal_name:string|null;identity_verified:number}>(),
+    db.prepare("SELECT COUNT(*) AS total FROM discovery_records WHERE decision_maker_status='confirmed'").first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM proposals').first<{total:number}>(),
+    db.prepare("SELECT COUNT(*) AS total FROM deals WHERE status IN ('pending_payment','won') AND customer_acceptance_ref IS NOT NULL AND length(trim(customer_acceptance_ref))>=8").first<{total:number}>(),
   ]);
   return c.json({
     agent:'BEACON',
@@ -1652,6 +1657,20 @@ api.get('/agents/beacon/report', async (c) => {
     execution:{tasks_by_status:taskStages.results||[],agent_runs_by_status:runStages.results||[]},
     agents:{total:agentTotals?.total||0,enabled:agentTotals?.enabled||0},
     catalog:{active_services:activeServices?.total||0,active_packages:activePackages?.total||0},
+    first_sale:{
+      setup:{
+        legal_name_present:!!agencyProfile?.legal_name?.trim(),
+        legal_identity_verified:agencyProfile?.identity_verified===1 && !!agencyProfile?.legal_name?.trim(),
+        active_services:activeServices?.total||0,
+        active_packages:activePackages?.total||0,
+      },
+      milestones:{
+        confirmed_discoveries:confirmedDiscoveries?.total||0,
+        proposals_created:proposalCount?.total||0,
+        accepted_projects:acceptedProjects?.total||0,
+        verified_paid_deals:verifiedRevenue.results?.reduce((sum,item)=>sum+item.deals,0)||0,
+      },
+    },
     notes:[
       'Revenue includes only deals marked won with owner-verified payment status.',
       'This report performs database reads only; it does not enqueue tasks, call AI, access external sources or contact customers.',
