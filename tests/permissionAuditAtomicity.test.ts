@@ -41,3 +41,24 @@ describe('contact permission evidence audit atomicity', () => {
     expect(withdrawRoute).not.toContain('await audit(c.env.DB,actor,\'contact_permission_withdrawn\'');
   });
 });
+
+
+describe('contact creation audit atomicity', () => {
+  const contactRoute = routeBlock(
+    "api.post('/crm/businesses/:id/contacts'",
+    "api.post('/crm/businesses/:id/sources'",
+  );
+
+  it('creates the contact, lead event and audit entry in one conditional D1 batch', () => {
+    expect(contactRoute).toContain('contactWrites = await c.env.DB.batch([');
+    expect(contactRoute).toContain('INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) SELECT ?,id,?,?,?,?,? FROM businesses WHERE id=?');
+    expect(contactRoute).toContain("'contact_added',? WHERE changes() > 0");
+    expect(contactRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
+    expect(contactRoute).toContain('contact_permission:\'unknown\'');
+  });
+
+  it('never infers permission from adding a contact record', () => {
+    expect(contactRoute).toContain("contact_permission:'unknown'");
+    expect(contactRoute).toContain('if ((contactWrites[0]?.meta?.changes ?? 0) === 0)');
+  });
+});
