@@ -1138,17 +1138,24 @@ api.post('/proposals/:id/approve', async (c) => {
   const approvalNote = validateProposalApprovalNote(body.approval_note);
   if (!approvalNote) return c.json({error:'OWNER_APPROVAL_NOTE_REQUIRED'},400);
 
-  await c.env.DB.prepare(
-    "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft'",
-  ).bind(taxReview.tax_treatment_note,taxReview.tax_evidence_ref,actor.id,approvalNote,id).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'proposal_approved_internally',?)",
-  ).bind(crypto.randomUUID(),proposal.business_id,actor.id,JSON.stringify({proposal_id:id,internal_only:true})).run();
-  await audit(c.env.DB,actor,'proposal_approved_internally','proposal',id,{
-    business_id:proposal.business_id,
-    tax_evidence_ref:taxReview.tax_evidence_ref,
-    tax_evidence_reviewed:true,
-  });
+  const approvalWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft'",
+    ).bind(taxReview.tax_treatment_note,taxReview.tax_evidence_ref,actor.id,approvalNote,id),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'proposal_approved_internally',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),proposal.business_id,actor.id,JSON.stringify({proposal_id:id,internal_only:true,tax_evidence_ref:taxReview.tax_evidence_ref})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'proposal_approved_internally','proposal',id,JSON.stringify({
+      business_id:proposal.business_id,
+      tax_evidence_ref:taxReview.tax_evidence_ref,
+      tax_evidence_reviewed:true,
+    })),
+  ]);
+  if ((approvalWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({error:'PROPOSAL_APPROVAL_RACE',message:'This proposal is no longer a draft. Refresh it before trying again.'},409);
+  }
   return c.json({success:true,status:'approved',internal_only:true,message_sent:false,customer_notified:false});
 });
 
