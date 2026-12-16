@@ -249,6 +249,8 @@
 .office-live-meta{display:grid;justify-items:end;gap:6px}
 .office-live-meta small{color:#8290a8;font-size:9px}
 .office-live-pill{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(85,201,165,.28);background:rgba(85,201,165,.07);color:#85d9ba;border-radius:999px;padding:6px 9px;font-size:8px;font-weight:750;letter-spacing:.8px;white-space:nowrap}
+.office-live-pill.is-stale{border-color:rgba(231,189,100,.35);background:rgba(231,189,100,.08);color:#e7bd64}
+.office-live-pill.is-stale i{background:#e7bd64;box-shadow:0 0 0 4px rgba(231,189,100,.12)}
 .office-live-pill i,.office-floor-note-dot{width:7px;height:7px;border-radius:50%;background:#55c9a5;box-shadow:0 0 0 4px rgba(85,201,165,.12)}
 .office-floor{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,.72fr) minmax(0,1fr);gap:12px;align-items:stretch;margin-top:16px;padding:14px;border:1px solid #29364d;border-radius:12px;background:linear-gradient(rgba(139,124,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(139,124,255,.035) 1px,transparent 1px),#091321;background-size:26px 26px}
 .office-desk-column{display:grid;align-content:center;gap:10px;min-width:0}
