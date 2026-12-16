@@ -36,3 +36,18 @@ describe('team member audit atomicity', () => {
     expect(createMember).not.toMatch(/sendInvite|sendEmail|sendMessage|fetch\s*\(/i);
   });
 });
+
+
+describe('agency profile update audit atomicity', () => {
+  const agencyRouteStart = worker.indexOf("api.patch('/agency/profile'");
+  const agencyRouteEnd = worker.indexOf("api.get('/services'", agencyRouteStart);
+  const agencyRoute = worker.slice(agencyRouteStart, agencyRouteEnd);
+
+  it('commits agency profile upsert and audit row in one D1 batch', () => {
+    expect(agencyRoute).toContain('await c.env.DB.batch([');
+    expect(agencyRoute).toContain('INSERT INTO agency_profile');
+    expect(agencyRoute).toContain("identity_verified=0");
+    expect(agencyRoute).toContain("VALUES (?,?,?,?,?,?)");
+    expect(agencyRoute).toContain("'agency_profile_updated','agency_profile','1'");
+  });
+});
