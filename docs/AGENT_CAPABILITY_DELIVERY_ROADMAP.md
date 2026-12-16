@@ -14,7 +14,7 @@ Workspace settings:
 - automation_mode = assisted
 - default timezone = Asia/Karachi
 
-The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest from recorded customer-agreed dates; sales_support runs deterministic closer_digest from saved discovery facts; conversations runs relay_handover_digest from manually recorded inbound messages; qualification runs signal_review_digest to inspect existing score arithmetic/evidence completeness; and proposals runs studio_readiness_digest from explicitly requested discoveries and active packages. The other four roles (ORBIT, SCOUT, LENS and ECHO) remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
+The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest from recorded customer-agreed dates; sales_support runs deterministic closer_digest from saved discovery facts; conversations runs relay_handover_digest from manually recorded inbound messages; qualification runs signal_review_digest to inspect existing score arithmetic/evidence completeness; proposals runs studio_readiness_digest from explicitly requested discoveries and active packages; and lead_discovery runs scout_source_readiness_digest against the owner-reviewed source registry. ORBIT, LENS and ECHO remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
 
 ## Design principles
 
@@ -140,7 +140,7 @@ BEACON and the legal-name form are part of draft, unmerged PR #30. Latest applic
 BEACON is the first bounded capability, not a completed agent engine. Six roles now have bounded internal-only handlers, while ORBIT, SCOUT, LENS and ECHO remain dry-run-only. The following are not implemented/approved as operational agents:
 - ORBIT dependency-aware task orchestration and handoffs.
 - Automatic SIGNAL rescoring remains pending; the current SIGNAL task only audits the latest stored score for consistency/evidence completeness.
-- Role-specific handlers beyond the six bounded internal task types (ORBIT orchestration, SCOUT discovery, LENS research, and ECHO drafting remain gated).
+- Role-specific handlers beyond the seven bounded internal task types (ORBIT orchestration, SCOUT actual discovery, LENS research, and ECHO drafting remain gated).
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
 
 ### Actual runtime state — unchanged
@@ -178,14 +178,15 @@ These changes are code and tests in draft PR #30 only. No live CRM data, Preview
 
 ### Role-aware internal scheduled handlers — implemented in draft PR #30
 
-- `analytics` maps to `beacon_snapshot`; `follow_up` maps to `pulse_digest`; `sales_support` maps to `closer_digest`; `conversations` maps to `relay_handover_digest`. The remaining six roles stay on the inert `dry_run` heartbeat.
+- `analytics` maps to `beacon_snapshot`; `follow_up` maps to `pulse_digest`; `sales_support` maps to `closer_digest`; `conversations` maps to `relay_handover_digest`; `qualification` maps to `signal_review_digest`; `proposals` maps to `studio_readiness_digest`; and `lead_discovery` maps to `scout_source_readiness_digest`. ORBIT, LENS and ECHO remain on the inert `dry_run` heartbeat.
 - The shared BEACON report builder performs SELECT-only queries and is reused by both the authenticated Analytics endpoint and the scheduled/manual task handler.
 - The PULSE digest reads only the latest discovery record per business and its recorded follow-up date and next step. It labels upcoming, due-today and overdue items; it does not invent dates, create extra reminders or notify a customer.
 - The CLOSER digest reads only each business's latest saved discovery record and uses the deterministic `buildCloserSummary` helper to highlight recorded facts, unknown fields and safe next-step suggestions. It does not infer buying intent, budget or consent, and does not create a proposal.
 - The RELAY digest reads the latest inbound message in each open conversation, preserves the body verbatim, and labels it as owner-review-required. It does not interpret intent/urgency, reply, notify or grant consent.
 - The SIGNAL review reads only the latest stored score per business, recalculates the deterministic weighted total, checks priority consistency and counts evidence notes without rewriting the stored score or CRM priority.
 - The STUDIO digest reads only explicit proposal requests from confirmed decision-makers and currently active packages, and flags missing need/scope/request evidence. It never selects a package, creates a quote or draft, or sends a proposal.
-- BEACON, PULSE, CLOSER, RELAY, SIGNAL and STUDIO outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
+- The SCOUT readiness task reads only Source Registry metadata and identifies owner-reviewed documented APIs with HTTPS terms and quotas. It does not fetch any source or discover leads.
+- All seven task outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
 - The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits each task type only for its mapped role; unknown role/task combinations fail closed.
 - Manual Run now uses the same role mapping and idempotency; it does not bypass owner-only controls.
 - The scheduler remains internal-only: no AI provider, external website fetch, lead discovery, outbound message or customer contact was added.
@@ -196,5 +197,5 @@ This is the first bounded role-specific handler, not a completed agent engine. I
 
 - ORBIT dependency-aware task orchestration and handoffs.
 - SIGNAL evidence-bound rescore handler.
-- Role-specific handlers for ORBIT, LENS and ECHO; the SCOUT source-registry readiness digest is implemented but does not conduct discovery. All seven internal handlers still need browser QA before any role activation.
+- Role-specific handlers for ORBIT, LENS and ECHO; the SCOUT source-registry readiness digest is implemented but does not conduct discovery. All seven bounded internal handlers still need browser QA before any role activation.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
