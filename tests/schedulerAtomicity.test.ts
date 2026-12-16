@@ -58,3 +58,27 @@ describe('scheduler and dry-run control audit atomicity', () => {
     expect(worker).toContain("mode:'dry_run_only'");
   });
 });
+
+
+describe('dry-run task and agent-run transition consistency', () => {
+  const runStart = worker.indexOf('async function runDryRunTask');
+  const runEnd = worker.indexOf('async function runScheduler', runStart);
+  const runTask = worker.slice(runStart, runEnd);
+
+  it('commits task success and agent-run success in the same batch', () => {
+    expect(runTask).toContain("await env.DB.batch([");
+    expect(runTask).toContain("UPDATE tasks SET status='succeeded'");
+    expect(runTask).toContain("UPDATE agent_runs SET status=CASE WHEN changes() > 0 THEN 'succeeded'");
+  });
+
+  it('does not record success when STOP ALL has already cancelled the task', () => {
+    expect(runTask).toContain("WHEN (SELECT status FROM tasks WHERE id=?)='cancelled' THEN 'cancelled'");
+    expect(runTask).toContain('STOP ALL cancelled the task before completion.');
+  });
+
+  it('commits retry/failure task state and run history together', () => {
+    expect(runTask).toContain('const runStatus = retryable ?');
+    expect(runTask).toContain("UPDATE agent_runs SET status=CASE WHEN changes() > 0 THEN ?");
+    expect(runTask).toContain('STOP ALL cancelled the task before failure handling.');
+  });
+});
