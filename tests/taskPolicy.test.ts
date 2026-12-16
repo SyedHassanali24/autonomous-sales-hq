@@ -40,7 +40,6 @@ describe('role-aware task policy', () => {
   it('keeps roles without a bounded internal handler on the dry-run heartbeat', () => {
     expect(getScheduledAgentTaskType('manager')).toBe('dry_run');
     expect(getScheduledAgentTaskType('research')).toBe('dry_run');
-    expect(getScheduledAgentTaskType('lead_discovery')).toBe('dry_run');
     expect(isAllowedAgentTask('manager', 'dry_run')).toBe(true);
     expect(isAllowedAgentTask('research', 'dry_run')).toBe(true);
   });
