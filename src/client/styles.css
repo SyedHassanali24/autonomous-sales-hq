@@ -265,13 +265,13 @@
 .office-state--queued{border-color:rgba(231,189,100,.3);color:#e7bd64;background:rgba(231,189,100,.06)}
 .office-state--paused{border-color:#344158;color:#8592a8;background:rgba(120,135,158,.06)}
 .office-state--standby{border-color:rgba(109,169,255,.25);color:#8db9f3;background:rgba(109,169,255,.05)}
-.office-motion-track{position:relative;height:4px;margin:11px 2px 8px;border-radius:999px;background:#202c40;overflow:hidden}
-.office-motion-track i{position:absolute;top:0;left:7%;width:18px;height:4px;border-radius:999px;background:var(--office-accent);opacity:.38}
+.office-motion-track{position:relative;height:30px;margin:7px 2px 4px;border-radius:999px;background:linear-gradient(90deg,#202c40,#26354a 50%,#202c40);overflow:hidden}
+.office-motion-track i{position:absolute;top:2px;left:7%;display:grid;place-items:center;width:25px;height:25px;border:1px solid color-mix(in srgb,var(--office-accent) 65%,transparent);border-radius:50%;background:color-mix(in srgb,var(--office-accent) 18%,#101a2b);color:var(--office-accent);font-size:7px;font-style:normal;font-weight:850;opacity:.45}
 .office-station--right .office-motion-track i{left:auto;right:7%}
-.office-station--working .office-motion-track i{opacity:1;box-shadow:0 0 10px var(--office-accent);animation:office-agent-walk-left 1.7s ease-in-out infinite alternate}
+.office-station--working .office-motion-track i{opacity:1;box-shadow:0 0 13px color-mix(in srgb,var(--office-accent) 35%,transparent);animation:office-agent-walk-left 1.7s ease-in-out infinite alternate}
 .office-station--working.office-station--right .office-motion-track i{animation-name:office-agent-walk-right}
-@keyframes office-agent-walk-left{from{left:7%}to{left:88%}}
-@keyframes office-agent-walk-right{from{right:7%}to{right:88%}}
+@keyframes office-agent-walk-left{from{left:7%}to{left:calc(100% - 32px)}}
+@keyframes office-agent-walk-right{from{right:7%}to{right:calc(100% - 32px)}}
 .office-station-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#8290a8;font-size:8px}
 .office-station-foot small{color:var(--office-accent);font-size:8px;text-transform:uppercase;white-space:nowrap}
 .office-shared-area{display:grid;align-content:center;justify-items:center;gap:12px;min-width:0}
