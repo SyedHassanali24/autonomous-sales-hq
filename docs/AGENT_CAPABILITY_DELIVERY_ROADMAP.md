@@ -14,7 +14,7 @@ Workspace settings:
 - automation_mode = assisted
 - default timezone = Asia/Karachi
 
-The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot, follow_up runs read-only pulse_digest from recorded customer-agreed dates, sales_support runs deterministic closer_digest from saved discovery facts, and conversations runs relay_handover_digest from manually recorded inbound messages. The other six roles remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
+The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest from recorded customer-agreed dates; sales_support runs deterministic closer_digest from saved discovery facts; conversations runs relay_handover_digest from manually recorded inbound messages; and qualification runs signal_review_digest to inspect existing score arithmetic/evidence completeness. The other five roles remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
 
 ## Design principles
 
@@ -183,7 +183,8 @@ These changes are code and tests in draft PR #30 only. No live CRM data, Preview
 - The PULSE digest reads only the latest discovery record per business and its recorded follow-up date and next step. It labels upcoming, due-today and overdue items; it does not invent dates, create extra reminders or notify a customer.
 - The CLOSER digest reads only each business's latest saved discovery record and uses the deterministic `buildCloserSummary` helper to highlight recorded facts, unknown fields and safe next-step suggestions. It does not infer buying intent, budget or consent, and does not create a proposal.
 - The RELAY digest reads the latest inbound message in each open conversation, preserves the body verbatim, and labels it as owner-review-required. It does not interpret intent/urgency, reply, notify or grant consent.
-- BEACON, PULSE, CLOSER and RELAY outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
+- The SIGNAL review reads only the latest stored score per business, recalculates the deterministic weighted total, checks priority consistency and counts evidence notes without rewriting the stored score or CRM priority.
+- BEACON, PULSE, CLOSER, RELAY and SIGNAL outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
 - The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits each task type only for its mapped role; unknown role/task combinations fail closed.
 - Manual Run now uses the same role mapping and idempotency; it does not bypass owner-only controls.
 - The scheduler remains internal-only: no AI provider, external website fetch, lead discovery, outbound message or customer contact was added.
@@ -194,5 +195,5 @@ This is the first bounded role-specific handler, not a completed agent engine. I
 
 - ORBIT dependency-aware task orchestration and handoffs.
 - SIGNAL evidence-bound rescore handler.
-- Role-specific handlers for ORBIT, SCOUT, LENS, ECHO and STUDIO; CLOSER and RELAY digests are implemented but still need browser QA before any role activation.
+- Role-specific handlers for ORBIT, SCOUT, LENS, ECHO and STUDIO; internal BEACON, PULSE, CLOSER, RELAY and SIGNAL digests are implemented but still need browser QA before any role activation.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
