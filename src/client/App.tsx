@@ -981,7 +981,7 @@ export default function App() {
               <div><span>SUCCEEDED</span><b>{schedulerStatus.succeeded}</b></div>
               <div><span>FAILED</span><b>{schedulerStatus.failed}</b></div>
             </div>
-            <div className="safety-note"><ShieldCheck size={17}/><span><b>Internal-only tasks:</b> most roles run a no-side-effect heartbeat. BEACON, PULSE and CLOSER can produce deterministic read-only internal digests. No AI model calls, websites, lead discovery, emails, WhatsApp messages or customer contact.</span></div>
+            <div className="safety-note"><ShieldCheck size={17}/><span><b>Internal-only tasks:</b> most roles run a no-side-effect heartbeat. BEACON, PULSE and CLOSER provide deterministic internal digests; RELAY provides verbatim inbound handovers for human review. No AI model calls, websites, lead discovery, emails, WhatsApp messages or customer contact.</span></div>
             {member?.role==='owner'&&<div className="scheduler-actions"><button className={schedulerStatus.globally_paused?'primary-button':'danger-button'} disabled={loading} onClick={()=>void toggleGlobalScheduler()}>{schedulerStatus.globally_paused?'Resume scheduler':'STOP ALL'}</button><span>{schedulerStatus.globally_paused?'Resume does not enable agents. Enable each agent separately.':'STOP ALL disables every agent and cancels queued/running tasks.'}</span></div>}
           </article>
 
