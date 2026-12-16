@@ -2,7 +2,7 @@
 
 **Date:** 16 December 2026  
 **Feature branch:** `feat/harbour-table-demo`  
-**Status:** Named Preview deployment #5 succeeded for demo-only app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (workflow run #6 / GitHub run `49737066217`) and its isolated D1/Access configuration is independently verified. The selected integrated candidate is PR #30, head `eea86d9d4584181bb6c6fbacafb390577b8a01a2`; it adds JWT, contact-permission, tax-evidence and sale-verification changes to App/Worker. Preview #5 does **not** contain that integrated code, and no integrated Preview deployment has been run. PR #30 is draft; browser/manual QA remains incomplete.
+**Status:** Named Preview deployment #5 succeeded for demo-only app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (workflow run #6 / GitHub run `49737066217`) and its isolated D1/Access configuration is independently verified. The selected integrated candidate is PR #30, head `5a5d469f3e0367005c65046504fd5ccd59f3288f`; it adds JWT, contact-permission, tax-evidence and sale-verification changes to App/Worker. Preview #5 does **not** contain that integrated code, and no integrated Preview deployment has been run. PR #30 is draft; browser/manual QA remains incomplete.
 
 ## Production boundary
 
@@ -15,7 +15,7 @@ The isolated Preview deployment evidence in PR #27 records:
 - Preview-only Access audience and `APP_ENV=preview` metadata.
 - Preview workflow run #6 (`49737066217`) completed successfully for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`; Cloudflare API confirms Preview deployment #5 (`b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`) is the latest named Preview deployment.
 
-Integrated release-candidate head is `eea86d9d4584181bb6c6fbacafb390577b8a01a2` (PR #30). Exact-head CI run #400 (`49743394480`) passed: 24 test files / 115 tests, Worker/TypeScript type-check and Cloudflare build. The source deployed in Preview #5 is older demo-only code; it is not a Preview of the integrated candidate.
+Integrated release-candidate head is `5a5d469f3e0367005c65046504fd5ccd59f3288f` (PR #30). Exact-head CI run #405 (`49745109821`) passed: 24 test files / 116 tests, Worker/TypeScript type-check and Cloudflare build. The source deployed in Preview #5 is older demo-only code; it is not a Preview of the integrated candidate.
 
 ## Independent Cloudflare verification — 16 December 2026
 
@@ -85,7 +85,7 @@ Cloudflare API readback of the named native Preview confirms:
 - The parent Worker's generic version-preview URL is a distinct endpoint and reports production D1; do not use that URL for Harbour Table QA.
 - Preview D1 read-only row counts: businesses, contacts, contact permissions, discovery records, deals, proposals and tasks are zero; members has the single owner membership. Query metadata reports zero rows written.
 - Preview #5 source includes the owner-only shared role guard. Later test-only commits add role-access and demo-isolation checks; no application source/config/assets changed after #5.
-- Integrated PR #30 exact-head CI #400 (`49743394480`) passed: 24 test files / 115 tests, Worker/TypeScript type-check and Cloudflare build. No integrated Preview deployment has yet been run.
+- Integrated PR #30 exact-head CI #405 (`49745109821`) passed: 24 test files / 116 tests, Worker/TypeScript type-check and Cloudflare build. No integrated Preview deployment has yet been run.
 
 This still does not verify actual browser sign-in, non-owner denial, viewport behavior, keyboard/screen-reader behavior or browser network activity. Keep those manual rows NOT RUN until evidence exists.
 
