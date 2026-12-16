@@ -137,12 +137,12 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         </div>
       </div>
 
-      <div className="office-floor" role="list" aria-label="Shared agent office floor" aria-live="polite">
-        <div className="office-desk-column">
+      <div className="office-floor" role="group" aria-label="Shared agent office floor">
+        <div className="office-desk-column" role="list" aria-label="Left office desks">
           {leftAgents.map((agent, index) => renderAgent(agent, index, 'left'))}
         </div>
 
-        <div className="office-shared-area">
+        <div className="office-shared-area" role="group" aria-label="Shared work table">
           <div className="office-hub">
             <div className="office-hub-icon"><span /></div>
             <div className="eyebrow">SHARED WORK TABLE</div>
@@ -171,7 +171,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           </div>
         </div>
 
-        <div className="office-desk-column">
+        <div className="office-desk-column" role="list" aria-label="Right office desks">
           {rightAgents.map((agent, index) => renderAgent(agent, index + leftAgents.length, 'right'))}
         </div>
       </div>
