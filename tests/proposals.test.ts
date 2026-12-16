@@ -89,3 +89,23 @@ describe('proposal tax evidence review', () => {
     expect(validateProposalTaxReview({ ...review, tax_treatment_note: 'Tax treatment pending SRB review.' })).toBeNull();
   });
 });
+
+
+describe('proposal approval audit atomicity', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const start = worker.indexOf("api.post('/proposals/:id/approve'");
+  const end = worker.indexOf("api.get('/crm/businesses/:id/deals'", start);
+  const approvalRoute = worker.slice(start, end);
+
+  it('commits the proposal status change and both audit records in one conditional D1 batch', () => {
+    expect(approvalRoute).toContain('const approvalWrites = await c.env.DB.batch([');
+    expect(approvalRoute).toMatch(/UPDATE proposals SET status='approved'[\\s\\S]*WHERE id=\\? AND status='draft'/);
+    expect(approvalRoute).toMatch(/INSERT INTO lead_events[\\s\\S]*WHERE changes\\(\\) > 0/);
+    expect(approvalRoute).toMatch(/INSERT INTO audit_log[\\s\\S]*WHERE changes\\(\\) > 0/);
+  });
+
+  it('rejects a second or concurrent approval when the draft transition changed no rows', () => {
+    expect(approvalRoute).toContain('approvalWrites[0]?.meta?.changes ?? 0');
+    expect(approvalRoute).toContain("error:'PROPOSAL_APPROVAL_RACE'");
+  });
+});
