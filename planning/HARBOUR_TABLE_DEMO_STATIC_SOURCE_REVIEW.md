@@ -44,4 +44,4 @@ No source code, production Worker, CRM data, customer records, permissions, agen
 
 ## Integration candidate note — 16 December 2026
 
-This static review covers the fictional Harbour Table demo component and its local-only interaction. PR #30 adds other App/Worker controls around it (configurable JWT, contact permissions, proposal tax review and sale verification) and passes consolidated CI #398 on head `878bf5bdaee55454e4289102d0e54cb09d719c16`. That CI does not substitute for interactive Preview QA. The named Preview #5 predates PR #30; no integrated Preview/browser test has been recorded.
+This static review covers the fictional Harbour Table demo component and its local-only interaction. PR #30 adds other App/Worker controls around it (configurable JWT, contact permissions, proposal tax review and sale verification) and passes consolidated CI #400 on head `eea86d9d4584181bb6c6fbacafb390577b8a01a2`. That CI does not substitute for interactive Preview QA. The named Preview #5 predates PR #30; no integrated Preview/browser test has been recorded.
