@@ -17,6 +17,11 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('conversations', 'relay_handover_digest')).toBe(true);
   });
 
+  it('maps SIGNAL qualification to a read-only score review digest', () => {
+    expect(getScheduledAgentTaskType('qualification')).toBe('signal_review_digest');
+    expect(isAllowedAgentTask('qualification', 'signal_review_digest')).toBe(true);
+  });
+
   it('maps CLOSER sales support to a deterministic discovery summary', () => {
     expect(getScheduledAgentTaskType('sales_support')).toBe('closer_digest');
     expect(isAllowedAgentTask('sales_support', 'closer_digest')).toBe(true);
@@ -39,6 +44,8 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('analytics', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('outreach', 'relay_handover_digest')).toBe(false);
     expect(isAllowedAgentTask('conversations', 'closer_digest')).toBe(false);
+    expect(isAllowedAgentTask('qualification', 'closer_digest')).toBe(false);
+    expect(isAllowedAgentTask('sales_support', 'signal_review_digest')).toBe(false);
   });
 
   it('fails closed for unknown roles and unimplemented task types', () => {
