@@ -137,3 +137,8 @@ Draft PR #30 now maps `proposals` to `studio_readiness_digest`. It reads only sa
 ## Internal role coverage — 16 December 2026
 
 Six of the ten existing roles now have bounded internal-only task handlers in draft PR #30: BEACON, PULSE, CLOSER, RELAY, SIGNAL and STUDIO. ORBIT, SCOUT, LENS and ECHO remain on the inert dry-run heartbeat pending separately gated orchestration, approved research sources and permission/provider capability. All ten production roles remain disabled; the global and outbound pauses remain enabled. This is code and CI evidence only, not a Preview or production deployment.
+
+
+## SCOUT source-registry readiness check — 16 December 2026
+
+Draft PR #30 now maps `lead_discovery` to `scout_source_readiness_digest`. This is a read-only scan of the saved source registry, distinguishing approved documented APIs with owner-reviewed HTTPS terms and quotas from manual-only, under-review and blocked sources. It does not fetch websites/APIs or discover leads. Automated discovery remains separately gated on approved sources and browser QA; the role remains disabled and the global pause remains on.
