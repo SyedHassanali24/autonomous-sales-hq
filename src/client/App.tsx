@@ -81,6 +81,9 @@ function agentTaskSummary(task:AgentTask):string {
   }
   try {
     const value=JSON.parse(task.output_json) as Record<string,unknown>;
+    if (task.task_type === 'scout_source_readiness_digest') {
+      return `${Number(value.approved_automation_ready||0)} automation-ready · ${Number(value.approved_manual_only||0)} manual-only · ${Number(value.under_review||0)} under review`;
+    }
     if (task.task_type === 'studio_readiness_digest') {
       return `${Number(value.owner_review_candidates||0)} owner review · ${Number(value.needs_scope_clarification||0)} clarification · ${Number(value.blocked_no_active_package||0)} no package`;
     }
@@ -1016,7 +1019,7 @@ export default function App() {
               <div><span>SUCCEEDED</span><b>{schedulerStatus.succeeded}</b></div>
               <div><span>FAILED</span><b>{schedulerStatus.failed}</b></div>
             </div>
-            <div className="safety-note"><ShieldCheck size={17}/><span><b>Internal-only tasks:</b> most roles run a no-side-effect heartbeat. BEACON, PULSE and CLOSER provide deterministic internal digests; RELAY provides verbatim inbound handovers; SIGNAL checks saved score consistency and evidence completeness; STUDIO checks proposal readiness without drafting. No AI model calls, websites, lead discovery, emails, WhatsApp messages or customer contact.</span></div>
+            <div className="safety-note"><ShieldCheck size={17}/><span><b>Internal-only tasks:</b> most roles run a no-side-effect heartbeat. BEACON, PULSE and CLOSER provide deterministic internal digests; RELAY provides verbatim inbound handovers; SIGNAL checks saved score consistency and evidence completeness; STUDIO checks proposal readiness without drafting; SCOUT checks source registry approval without fetching sources. No AI model calls, websites, lead discovery, emails, WhatsApp messages or customer contact.</span></div>
             {member?.role==='owner'&&<div className="scheduler-actions"><button className={schedulerStatus.globally_paused?'primary-button':'danger-button'} disabled={loading} onClick={()=>void toggleGlobalScheduler()}>{schedulerStatus.globally_paused?'Resume scheduler':'STOP ALL'}</button><span>{schedulerStatus.globally_paused?'Resume does not enable agents. Enable each agent separately.':'STOP ALL disables every agent and cancels queued/running tasks.'}</span></div>}
           </article>
 
