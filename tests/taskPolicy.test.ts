@@ -38,9 +38,9 @@ describe('role-aware task policy', () => {
     expect(getScheduledAgentTaskType('outreach')).toBe('echo_draft_digest');
     expect(isAllowedAgentTask('outreach', 'echo_draft_digest')).toBe(true);
   });
-  it('keeps ORBIT manager on the inert dry-run heartbeat', () => {
-    expect(getScheduledAgentTaskType('manager')).toBe('dry_run');
-    expect(isAllowedAgentTask('manager', 'dry_run')).toBe(true);
+  it('maps ORBIT manager to a read-only scheduler queue audit', () => {
+    expect(getScheduledAgentTaskType('manager')).toBe('orbit_queue_audit');
+    expect(isAllowedAgentTask('manager', 'orbit_queue_audit')).toBe(true);
   });
   it('rejects role/task mismatches and unknown roles', () => {
     expect(getScheduledAgentTaskType('unknown')).toBe(null);
@@ -51,6 +51,8 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('conversations', 'echo_draft_digest')).toBe(false);
     expect(isAllowedAgentTask('proposals', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('manager', 'lead_discovery')).toBe(false);
+    expect(isAllowedAgentTask('manager', 'echo_draft_digest')).toBe(false);
+    expect(isAllowedAgentTask('outreach', 'orbit_queue_audit')).toBe(false);
     expect(isAllowedAgentTask('outreach', 'send_message')).toBe(false);
   });
 });
