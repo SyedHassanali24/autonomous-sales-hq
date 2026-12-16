@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { canAutomateSource, validateSourceApproval } from '../src/shared/sources';
 
@@ -63,5 +64,31 @@ describe('source registry owner review gate', () => {
     expect(validateSourceApproval({
       ...base,status:'under_review',reviewNotes:'Need to verify source terms.',
     })).toMatchObject({ok:true});
+  });
+});
+
+
+describe('business source evidence audit atomicity', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const createStart = worker.indexOf("api.post('/crm/businesses/:id/sources'");
+  const reviewStart = worker.indexOf("api.patch('/crm/businesses/:id/sources/:sourceId/review'", createStart);
+  const scoreStart = worker.indexOf("api.post('/crm/businesses/:id/score'", reviewStart);
+  const createRoute = worker.slice(createStart, reviewStart);
+  const reviewRoute = worker.slice(reviewStart, scoreStart);
+
+  it('creates source evidence, lead event and audit row in one conditional batch', () => {
+    expect(createRoute).toContain('const sourceWrites = await c.env.DB.batch([');
+    expect(createRoute).toContain("INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) SELECT ?,id,?,?,?,?,?,'unverified',? FROM businesses WHERE id=?");
+    expect(createRoute).toContain("'source_added',? WHERE changes() > 0");
+    expect(createRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
+    expect(createRoute).toContain('sourceWrites[0]?.meta?.changes ?? 0');
+  });
+
+  it('commits owner source review and both audit records atomically', () => {
+    expect(reviewRoute).toContain('const reviewWrites = await c.env.DB.batch([');
+    expect(reviewRoute).toContain('UPDATE sources SET status=? WHERE id=? AND business_id=? AND status=?');
+    expect(reviewRoute).toContain("'source_reviewed',? WHERE changes() > 0");
+    expect(reviewRoute).toContain('reviewWrites[0]?.meta?.changes ?? 0');
+    expect(reviewRoute).toContain("error:'SOURCE_REVIEW_CONFLICT'");
   });
 });
