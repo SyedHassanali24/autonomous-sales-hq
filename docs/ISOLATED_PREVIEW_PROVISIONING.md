@@ -46,11 +46,11 @@ Do not copy production users, sessions, contacts, prospects, messages, proposals
 7. Reconcile the Preview application migration ledger only after explicit owner approval. The current Preview is missing the 0002_migration_tracking row and has literal pending checksums for migrations 0003–0009, even though the expected schema objects are present. Insert 0002 with the verified migration file hash and update 0003–0009 only after checking their exact current Git blob SHAs. Verify all eight rows. This ledger reconciliation is separate from schema migration.
 8. After a separate explicit owner approval, apply only the reviewed 0010 tax_evidence_ref column change and its exact ledger row. Never use a blanket migrations command or target production D1.
 9. Deploy the integrated Preview only through the manual owner-gated workflow after the ledger reconciliation and migration 0010 have both been independently verified. The workflow requires dispatch on main, the owner account, a release reference, and the three boolean inputs preview_ledger_reconciled, preview_migration_0010_applied, preview_deploy_approved. It does not execute migrations.
-9. Verify the preview URL redirects unauthenticated users to Access and allows only the approved owner identity.
-10. Verify preview JWTs are accepted by preview and rejected by production; production JWTs are rejected by preview.
-11. Verify the preview Worker is bound to the preview D1 UUID and that no production database binding is present.
-12. Verify demo routes and smoke tests. Confirm no CRM mutations, no real outbound integrations, no scheduled agent activity and no public exposure.
-13. Record resource IDs, timestamps, test results and rollback steps in the release record.
+10. Verify the preview URL redirects unauthenticated users to Access and allows only the approved owner identity.
+11. Verify preview JWTs are accepted by preview and rejected by production; production JWTs are rejected by preview.
+12. Verify the preview Worker is bound to the preview D1 UUID and that no production database binding is present.
+13. Verify demo routes and smoke tests. Confirm no CRM mutations, no real outbound integrations, no scheduled agent activity and no public exposure.
+14. Record resource IDs, timestamps, test results and rollback steps in the release record.
 
 ## Required negative tests
 
