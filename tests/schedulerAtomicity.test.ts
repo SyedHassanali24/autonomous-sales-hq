@@ -35,6 +35,7 @@ describe('scheduler and dry-run control audit atomicity', () => {
     expect(stopAll).toContain("VALUES('agents_globally_paused','true')");
     expect(stopAll).toContain("UPDATE agents SET enabled=0,status='paused'");
     expect(stopAll).toContain("UPDATE tasks SET status='cancelled'");
+    expect(stopAll).toContain("UPDATE agent_runs SET status='cancelled'");
     expect(stopAll).toContain("'scheduler_stop_all'");
   });
 
@@ -80,5 +81,27 @@ describe('dry-run task and agent-run transition consistency', () => {
     expect(runTask).toContain('const runStatus = retryable ?');
     expect(runTask).toContain("UPDATE agent_runs SET status=CASE WHEN changes() > 0 THEN ?");
     expect(runTask).toContain('STOP ALL cancelled the task before failure handling.');
+  });
+});
+
+
+describe('scheduler lease and STOP ALL run reconciliation', () => {
+  const stopStart = worker.indexOf("api.post('/scheduler/stop-all'");
+  const runNowStart = worker.indexOf("api.post('/agents/:id/run-now'", stopStart);
+  const stopRoute = worker.slice(stopStart, runNowStart);
+  const schedulerStart = worker.indexOf('async function runScheduler');
+  const beaconStart = worker.indexOf("api.get('/agents/beacon/report'", schedulerStart);
+  const schedulerCode = worker.slice(schedulerStart, beaconStart);
+
+  it('cancels live agent-run records when STOP ALL cancels their tasks', () => {
+    expect(stopRoute).toContain("UPDATE agent_runs SET status='cancelled'");
+    expect(stopRoute).toContain("task_id IN (SELECT id FROM tasks WHERE status='cancelled')");
+  });
+
+  it('updates expired task and matching running record in the same D1 batch', () => {
+    expect(schedulerCode).toContain('await env.DB.batch([');
+    expect(schedulerCode).toContain("last_error_code='LEASE_EXPIRED'");
+    expect(schedulerCode).toContain("status='failed',finished_at=?,error_code='LEASE_EXPIRED'");
+    expect(schedulerCode).toContain("AND status='running' AND changes() > 0");
   });
 });
