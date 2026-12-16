@@ -45,3 +45,12 @@ No source code, production Worker, CRM data, customer records, permissions, agen
 ## Integration candidate note — 16 December 2026
 
 This static review covers the fictional Harbour Table demo component and its local-only interaction. PR #30 adds other App/Worker controls around it (configurable JWT, contact permissions, proposal tax review and sale verification) and passes consolidated CI #400 on head `eea86d9d4584181bb6c6fbacafb390577b8a01a2`. That CI does not substitute for interactive Preview QA. The named Preview #5 predates PR #30; no integrated Preview/browser test has been recorded.
+
+
+## Current integration and scope clarification — 16 December 2026
+
+- This document remains a **static source review of the fictional Harbour Table demo only**. It is not a whole-dashboard review and does not prove browser, identity-provider or assistive-technology behavior.
+- Integrated PR #30 is currently at head `c4d020f8c817081c95768b1eeeaaf1daa35b4329`, remains draft/unmerged, and passed exact-head CI #407 (`49745293926`). The application/test-code head passed CI #405 (`49745109821`): 24 test files / 116 tests, type-check and Cloudflare build.
+- The named Preview #5 is still the older demo-only deployment; it is not the integrated candidate. Preview D1 migration 0010 is absent, so integrated Preview deployment remains blocked pending explicit owner approval for the Preview-only schema step.
+- The actual owner/non-owner sign-in test, keyboard/screen-reader checks, viewport/zoom checks, network inspection and dashboard regression remain NOT RUN.
+- The Live Agent Office / animated AI-agent floor visual is expressly deferred and is not part of the current code or release candidate.
