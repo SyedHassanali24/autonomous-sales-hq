@@ -968,24 +968,23 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
   if (body.channel === 'email' && !contact.business_email) return c.json({ error: 'CONTACT_HAS_NO_EMAIL_FOR_THIS_CHANNEL' }, 400);
   if (['whatsapp','phone'].includes(String(body.channel)) && !contact.business_phone) return c.json({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' }, 400);
   if (body.channel === 'website_chat' && !contact.public_source_url) return c.json({ error: 'CONTACT_HAS_NO_SOURCE_FOR_THIS_CHANNEL' }, 400);
-  const existingGrant = await c.env.DB.prepare(
-    "SELECT id FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) LIMIT 1",
-  ).bind(contactId,body.channel,body.purpose.trim()).first<{id:string}>();
-  if (existingGrant) return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED', permission_id:existingGrant.id }, 409);
   const permissionId = crypto.randomUUID();
   const permissionMetadata = {channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true};
-  // Keep the permission grant and both audit trails atomic: no grant without its evidence events.
-  await c.env.DB.batch([
+  // The conditional insert closes the race between duplicate-check requests. changes() gates both audit writes.
+  const permissionWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) VALUES(?,?,?,?,?,'granted',CURRENT_TIMESTAMP)",
-    ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim()),
+      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) SELECT ?,?,?,?,?, 'granted',CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))",
+    ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim(),contactId,body.channel,body.purpose.trim()),
     c.env.DB.prepare(
-      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_evidence_recorded',?)",
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'permission_evidence_recorded',? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,...permissionMetadata})),
-    c.env.DB.prepare(AUDIT_INSERT).bind(
-      crypto.randomUUID(),actor.id,'contact_permission_recorded','contact_permission',permissionId,JSON.stringify({channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true}),
-    ),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'contact_permission_recorded','contact_permission',permissionId,JSON.stringify({channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true})),
   ]);
+  if ((permissionWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED' }, 409);
+  }
   return c.json({id:permissionId,status:'granted'},201);
 });
 
@@ -998,17 +997,18 @@ api.patch('/crm/contacts/:id/permissions/:permissionId/withdraw', async (c) => {
   ).bind(permissionId,c.req.param('id')).first<{id:string;business_id:string;channel:string;status:string;revoked_at:string|null}>();
   if (!record) return c.json({ error: 'PERMISSION_RECORD_NOT_FOUND' }, 404);
   if (record.status !== 'granted' || record.revoked_at) return c.json({ error: 'PERMISSION_ALREADY_WITHDRAWN' }, 409);
-  // Update the grant and both audit trails in one transaction-like D1 batch.
-  await c.env.DB.batch([
+  // A conditional update and changes()-guarded events avoid duplicate withdrawal audit rows under concurrency.
+  const withdrawalWrites = await c.env.DB.batch([
     c.env.DB.prepare("UPDATE contact_permissions SET status='withdrawn',revoked_at=CURRENT_TIMESTAMP WHERE id=? AND contact_id=? AND status='granted' AND revoked_at IS NULL")
       .bind(permissionId,c.req.param('id')),
     c.env.DB.prepare(
-      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_withdrawn',?)",
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'permission_withdrawn',? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})),
-    c.env.DB.prepare(AUDIT_INSERT).bind(
-      crypto.randomUUID(),actor.id,'contact_permission_withdrawn','contact_permission',permissionId,JSON.stringify({channel:record.channel}),
-    ),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'contact_permission_withdrawn','contact_permission',permissionId,JSON.stringify({channel:record.channel})),
   ]);
+  if ((withdrawalWrites[0]?.meta?.changes ?? 0) === 0) return c.json({ error: 'PERMISSION_ALREADY_WITHDRAWN' }, 409);
   return c.json({success:true});
 });
 
