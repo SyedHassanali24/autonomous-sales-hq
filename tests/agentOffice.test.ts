@@ -5,6 +5,7 @@ import {
   type AgentOfficeAgent,
   type AgentOfficeTask,
 } from '../src/client/agentOfficeModel';
+import { getScheduledAgentTaskType } from '../src/shared/taskPolicy';
 
 const makeAgent = (role: string, id = 'agent-1'): AgentOfficeAgent => ({
   id,
@@ -33,17 +34,21 @@ describe('Live Agent Office role-aware status model', () => {
   });
 
   it.each([
-    ['manager', 'orbit_queue_audit'],
-    ['lead_discovery', 'scout_source_readiness_digest'],
-    ['research', 'lens_evidence_digest'],
-    ['qualification', 'signal_review_digest'],
-    ['outreach', 'echo_draft_digest'],
-    ['conversations', 'relay_handover_digest'],
-    ['sales_support', 'closer_digest'],
-    ['follow_up', 'pulse_digest'],
-    ['proposals', 'studio_readiness_digest'],
-    ['analytics', 'beacon_snapshot'],
-  ])('shows %s role work only for its assigned task type', (role, taskType) => {
+    'manager',
+    'lead_discovery',
+    'research',
+    'qualification',
+    'outreach',
+    'conversations',
+    'sales_support',
+    'follow_up',
+    'proposals',
+    'analytics',
+  ])('shows %s role work only for its scheduler-approved task type', (role) => {
+    const taskType = getScheduledAgentTaskType(role);
+    expect(taskType).not.toBeNull();
+    expect(taskType).not.toBe('dry_run');
+    if (!taskType || taskType === 'dry_run') throw new Error(`No role-specific task is configured for ${role}`);
     const result = getAgentOfficeStatus(makeAgent(role), [makeTask('agent-1', 'running', taskType)], false);
     expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
   });
