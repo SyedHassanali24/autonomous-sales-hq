@@ -4,9 +4,9 @@
 **Pull request:** #27  
 **Current state:** Draft / not merged / not deployed to production  
 **Preview state:** Isolated native Cloudflare Preview deployment #5 succeeded for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (Preview workflow run #6 / GitHub run `49737066217`, 16 December 2026).  
-**Integrated candidate:** PR #30, branch `integration/sales-hq-owner-review-candidate`, head `878bf5bdaee55454e4289102d0e54cb09d719c16` (draft / unmerged / not deployed).  
+**Integrated candidate:** PR #30, branch `integration/sales-hq-owner-review-candidate`, head `eea86d9d4584181bb6c6fbacafb390577b8a01a2` (draft / unmerged / not deployed).  
 **Preview deployment:** Named Preview #5 remains deployed from demo-only app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`. It does **not** include the later integrated JWT, contact-permission, tax-evidence or sale-verification changes in PR #30. No integrated Preview deployment has been run.  
-**Automated CI:** PASS on exact integrated head `878bf5bdaee55454e4289102d0e54cb09d719c16`, CI run #398 (`49742911343`): 23 test files / 109 tests passed, plus Worker/TypeScript type-check and Cloudflare build.  
+**Automated CI:** PASS on exact integrated head `eea86d9d4584181bb6c6fbacafb390577b8a01a2`, CI run #400 (`49743394480`): 24 test files / 115 tests passed, plus Worker/TypeScript type-check and Cloudflare build.  
 **Manual QA:** NOT YET RUN.
 
 ## Independent Cloudflare verification — 16 December 2026
@@ -30,7 +30,7 @@
 
 ## Automated validation evidence
 
-- Integrated candidate CI run #398 (`49742911343`) on head `878bf5bdaee55454e4289102d0e54cb09d719c16`: success; 23 test files / 109 tests, Worker/TypeScript type-check and Cloudflare build passed.
+- Integrated candidate CI run  #400 (`49742911343`) on head `eea86d9d4584181bb6c6fbacafb390577b8a01a2`: success; 24 test files / 115 tests, Worker/TypeScript type-check and Cloudflare build passed.
 - Preview deployment workflow run #6 (`49737066217`) for `44565cac56fd22c2099d9d579de54b7ee0fc1977`: success; Cloudflare Preview deployment number is #5 (`b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`). Cloudflare API readback confirms this is the latest Preview deployment.
 - CI for Preview #5 app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` passed via Preview workflow run #6. The later integrated PR #30 head independently passed CI #398; no Preview deployment exists yet for that integrated source.
 
