@@ -465,29 +465,32 @@ api.post('/crm/import/manual', async (c) => {
   const batchId = crypto.randomUUID();
   const statements: D1PreparedStatement[] = [
     c.env.DB.prepare(
-      'INSERT INTO lead_import_batches(id,file_name,source_description,total_rows,created_rows,duplicate_rows,invalid_rows,imported_by_member_id) VALUES(?,?,?,?,?,?,?,?)',
-    ).bind(batchId,fileName,sourceDescription,totalRows,prepared.length,duplicateCount,invalidCount,actor.id),
+      'INSERT INTO lead_import_batches(id,file_name,source_description,total_rows,created_rows,duplicate_rows,invalid_rows,imported_by_member_id) VALUES(?,?,?,?,0,0,?,?)',
+    ).bind(batchId,fileName,sourceDescription,totalRows,invalidCount,actor.id),
   ];
 
   for (const row of prepared) {
     const businessId = crypto.randomUUID();
     statements.push(c.env.DB.prepare(
-      'INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority,import_batch_id) VALUES(?,?,?,?,?,?,?,?,\'new\',\'low\',?)',
-    ).bind(businessId,row.name,row.normalizedName,row.domain,row.websiteUrl,row.industry,row.city,row.country,batchId));
+      "INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority,import_batch_id) SELECT ?,?,?,?,?,?,?,?,'new','low',? WHERE NOT EXISTS (SELECT 1 FROM businesses WHERE (? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?))",
+    ).bind(
+      businessId,row.name,row.normalizedName,row.domain,row.websiteUrl,row.industry,row.city,row.country,batchId,
+      row.domain,row.domain,row.normalizedName,row.city,row.country,
+    ));
     statements.push(c.env.DB.prepare(
-      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'imported',?)",
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'imported',? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({
       import_batch_id:batchId, file_name:fileName, source_description:sourceDescription,
       contact_permission:'unknown', source_status:'unverified',
     })));
     if (row.email || row.phone) {
       statements.push(c.env.DB.prepare(
-        'INSERT INTO contacts(id,business_id,business_email,business_phone,public_source_url) VALUES(?,?,?,?,?)',
+        'INSERT INTO contacts(id,business_id,business_email,business_phone,public_source_url) SELECT ?,?,?,?,? WHERE changes() > 0',
       ).bind(crypto.randomUUID(),businessId,row.email,row.phone,row.sourceUrl));
     }
     if (row.sourceUrl) {
       statements.push(c.env.DB.prepare(
-        "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status) VALUES(?,?,?,?,'manual_import',?,'unverified')",
+        "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status) SELECT ?,?,?,?,'manual_import',?,'unverified' WHERE changes() > 0",
       ).bind(
         crypto.randomUUID(),businessId,row.sourceUrl,
         ('CSV import · ' + fileName).slice(0,120),
@@ -496,14 +499,20 @@ api.post('/crm/import/manual', async (c) => {
     }
   }
 
-  statements.push(c.env.DB.prepare(AUDIT_INSERT).bind(
-    crypto.randomUUID(),actor.id,'business_csv_imported','lead_import_batch',batchId,
-    JSON.stringify({total_rows:totalRows,created_rows:prepared.length,duplicate_rows:duplicateCount,invalid_rows:invalidCount}),
-  ));
+  statements.push(c.env.DB.prepare(
+    'UPDATE lead_import_batches SET created_rows=(SELECT COUNT(*) FROM businesses WHERE import_batch_id=?),duplicate_rows=?-invalid_rows-(SELECT COUNT(*) FROM businesses WHERE import_batch_id=?) WHERE id=?',
+  ).bind(batchId,totalRows,batchId,batchId));
+  statements.push(c.env.DB.prepare(
+    "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,json_object('total_rows',total_rows,'created_rows',created_rows,'duplicate_rows',duplicate_rows,'invalid_rows',invalid_rows) FROM lead_import_batches WHERE id=?",
+  ).bind(crypto.randomUUID(),actor.id,'business_csv_imported','lead_import_batch',batchId,batchId));
   await c.env.DB.batch(statements);
+  const savedBatch = await c.env.DB.prepare(
+    'SELECT total_rows,created_rows,duplicate_rows,invalid_rows FROM lead_import_batches WHERE id=?',
+  ).bind(batchId).first<{total_rows:number;created_rows:number;duplicate_rows:number;invalid_rows:number}>();
+  if (!savedBatch) return c.json({error:'IMPORT_BATCH_NOT_FOUND_AFTER_SAVE'},500);
   return c.json({
-    id:batchId,total_rows:totalRows,created_count:prepared.length,
-    duplicate_count:duplicateCount,invalid_count:invalidCount,
+    id:batchId,total_rows:savedBatch.total_rows,created_count:savedBatch.created_rows,
+    duplicate_count:savedBatch.duplicate_rows,invalid_count:savedBatch.invalid_rows,
     note:'Manual import only. No message was sent; contact permissions remain unknown.',
   },201);
 });
