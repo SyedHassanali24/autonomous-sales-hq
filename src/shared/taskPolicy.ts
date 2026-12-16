@@ -11,21 +11,25 @@ const KNOWN_AGENT_ROLES = new Set([
   'analytics',
 ]);
 
-export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot';
+export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot' | 'pulse_digest';
 
 /**
  * Fail-closed role-to-task map.
- * BEACON is the first role-specific handler: a database-read-only snapshot.
- * All other roles retain the inert dry-run heartbeat until their own handlers
+ * BEACON performs read-only workspace reporting; PULSE summarizes only
+ * previously agreed follow-up dates. Both are internal and read-only.
+ * Other roles remain on the inert dry-run heartbeat until their own handlers
  * and policy tests are implemented.
  */
 export function getScheduledAgentTaskType(role: string): ScheduledAgentTaskType | null {
   if (!KNOWN_AGENT_ROLES.has(role)) return null;
-  return role === 'analytics' ? 'beacon_snapshot' : 'dry_run';
+  if (role === 'analytics') return 'beacon_snapshot';
+  if (role === 'follow_up') return 'pulse_digest';
+  return 'dry_run';
 }
 
 export function isAllowedAgentTask(role: string, taskType: string): boolean {
   if (!KNOWN_AGENT_ROLES.has(role)) return false;
   if (taskType === 'dry_run') return true;
-  return role === 'analytics' && taskType === 'beacon_snapshot';
+  if (role === 'analytics' && taskType === 'beacon_snapshot') return true;
+  return role === 'follow_up' && taskType === 'pulse_digest';
 }
