@@ -2086,7 +2086,7 @@ api.post('/agents/:id/run-now', async (c) => {
                     ? 'An internal ECHO draft-preparation task was queued. Only open inbound conversations with active evidence-backed channel permission and no prior reply qualify. Nothing is sent.'
                     : taskType==='orbit_queue_audit'
                       ? 'A read-only ORBIT queue audit task was queued. It reports stale leases, paused queues and role mismatches without changing task state.'
-                       'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
+                      : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
   return c.json({task,note},201);
 });
 
