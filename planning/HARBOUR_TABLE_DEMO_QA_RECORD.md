@@ -69,3 +69,13 @@ Do not merge or deploy to production until:
 - No AFSANA site or assets are changed.
 - No customer outreach or sale is claimed.
 - Production Worker, production D1, routes and schedules must remain untouched.
+
+
+## Integrated candidate Preview schema gate — read-only check, 16 December 2026
+
+A read-only D1 Studio check against the isolated Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` confirmed:
+- The application migration ledger currently reaches `0009_owner_reviewed_proposals`; migration `0010_proposal_tax_evidence` has no row.
+- The `proposals` table does not yet contain `tax_evidence_ref`.
+- The read-only queries reported `rowsWritten=0`.
+
+**Consequence:** do not deploy/test integrated PR #30 against Preview #5 until the Preview D1 has an explicitly approved, controlled application of migration 0010 and its ledger checksum is independently verified. This is a Preview-only schema prerequisite; it does not authorize a production migration. No D1 write was performed.
