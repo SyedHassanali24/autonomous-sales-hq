@@ -3,34 +3,34 @@
 **Feature branch:** feat/harbour-table-demo  
 **Pull request:** #27  
 **Current state:** Draft / not merged / not deployed to production  
-**Preview state:** Isolated Cloudflare Preview deployment #4 succeeded for source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1` (GitHub Actions run #49716588612, 16 December 2026).  
-**Latest app/test source head at this record:** `9b967982c860cd2de562a049effd8dfd795bbaf9`; the three commits after Preview deployment #4 only add and fix `tests/harbourTableAccessibility.test.ts`. Deployed demo app/CSS source matches Preview deployment #4.  
-**Automated CI:** PASS on latest branch head `9b967982c860cd2de562a049effd8dfd795bbaf9` (push run #49717237856 and pull_request run #49717244541; both completed successfully on 16 December 2026).  
+**Preview state:** Isolated native Cloudflare Preview deployment #5 succeeded for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (Preview workflow run #6 / GitHub run `49737066217`, 16 December 2026).  
+**Latest branch head:** `18b6bc6854211dc870e15d438e333025fdcb1e95`. The two commits after Preview deployment #5 (`de87b40` and `18b6bc6`) add tests only; no application code/assets/config changed after deployment #5. The deployed App.tsx and shared owner-only role guard match the branch source.  
+**Automated CI:** PASS on latest branch head `18b6bc6854211dc870e15d438e333025fdcb1e95` (push run #49737194655 / run #357 and pull_request run #49737204198 / run #358; type-check, unit tests and Cloudflare build all succeeded).  
 **Manual QA:** NOT YET RUN.
 
 ## Independent Cloudflare verification — 16 December 2026
 
-- Preview ID `c2125407bcb34ffc87372dca4f1154bc`, slug `harbour-table-demo`; latest Preview deployment #4 is commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`.
+- Preview ID `c2125407bcb34ffc87372dca4f1154bc`, slug `harbour-table-demo`; latest Preview deployment #5 is commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`.
 - Deployment environment reports `APP_ENV=preview`; `DB` is bound to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`, not production D1.
 - Separate Access app ID `e7224ed0-99dc-4da3-a88d-171a4a8a3a16`, destination `preview_worker`; its sole Allow policy is owner-email restricted.
-- Preview D1 has 30 migrated tables. Read-only counts are zero for businesses, contacts, contact permissions, discovery records, deals, proposals and tasks. The members table contains one active owner membership for the Preview owner-only workspace; no customer or staff records are present.
+- Preview D1 has 30 migrated tables. Read-only counts are zero for businesses, contacts, contact permissions, discovery records, deals, proposals and tasks. The members table contains one active owner membership for the Preview owner-only workspace; no customer or staff records are present. The latest audit after deployment #5 returned `rowsWritten=0`.
 - Production Worker architecture remains separate and still shows its production D1 binding and 15-minute schedule. These are not evidence of Preview using production D1; the Preview deployment metadata explicitly overrides DB to the Preview database.
 - This confirms configuration-level isolation. Browser-level network, auth and UI testing remain pending.
 
 ## Preview deployment evidence
 
 - Stable URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev
-- Latest unique deployment URL (Preview deployment #4): https://f825aecc-autonomous-sales-hq.eastwala12.workers.dev
+- Latest unique deployment URL (Preview deployment #5): https://b3bbbdeb-autonomous-sales-hq.eastwala12.workers.dev
 - Isolated Preview D1: `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`), as recorded in the PR deployment evidence.
-- Live Cloudflare Preview deployment #4 confirms `APP_ENV=preview`, Preview-only Access audience `3a560b8d…`, and `DB` bound to the dedicated Preview D1 UUID above.
+- Live Cloudflare Preview deployment #5 confirms `APP_ENV=preview`, Preview-only Access audience `3a560b8d…`, and `DB` bound to the dedicated Preview D1 UUID above.
 - Cloudflare Access application `Autonomous Sales HQ Previews — Owner Only` uses destination type `preview_worker` and has an Allow policy for the workspace owner identity only.
 - Read-only Preview D1 audit confirms 30 migrated tables and zero rows in businesses, contacts, contact_permissions, discovery_records, deals, proposals and tasks. The only member row is the active owner membership used for the owner-only Preview workspace.
-- The latest commit is documentation-only; no app source/config changes since the deployed source commit were identified in its commit diff.
+- The latest two commits after deployed app source #5 change tests only; the current branch head includes the same App.tsx, shared role guard, Worker, Preview config and static assets deployed by Preview #5.
 
 ## Automated validation evidence
 
-- Latest branch-head CI push run #49717237856 and pull_request run #49717244541: success. Both jobs completed type-check, unit tests and Cloudflare build successfully.
-- Preview deployment workflow run #4 (`49716588612`) for `e417a4f6644b6c53f1cafa097940307cf25f75e1`: success. Cloudflare API readback confirms this is the latest Preview deployment.
+- Latest branch-head CI push run #49737194655 (#357) and pull_request run #49737204198 (#358): success. Both jobs completed type-check, unit tests and Cloudflare build successfully.
+- Preview deployment workflow run #6 (`49737066217`) for `44565cac56fd22c2099d9d579de54b7ee0fc1977`: success; Cloudflare Preview deployment number is #5 (`b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`). Cloudflare API readback confirms this is the latest Preview deployment.
 - CI for deployed source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`: success (type-check, unit tests and Cloudflare build).
 
 ## Manual checks still required
