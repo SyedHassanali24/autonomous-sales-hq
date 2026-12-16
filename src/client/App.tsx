@@ -144,7 +144,7 @@ export default function App() {
   const [auth,setAuth]=useState<AppState>('loading');
   const [member,setMember]=useState<Member|null>(null);
   const [agencyProfile,setAgencyProfile]=useState<AgencyProfile|null>(null);
-  const [agencyProfileForm,setAgencyProfileForm]=useState({display_name:'Brandwala Digital Studio',business_email:'brandwaladigitalstudio@gmail.com',business_phone:'',website_url:''});
+  const [agencyProfileForm,setAgencyProfileForm]=useState({display_name:'Brandwala Digital Studio',legal_name:'',business_email:'brandwaladigitalstudio@gmail.com',business_phone:'',website_url:''});
   const [section,setSection]=useState('Overview');
   const [businesses,setBusinesses]=useState<Business[]>([]);
   const [proposals,setProposals]=useState<Proposal[]>([]);
@@ -251,6 +251,7 @@ export default function App() {
         setAgencyProfile(profileData.profile);
         if(profileData.profile) setAgencyProfileForm({
           display_name:profileData.profile.display_name||'Brandwala Digital Studio',
+          legal_name:profileData.profile.legal_name||'',
           business_email:profileData.profile.business_email||'',
           business_phone:profileData.profile.business_phone||'',
           website_url:profileData.profile.website_url||'',
@@ -736,6 +737,7 @@ export default function App() {
       setAgencyProfile(result.profile);
       setAgencyProfileForm({
         display_name:result.profile.display_name||'',
+        legal_name:result.profile.legal_name||'',
         business_email:result.profile.business_email||'',
         business_phone:result.profile.business_phone||'',
         website_url:result.profile.website_url||'',
@@ -988,12 +990,13 @@ export default function App() {
           <div className="safety-note"><ShieldCheck size={17}/><span><b>Brand:</b> Brandwala Digital Studio · <b>Founder:</b> Syed Hassan Ali · <b>Tagline:</b> Technology that moves your business forward.</span></div>
           <form className="registry-form" onSubmit={saveAgencyProfile}>
             <label>Agency display name<input required minLength={2} maxLength={100} value={agencyProfileForm.display_name} onChange={e=>setAgencyProfileForm({...agencyProfileForm,display_name:e.target.value})}/></label>
+            <label>Registered legal name (exact wording)<input maxLength={150} value={agencyProfileForm.legal_name} onChange={e=>setAgencyProfileForm({...agencyProfileForm,legal_name:e.target.value})} placeholder="Enter exactly as shown on official registration / tax documents"/></label>
             <div className="form-row">
               <label>Business email<input type="email" maxLength={254} value={agencyProfileForm.business_email} onChange={e=>setAgencyProfileForm({...agencyProfileForm,business_email:e.target.value})} placeholder="hello@example.com"/></label>
               <label>Business phone / WhatsApp<input maxLength={40} value={agencyProfileForm.business_phone} onChange={e=>setAgencyProfileForm({...agencyProfileForm,business_phone:e.target.value})} placeholder="+92..."/></label>
             </div>
             <label>Public website URL<input type="url" maxLength={500} value={agencyProfileForm.website_url} onChange={e=>setAgencyProfileForm({...agencyProfileForm,website_url:e.target.value})} placeholder="https://youragency.com"/></label>
-            <p className="form-hint">Registered legal name is intentionally not editable here until registration status is confirmed. Email and phone are saved as supplied; verify mailbox ownership separately. Leave website blank until its public domain is confirmed.</p>
+            <p className="form-hint">Enter a legal name only when it matches official registration or tax documents; do not guess. Saving the profile does not verify identity, legal status or mailbox/phone ownership. Leave the website blank until its public domain is confirmed.</p>
             <button className="primary-button" disabled={loading}>Save agency profile</button>
           </form>
           <div className="panel-foot">Country: Pakistan · Timezone: Asia/Karachi · Last saved: {agencyProfile?.updated_at||'Not saved'}</div>
