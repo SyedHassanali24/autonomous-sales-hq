@@ -7,6 +7,7 @@ import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../sh
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { getScheduledAgentTaskType, isAllowedAgentTask } from '../shared/taskPolicy';
 import { buildBeaconReport } from '../shared/beacon';
+import { buildSignalReview } from '../shared/signalReview';
 import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
@@ -1527,6 +1528,36 @@ async function settingValue(db:D1Database, key:string):Promise<unknown> {
   try { return JSON.parse(row.value_json) as unknown; } catch { return row.value_json; }
 }
 
+async function loadSignalReviewDigest(db:D1Database, generatedAt:Date) {
+  const result=await db.prepare(
+    `WITH latest_score AS (
+      SELECT ls.id,ls.business_id,b.name AS business_name,ls.score,ls.priority,ls.factors_json,ls.scored_at,
+        ROW_NUMBER() OVER (PARTITION BY ls.business_id ORDER BY ls.scored_at DESC,ls.id DESC) AS row_num
+      FROM lead_scores ls
+      JOIN businesses b ON b.id=ls.business_id
+    )
+    SELECT id,business_id,business_name,score,priority,factors_json,scored_at
+    FROM latest_score
+    WHERE row_num=1
+    ORDER BY scored_at DESC,business_name ASC
+    LIMIT 100`,
+  ).all<{
+    id:string;business_id:string;business_name:string;score:number;
+    priority:string;factors_json:string;scored_at:string;
+  }>();
+  const report=buildSignalReview(result.results||[],generatedAt.toISOString());
+  return {
+    ...report,
+    items:report.items.map(item=>({
+      ...item,
+      notes:[
+        ...item.notes,
+        'The latest score snapshot is selected per business; older score history is not modified.',
+      ],
+    })),
+  };
+}
+
 async function loadRelayHandoverDigest(db:D1Database, generatedAt:Date) {
   const result=await db.prepare(
     `WITH latest_inbound AS (
@@ -1646,7 +1677,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
         ? 'CLOSER deterministic discovery summary started; saved CRM facts only.'
         : task.task_type==='relay_handover_digest'
           ? 'RELAY verbatim inbound handover digest started; human review only.'
-          : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
+          : task.task_type==='signal_review_digest'
+            ? 'SIGNAL stored-score consistency review started; no rescore or priority update.'
+            : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
   await env.DB.prepare("INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES(?,?,?,'running',?)")
     .bind(runId,task.agent_id,task.id,startedSummary).run();
   try {
@@ -1659,16 +1692,18 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
           ? await loadCloserDigest(env.DB,now)
           : task.task_type==='relay_handover_digest'
             ? await loadRelayHandoverDigest(env.DB,now)
-            : {
-                mode:'dry_run',
-                agent_id:task.agent_id,
-                task_id:task.id,
-                processed_at:now.toISOString(),
-                lead_discovery:'not_run',
-                ai_calls:0,
-                outbound_messages:0,
-                summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.',
-              };
+            : task.task_type==='signal_review_digest'
+              ? await loadSignalReviewDigest(env.DB,now)
+              : {
+                  mode:'dry_run',
+                  agent_id:task.agent_id,
+                  task_id:task.id,
+                  processed_at:now.toISOString(),
+                  lead_discovery:'not_run',
+                  ai_calls:0,
+                  outbound_messages:0,
+                  summary:'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.',
+                };
     const summary=task.task_type==='beacon_snapshot'
       ? 'Read-only BEACON workspace snapshot completed. No records were changed and no external services were called.'
       : task.task_type==='pulse_digest'
@@ -1677,7 +1712,9 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
           ? 'Deterministic CLOSER discovery digest completed from saved customer statements only. No proposals or messages were created.'
           : task.task_type==='relay_handover_digest'
             ? 'RELAY verbatim inbound handover digest completed. Human review remains required; no reply or notification was sent.'
-            : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
+            : task.task_type==='signal_review_digest'
+              ? 'SIGNAL read-only review completed. Existing scores and CRM priorities were not changed.'
+              : 'Scheduler heartbeat completed. No external source was accessed and no customer was contacted.';
     const output=JSON.stringify({
       ...result,
       task_id:task.id,
@@ -1749,7 +1786,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
   const claimToken=crypto.randomUUID();
   const leaseUntil=new Date(scheduledAt.getTime()+120_000).toISOString();
   await env.DB.prepare(
-    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
+    "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 2)"
   ).bind(claimToken,leaseUntil,nowIso).run();
   const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? ORDER BY t.priority ASC,t.run_after ASC")
     .bind(claimToken).all<TaskRow>();
@@ -1876,7 +1913,9 @@ api.post('/agents/:id/run-now', async (c) => {
         ? 'A deterministic CLOSER digest task was queued from saved discovery facts only; no proposal or message is created.'
         : taskType==='relay_handover_digest'
           ? 'A read-only RELAY handover digest task was queued. It returns the latest verbatim inbound message for human review and sends no reply or notification.'
-          : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
+          : taskType==='signal_review_digest'
+            ? 'A read-only SIGNAL review task was queued. It checks existing score calculations and evidence completeness without changing scores or CRM priorities.'
+            : 'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.';
   return c.json({task,note},201);
 });
 
