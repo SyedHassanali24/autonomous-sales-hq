@@ -265,17 +265,26 @@ api.post('/services', async (c) => {
   if (!slug) return c.json({ error: 'INVALID_SERVICE_SLUG' }, 400);
   const id = crypto.randomUUID();
   try {
-    await c.env.DB.prepare(
-      'INSERT INTO services(id,name,slug,category,description,currency,price_min,price_max) VALUES(?,?,?,?,?,?,?,?)',
-    ).bind(
-      id, body.name.trim(), slug, body.category.trim(),
-      typeof body.description === 'string' ? body.description.trim().slice(0,2000) : '',
-      body.currency === 'USD' ? 'USD' : 'PKR',
-      typeof body.price_min === 'number' && Number.isInteger(body.price_min) && body.price_min >= 0 ? body.price_min : null,
-      typeof body.price_max === 'number' && Number.isInteger(body.price_max) && body.price_max >= 0 ? body.price_max : null,
-    ).run();
-  } catch { return c.json({ error: 'SERVICE_SLUG_ALREADY_EXISTS' }, 409); }
-  await audit(c.env.DB, actor, 'service_created', 'service', id);
+    const serviceWrites = await c.env.DB.batch([
+      c.env.DB.prepare(
+        'INSERT INTO services(id,name,slug,category,description,currency,price_min,price_max) VALUES(?,?,?,?,?,?,?,?)',
+      ).bind(
+        id, body.name.trim(), slug, body.category.trim(),
+        typeof body.description === 'string' ? body.description.trim().slice(0,2000) : '',
+        body.currency === 'USD' ? 'USD' : 'PKR',
+        typeof body.price_min === 'number' && Number.isInteger(body.price_min) && body.price_min >= 0 ? body.price_min : null,
+        typeof body.price_max === 'number' && Number.isInteger(body.price_max) && body.price_max >= 0 ? body.price_max : null,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(),actor.id,'service_created','service',id,'{}'),
+    ]);
+    if ((serviceWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SERVICE_CREATE_FAILED'},500);
+  } catch {
+    const duplicate = await c.env.DB.prepare('SELECT id FROM services WHERE slug=?').bind(slug).first();
+    if (duplicate) return c.json({ error: 'SERVICE_SLUG_ALREADY_EXISTS' }, 409);
+    return c.json({error:'SERVICE_CREATE_ATOMIC_WRITE_FAILED'},500);
+  }
   return c.json({ id, status: 'draft' }, 201);
 });
 
@@ -311,8 +320,13 @@ api.patch('/services/:id', async (c) => {
   }
   if (!updates.length) return c.json({ error: 'NO_CHANGES' }, 400);
   values.push(id);
-  await c.env.DB.prepare('UPDATE services SET ' + updates.join(',') + ' WHERE id=?').bind(...values).run();
-  await audit(c.env.DB, actor, 'service_updated', 'service', id, { fields: updates.map((x) => x.split('=')[0]) });
+  const updateWrites = await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE services SET ' + updates.join(',') + ' WHERE id=?').bind(...values),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'service_updated','service',id,JSON.stringify({fields:updates.map((x)=>x.split('=')[0])})),
+  ]);
+  if ((updateWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SERVICE_NOT_FOUND'},404);
   return c.json({ success: true });
 });
 
@@ -1404,10 +1418,15 @@ api.post('/services/:id/packages', async (c) => {
   const maxDays=Number.isInteger(body.delivery_days_max) && Number(body.delivery_days_max)>=0 ? Number(body.delivery_days_max) : null;
   if(minDays!==null && maxDays!==null && maxDays<minDays) return c.json({error:'INVALID_DELIVERY_WINDOW'},400);
   const id=crypto.randomUUID();
-  await c.env.DB.prepare(
-    "INSERT INTO service_packages(id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max) VALUES(?,?,?,?,?,?,?,'draft',?,?)",
-  ).bind(id,serviceId,body.name.trim(),typeof body.description==='string'?body.description.trim():'',JSON.stringify(scope),body.price_minor,body.currency==='USD'?'USD':'PKR',minDays,maxDays).run();
-  await audit(c.env.DB,actor,'service_package_created','service_package',id,{service_id:serviceId});
+  const packageWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO service_packages(id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max) SELECT ?,id,?,?, ?,?,?,'draft',?,? FROM services WHERE id=?",
+    ).bind(id,body.name.trim(),typeof body.description==='string'?body.description.trim():'',JSON.stringify(scope),body.price_minor,body.currency==='USD'?'USD':'PKR',minDays,maxDays,serviceId),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'service_package_created','service_package',id,JSON.stringify({service_id:serviceId})),
+  ]);
+  if ((packageWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SERVICE_NOT_FOUND'},404);
   return c.json({id,status:'draft'},201);
 });
 
@@ -1447,8 +1466,20 @@ api.patch('/service-packages/:id', async (c) => {
   }
   if(!updates.length) return c.json({error:'NO_CHANGES'},400);
   updates.push('updated_at=CURRENT_TIMESTAMP'); values.push(id);
-  await c.env.DB.prepare('UPDATE service_packages SET '+updates.join(',')+' WHERE id=?').bind(...values).run();
-  await audit(c.env.DB,actor,'service_package_updated','service_package',id,{fields:updates.map(x=>x.split('=')[0])});
+  let whereSql = ' WHERE id=?';
+  if (body.status === 'active') {
+    whereSql += " AND EXISTS (SELECT 1 FROM services WHERE id=? AND status='active')";
+    values.push(existing.service_id);
+  }
+  const updateWrites = await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE service_packages SET '+updates.join(',')+whereSql).bind(...values),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'service_package_updated','service_package',id,JSON.stringify({fields:updates.map(x=>x.split('=')[0])})),
+  ]);
+  if ((updateWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({error:body.status==='active'?'SERVICE_MUST_BE_ACTIVE_FIRST':'PACKAGE_UPDATE_CONFLICT'},409);
+  }
   return c.json({success:true});
 });
 
