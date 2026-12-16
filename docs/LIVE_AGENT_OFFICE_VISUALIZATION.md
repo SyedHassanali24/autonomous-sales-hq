@@ -5,21 +5,25 @@ Requested by the workspace owner on 16 December 2026.
 ## What the screen shows
 
 - One shared office floor containing the ten existing named agent roles.
-- A distinct, consistent accent colour for each role.
+- A distinct, consistent accent colour for each role, with a dedicated desk and status.
 - A central shared work table and a status marker for each desk.
-- Read-only status refresh every five seconds while the AI Agents screen is open.
-- An initials marker travels from the station toward the shared table only when the scheduler returns a persisted `running` BEACON or PULSE role-specific task. A `dry_run` heartbeat is labelled HEARTBEAT and remains stationary.
+- Read-only agent/task/scheduler refresh every five seconds while the AI Agents screen is open.
+- An initials marker travels from the desk toward the shared table only when the scheduler returns a persisted `running` task that is allowed for that specific role and the global pause is off.
+- The supported role-specific internal task types are `beacon_snapshot`, `pulse_digest`, `closer_digest`, `relay_handover_digest`, `signal_review_digest`, `studio_readiness_digest`, `scout_source_readiness_digest`, `lens_evidence_digest`, `echo_draft_digest`, and `orbit_queue_audit`.
+- A `dry_run` heartbeat is labelled HEARTBEAT and remains stationary. Queued tasks do not animate.
 
 ## What it does not do
 
 - It does not create an eleventh AI agent or add an AI provider.
 - It does not enable any of the ten existing roles.
 - It does not enqueue, execute, retry, or cancel tasks.
-- It does not call websites, search directories, contact prospects, send emails or WhatsApp messages, create proposals, or record sales.
+- It does not call websites, search directories, contact prospects, send emails or WhatsApp messages, create or send proposals, process payments, or record sales.
 - It does not animate no-op dry-run heartbeats or invent motion to imply that a paused role is working.
 
-The office floor is a visualization of stored scheduler state. Only the two implemented role-specific read-only handlers (BEACON and PULSE) qualify as moving work; the other roles remain dry-run-only. STOP ALL takes precedence: when the global pause is on, every role is displayed as paused and stationary. The existing task history remains the source of task detail.
+The office floor visualizes persisted scheduler state; it is not a simulation of customer-facing work. The ten role-specific handlers are bounded internal tasks only. They use the existing role-to-task allowlist and do not call an AI model or an external provider. ECHO prepares an internal-only draft for human review under its evidence and permission gates; it does not send or queue a message. ORBIT audits the queue but does not orchestrate or hand off tasks.
+
+STOP ALL takes precedence: when the global pause is on, every role is displayed as paused and stationary. The existing task history remains the source of task detail. Production roles remain individually disabled unless the owner separately changes their state.
 
 ## Release note
 
-This is a UI-only addition to draft PR #30. It must pass the repository CI and the existing owner-only Preview/browser QA gates. It is not a production deployment or an operational-agent release.
+This is a UI and internal-task capability addition to draft PR #30. It must pass repository CI and the separate owner-only Preview/browser QA gates. It is not a production deployment or authorization to activate agents.
