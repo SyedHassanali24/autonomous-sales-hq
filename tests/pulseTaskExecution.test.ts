@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 const pulse = readFileSync(new URL('../src/shared/pulse.ts', import.meta.url), 'utf8');
+const policy = readFileSync(new URL('../src/shared/taskPolicy.ts', import.meta.url), 'utf8');
 
 function routeBlock(start: string, end: string): string {
   const startAt = worker.indexOf(start);
@@ -34,7 +35,7 @@ describe('PULSE scheduled follow-up digest stays internal and read-only', () => 
   it('allows PULSE task execution only through the follow_up role mapping', () => {
     expect(taskHandler).toContain("task.task_type==='pulse_digest'");
     expect(worker).toContain("t.task_type='pulse_digest' AND a.role='follow_up'");
-    expect(worker).toContain("role === 'follow_up' ? 'pulse_digest'");
+    expect(policy).toContain("if (role === 'follow_up') return 'pulse_digest';");
   });
 
   it('does not send or notify customers and does not create extra reminder tasks', () => {
