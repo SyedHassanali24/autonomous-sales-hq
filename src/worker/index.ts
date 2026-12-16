@@ -772,20 +772,26 @@ api.post('/crm/businesses/:id/contacts', async (c) => {
     } catch { return c.json({ error: 'INVALID_SOURCE_URL' }, 400); }
   }
   const id = crypto.randomUUID();
+  let contactWrites;
   try {
-    await c.env.DB.prepare(
-      'INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES(?,?,?,?,?,?,?)',
-    ).bind(
-      id,businessId,
-      typeof body.display_name === 'string' ? body.display_name.trim() : null,
-      typeof body.role_title === 'string' ? body.role_title.trim() : null,
-      email,phone,sourceUrl,
-    ).run();
+    contactWrites = await c.env.DB.batch([
+      c.env.DB.prepare(
+        'INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) SELECT ?,id,?,?,?,?,? FROM businesses WHERE id=?',
+      ).bind(
+        id,
+        typeof body.display_name === 'string' ? body.display_name.trim() : null,
+        typeof body.role_title === 'string' ? body.role_title.trim() : null,
+        email,phone,sourceUrl,businessId,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'contact_added',? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({contact_id:id,has_email:!!email,has_phone:!!phone})),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(),actor.id,'contact_added','contact',id,JSON.stringify({business_id:businessId})),
+    ]);
   } catch { return c.json({ error: 'CONTACT_ALREADY_EXISTS_OR_INVALID' }, 409); }
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'contact_added',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({contact_id:id,has_email:!!email,has_phone:!!phone})).run();
-  await audit(c.env.DB,actor,'contact_added','contact',id,{business_id:businessId});
+  if ((contactWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
   return c.json({id,business_id:businessId,contact_permission:'unknown'},201);
 });
 
