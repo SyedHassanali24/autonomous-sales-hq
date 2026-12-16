@@ -2,7 +2,7 @@
 
 **Date:** 16 December 2026  
 **Feature branch:** `feat/harbour-table-demo`  
-**Status:** Latest Preview deployment #4 succeeded for source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; Cloudflare API readback confirms its Preview D1 binding and Preview Access audience. Latest PR head is `9b967982c860cd2de562a049effd8dfd795bbaf9`; later commits only update/fix the accessibility test. Browser/manual QA remains incomplete. PR #27 remains draft.
+**Status:** Latest Preview deployment #4 succeeded for source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; Cloudflare API readback confirms its Preview D1 binding and Preview Access audience. Latest app/test source head is `9b967982c860cd2de562a049effd8dfd795bbaf9`; later commits only update/fix the accessibility test. Browser/manual QA remains incomplete. PR #27 remains draft.
 
 ## Production boundary
 
@@ -24,7 +24,7 @@ Read-only Cloudflare API checks confirmed:
 - Preview `harbour-table-demo` exists with Preview ID `c2125407bcb34ffc87372dca4f1154bc` and the expected stable URL.
 - Latest Preview deployment #4 is commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; deployment environment sets `APP_ENV=preview` and binds `DB` to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
 - Separate Access application `e7224ed0-99dc-4da3-a88d-171a4a8a3a16` targets `preview_worker`; its only Allow policy restricts access to the workspace owner email.
-- Preview D1 contains 30 migrated tables; key business/contact/permission/discovery/deal/proposal/member/task tables all have zero rows.
+- Preview D1 contains 30 migrated tables. Read-only audit found zero rows in businesses, contacts, contact_permissions, discovery_records, deals, proposals and tasks; the members table contains one active owner membership for the owner-only Preview workspace.
 - The production Worker continues to show its production D1 binding and 15-minute schedule. Preview deployment metadata independently shows the Preview D1 override; do not confuse the parent Worker's production configuration with the Preview deployment's bindings.
 
 This is configuration-level verification only. Browser access, actual owner/non-owner sign-in, network inspection and interactive UI/accessibility tests remain unverified.
