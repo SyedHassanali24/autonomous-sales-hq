@@ -12,6 +12,11 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('follow_up', 'pulse_digest')).toBe(true);
   });
 
+  it('maps RELAY conversations to a verbatim owner-review handover digest', () => {
+    expect(getScheduledAgentTaskType('conversations')).toBe('relay_handover_digest');
+    expect(isAllowedAgentTask('conversations', 'relay_handover_digest')).toBe(true);
+  });
+
   it('maps CLOSER sales support to a deterministic discovery summary', () => {
     expect(getScheduledAgentTaskType('sales_support')).toBe('closer_digest');
     expect(isAllowedAgentTask('sales_support', 'closer_digest')).toBe(true);
@@ -32,6 +37,8 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('sales_support', 'pulse_digest')).toBe(false);
     expect(isAllowedAgentTask('follow_up', 'closer_digest')).toBe(false);
     expect(isAllowedAgentTask('analytics', 'closer_digest')).toBe(false);
+    expect(isAllowedAgentTask('outreach', 'relay_handover_digest')).toBe(false);
+    expect(isAllowedAgentTask('conversations', 'closer_digest')).toBe(false);
   });
 
   it('fails closed for unknown roles and unimplemented task types', () => {
