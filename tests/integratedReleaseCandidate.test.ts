@@ -68,8 +68,8 @@ describe('integrated owner-reviewed release candidate', () => {
     expect(deploymentDocs).toContain('Preview D1');
     expect(deploymentDocs).toContain('exact merged migration file');
     expect(previewRunbook).toContain('0002_migration_tracking');
-    expect(previewRunbook).toContain('pending checksum placeholder');
-    expect(previewRunbook).toContain('separate explicit owner approval');
+    expect(previewRunbook).toContain('literal `pending` placeholder');
+    expect(previewRunbook).toContain('The owner has separately and explicitly approved **migration 0010**');
     expect(previewRunbook).toContain('0010_proposal_tax_evidence');
   });
 });
