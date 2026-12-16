@@ -15,7 +15,7 @@
 - Separate Access app ID `e7224ed0-99dc-4da3-a88d-171a4a8a3a16`, destination `preview_worker`; its sole Allow policy is owner-email restricted.
 - Preview D1 has 30 migrated tables. Read-only counts are zero for businesses, contacts, contact permissions, discovery records, deals, proposals and tasks. The members table contains one active owner membership for the Preview owner-only workspace; no customer or staff records are present. The latest audit after deployment #5 returned `rowsWritten=0`.
 - Production Worker architecture remains separate and still shows its production D1 binding and 15-minute schedule. These are not evidence of Preview using production D1; the Preview deployment metadata explicitly overrides DB to the Preview database.
-- This confirms configuration-level isolation. Browser-level network, auth and UI testing remain pending.
+- This confirms configuration-level isolation. A read-only Access policy-test API attempt returned `invalid_user_id`, so policy configuration is confirmed but actual owner allow/non-owner deny behavior remains untested. The generic parent Worker version-preview URL reports production D1 and is a different endpoint; do not use it for Harbour Table QA. Browser-level network, auth and UI testing remain pending.
 
 ## Preview deployment evidence
 
@@ -31,7 +31,7 @@
 
 - Latest branch-head CI push run #49737194655 (#357) and pull_request run #49737204198 (#358): success. Both jobs completed type-check, unit tests and Cloudflare build successfully.
 - Preview deployment workflow run #6 (`49737066217`) for `44565cac56fd22c2099d9d579de54b7ee0fc1977`: success; Cloudflare Preview deployment number is #5 (`b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`). Cloudflare API readback confirms this is the latest Preview deployment.
-- CI for deployed source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`: success (type-check, unit tests and Cloudflare build).
+- CI for deployed app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`: success (type-check, unit tests and Cloudflare build via Preview workflow run #6); latest branch-head CI including added tests also passed in runs #357 and #358.
 
 ## Manual checks still required
 
