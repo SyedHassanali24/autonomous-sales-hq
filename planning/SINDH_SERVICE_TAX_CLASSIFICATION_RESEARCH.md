@@ -43,13 +43,28 @@ Obtain a written answer tied to Brandwala's actual legal identity and the final 
 - Keep the service and package in draft until identity, registration, scope, capacity, price, delivery, payment/cancellation terms and tax treatment are separately approved.
 - This memo does not activate the service, change the CRM, authorize outreach or approve any customer quote.
 
+## Additional currentness check — 16 December 2026
+
+The SRB consolidated Acts/Rules page is labelled amended up to 1 July 2026, while the separate official notifications index shows later notices through 8 December 2026. Therefore, the consolidated PDF alone is not a complete check of every later notification.
+
+A limited spot-check of recent entries found:
+- SRB-OPS/T&P/65/2026 (8 December 2026) concerns appointment of a Commissioner (Appeals) in a named bank appeal case.
+- SRB-OPS/T&P/64/2026 (26 November 2026) modifies entries relating to financial services, insurance/pension, Airbnb accommodation and extraterritorial/domestic services in a separate table; it does not identify CPC 8314 or Rule 42I in the published text.
+- SRB-3-4/60/2026 (13 November 2026) is a GIZ-recipient-specific exemption with registration, invoice and return conditions. It is not a general exemption for restaurant website work.
+
+These checks do not replace a full review of all notifications or a written SRB/adviser opinion. The owner/adviser must check any later notification relevant to the actual services, provider and customer before finalizing an invoice position.
+
+### Rule 42I election timing — important
+
+The consolidated Rule 42I text states a 15% standard rate for the services it covers. Its 3% alternative is an election/option through electronic Form S, not an automatic reduced rate. The text sets a 21-day window from the commencement of a financial year for the ordinary election, and a separate requirement for a new provider commencing this economic activity to submit at least 14 days before the activity starts. Eligibility, timing, prior activity/registration history, input-tax treatment and whether the package falls within Rule 42I must be confirmed before relying on the option. Do not assume a new business can elect retrospectively after it has started providing services.
+
 ## Source register
 
 - SRB — Acts, Rules & Amendments (current consolidated Acts and Rules listing): https://www.srb.gos.pk/srb/acts-rules-amendments/
 - SRB — Taxable Services (general-rate explanation and Schedule II guidance): https://www.srb.gos.pk/srb/taxable-services/
 - SRB — Sindh Sales Tax on Services Act, 2011 (2025–26 Act PDF, Schedule I and II; use the SRB current consolidated edition for final review): https://www.srb.gos.pk/srb/wp-content/uploads/2026/01/Sindh-Sales-Tax-Act-2011-25-26-2.pdf
 - SRB — Sindh Sales Tax on Services Rules, 2011 (Rule 42I and Form S in the consolidated rules text): https://www.srb.gos.pk/srb/wp-content/uploads/2025/11/Sindh-Sales-Tax-Rules-2011-25-26-1.pdf
-- SRB — Notifications list (lists SRB-3-4/27/2026 dated 30 June 2026): https://www.srb.gos.pk/srb/notification/
+- SRB — Notifications list (official index; entries extend through 8 December 2026): https://www.srb.gos.pk/srb/notification/
 - Text of Notification SRB-3-4/27/2026 (30 June 2026; cross-check its reference/date against the SRB notifications list): https://tnc.com.pk/media/upload/amendments/downloads/2026-06-30/2026_No.SRB-3-4-27-2026_Dated_30-06-2026.pdf
 
 **Decision:** tax classification, registration and invoice treatment remain pending qualified review. No rate is approved by this research.
