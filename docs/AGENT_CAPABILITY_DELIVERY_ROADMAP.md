@@ -14,7 +14,7 @@ Workspace settings:
 - automation_mode = assisted
 - default timezone = Asia/Karachi
 
-The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest from recorded customer-agreed dates; sales_support runs deterministic closer_digest from saved discovery facts; conversations runs relay_handover_digest from manually recorded inbound messages; qualification runs signal_review_digest to inspect existing score arithmetic/evidence completeness; proposals runs studio_readiness_digest from explicitly requested discoveries and active packages; lead_discovery runs scout_source_readiness_digest against the owner-reviewed source registry; and research runs lens_evidence_digest against saved source-review records. ORBIT and ECHO remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
+The scheduler supports a fail-closed role-to-task map for all ten seeded roles: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest; sales_support runs deterministic closer_digest; conversations runs relay_handover_digest; qualification runs signal_review_digest; proposals runs studio_readiness_digest; lead_discovery runs scout_source_readiness_digest; research runs lens_evidence_digest; outreach runs permission-gated internal echo_draft_digest; and manager runs read-only orbit_queue_audit. ORBIT does not orchestrate or hand off tasks. These handlers do not call AI, browse external websites, discover prospects, send messages or contact customers.
 
 ## Design principles
 
@@ -138,7 +138,7 @@ BEACON and the legal-name form are part of draft, unmerged PR #30. Latest applic
 ### Still pending in Stage A
 
 BEACON is the first bounded capability, not a completed agent engine. Six roles now have bounded internal-only handlers, while ORBIT, SCOUT, LENS and ECHO remain dry-run-only. The following are not implemented/approved as operational agents:
-- ORBIT dependency-aware task orchestration and handoffs.
+- ORBIT dependency-aware task orchestration and handoffs beyond the queue-audit capability.
 - Automatic SIGNAL rescoring remains pending; the current SIGNAL task only audits the latest stored score for consistency/evidence completeness.
 - Role-specific handlers beyond the seven bounded internal task types (ORBIT orchestration, SCOUT actual discovery, LENS research, and ECHO drafting remain gated).
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
@@ -191,16 +191,16 @@ These changes are code and tests in draft PR #30 only. No live CRM data, Preview
 
 - The ECHO digest prepares deterministic internal drafts only for the latest inbound message in an open conversation with a linked contact, current evidence-backed permission for that exact channel, required contact details, and no prior outbound reply. Drafts are not sent or queued; no customer is contacted.
 - The ORBIT task reads queued/running/failed task metadata, agent enabled/status flags and the global pause state, then flags expired leases, incomplete claims, paused/disabled-agent queues, failures and role/task mismatches. It performs no claim, enqueue, retry, repair or cancellation.
-- All seven task outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
+- All ten role-task results are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
 - The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits each task type only for its mapped role; unknown role/task combinations fail closed.
 - Manual Run now uses the same role mapping and idempotency; it does not bypass owner-only controls.
 - The scheduler remains internal-only: no AI provider, external website fetch, lead discovery, outbound message or customer contact was added.
 
-This is the first bounded role-specific handler, not a completed agent engine. It is code in draft PR #30; all production roles remain disabled and the global pause remains active.
+These are ten bounded internal task handlers/readiness checks, not a completed autonomous agent engine. They are code in draft PR #30; all production roles remain disabled and the global pause remains active.
 
 ### Still pending in Stage A
 
 - ORBIT dependency-aware task orchestration and handoffs.
 - SIGNAL evidence-bound rescore handler.
-- ORBIT remains dry-run-only. The other nine roles have bounded internal handlers/readiness checks, including ECHO internal drafts, but all need browser QA and separate owner approvals before any role activation.
+- ORBIT currently provides read-only queue audit only; dependency-aware orchestration/handoffs remain pending. All ten roles have bounded internal handlers/readiness checks, but browser QA and separate owner approval are still required before any role activation.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
