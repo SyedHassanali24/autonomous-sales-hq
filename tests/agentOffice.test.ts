@@ -73,6 +73,12 @@ describe('Live Agent Office status model', () => {
     expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
   });
 
+
+  it('shows LENS saved-source evidence audit as role-specific internal work', () => {
+    const result = getAgentOfficeStatus(agent, [task('running', 'lens_evidence_digest')], false);
+    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
+  });
+
   it('shows queued work without movement', () => {
     const result = getAgentOfficeStatus(agent, [task('queued')], false);
     expect(result).toMatchObject({ kind: 'queued', label: 'QUEUED', moving: false });
