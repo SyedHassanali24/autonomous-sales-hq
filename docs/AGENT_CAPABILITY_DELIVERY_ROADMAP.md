@@ -14,7 +14,7 @@ Workspace settings:
 - automation_mode = assisted
 - default timezone = Asia/Karachi
 
-The scheduler supports a fail-closed internal task map: the analytics role can run a read-only beacon_snapshot, and the follow_up role can run a read-only pulse_digest from the latest recorded customer-agreed dates. The other eight roles remain on the no-side-effect dry_run heartbeat. These capabilities do not call AI, browse external websites, discover prospects, send messages or contact customers.
+The scheduler supports a fail-closed internal task map: analytics runs read-only beacon_snapshot, follow_up runs read-only pulse_digest from recorded customer-agreed dates, and sales_support runs deterministic closer_digest from saved discovery facts. The other seven roles remain on the no-side-effect dry_run heartbeat. These tasks do not call AI, browse external websites, discover prospects, send messages or contact customers.
 
 ## Design principles
 
@@ -178,11 +178,12 @@ These changes are code and tests in draft PR #30 only. No live CRM data, Preview
 
 ### Role-aware internal scheduled handlers — implemented in draft PR #30
 
-- `analytics` maps to `beacon_snapshot`; `follow_up` maps to `pulse_digest`; all other known roles remain mapped to the inert `dry_run` heartbeat.
+- `analytics` maps to `beacon_snapshot`; `follow_up` maps to `pulse_digest`; `sales_support` maps to `closer_digest`. The remaining seven roles stay on the inert `dry_run` heartbeat.
 - The shared BEACON report builder performs SELECT-only queries and is reused by both the authenticated Analytics endpoint and the scheduled/manual task handler.
-- The PULSE digest reads only the latest discovery record per business and only its recorded follow-up date and next step. It labels upcoming, due-today and overdue items; it does not invent dates, create extra reminders or notify a customer.
-- BEACON and PULSE outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
-- The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits `beacon_snapshot` only for `analytics` and `pulse_digest` only for `follow_up`; unknown role/task combinations fail closed.
+- The PULSE digest reads only the latest discovery record per business and its recorded follow-up date and next step. It labels upcoming, due-today and overdue items; it does not invent dates, create extra reminders or notify a customer.
+- The CLOSER digest reads only each business's latest saved discovery record and uses the deterministic `buildCloserSummary` helper to highlight recorded facts, unknown fields and safe next-step suggestions. It does not infer buying intent, budget or consent, and does not create a proposal.
+- BEACON, PULSE and CLOSER outputs are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
+- The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits each task type only for its mapped role; unknown role/task combinations fail closed.
 - Manual Run now uses the same role mapping and idempotency; it does not bypass owner-only controls.
 - The scheduler remains internal-only: no AI provider, external website fetch, lead discovery, outbound message or customer contact was added.
 
@@ -192,5 +193,5 @@ This is the first bounded role-specific handler, not a completed agent engine. I
 
 - ORBIT dependency-aware task orchestration and handoffs.
 - SIGNAL evidence-bound rescore handler.
-- Role-specific handlers for SCOUT, LENS, ECHO, RELAY, CLOSER and STUDIO.
+- Role-specific handlers for ORBIT, SCOUT, LENS, ECHO, RELAY and STUDIO; CLOSER digest is implemented but still needs browser QA before any role activation.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
