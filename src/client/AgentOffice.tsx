@@ -169,8 +169,8 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         <span><i className="office-legend-dot standby" /> Standby</span>
       </div>
       <p className="office-footnote">
-        Read-only visualization. Movement is shown only for a persisted running BEACON or PULSE task.
-        Dry-run heartbeats remain stationary; no agent is simulated as doing productive work.
+        Read-only visualization. Movement appears only for a persisted running, role-matched internal task.
+        Dry-run heartbeats remain stationary; paused roles are never animated and no customer-facing activity is implied.
       </p>
     </article>
   );
