@@ -8,7 +8,7 @@ Requested by the workspace owner on 16 December 2026.
 - A distinct, consistent accent colour for each role.
 - A central shared work table and a status marker for each desk.
 - Read-only status refresh every five seconds while the AI Agents screen is open.
-- An initials marker travels from the station toward the shared table only when the scheduler returns a persisted `running` task for that enabled role.
+- An initials marker travels from the station toward the shared table only when the scheduler returns a persisted `running` BEACON or PULSE role-specific task. A `dry_run` heartbeat is labelled HEARTBEAT and remains stationary.
 
 ## What it does not do
 
@@ -16,9 +16,9 @@ Requested by the workspace owner on 16 December 2026.
 - It does not enable any of the ten existing roles.
 - It does not enqueue, execute, retry, or cancel tasks.
 - It does not call websites, search directories, contact prospects, send emails or WhatsApp messages, create proposals, or record sales.
-- It does not invent motion to imply that a paused role is working.
+- It does not animate no-op dry-run heartbeats or invent motion to imply that a paused role is working.
 
-The office floor is a visualization of stored scheduler state. STOP ALL takes precedence: when the global pause is on, every role is displayed as paused and stationary. The existing task history remains the source of task detail.
+The office floor is a visualization of stored scheduler state. Only the two implemented role-specific read-only handlers (BEACON and PULSE) qualify as moving work; the other roles remain dry-run-only. STOP ALL takes precedence: when the global pause is on, every role is displayed as paused and stationary. The existing task history remains the source of task detail.
 
 ## Release note
 
