@@ -40,3 +40,8 @@
 **No source-level release approval granted.** The inspected code has several positive accessibility and privacy patterns, but this is not equivalent to manual QA. Keep PR #27 in draft and do not merge/deploy until the existing manual checklist is completed in an isolated preview and owner approval is recorded.
 
 No source code, production Worker, CRM data, customer records, permissions, agents or outbound settings were changed during this review.
+
+
+## Integration candidate note — 16 December 2026
+
+This static review covers the fictional Harbour Table demo component and its local-only interaction. PR #30 adds other App/Worker controls around it (configurable JWT, contact permissions, proposal tax review and sale verification) and passes consolidated CI #398 on head `878bf5bdaee55454e4289102d0e54cb09d719c16`. That CI does not substitute for interactive Preview QA. The named Preview #5 predates PR #30; no integrated Preview/browser test has been recorded.
