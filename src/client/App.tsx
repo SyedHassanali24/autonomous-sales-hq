@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { parseBusinessCsv } from '../shared/csv';
 import { canViewDemoLab } from '../shared/roleAccess';
 import HarbourTableDemo from './HarbourTableDemo';
+import AgentOffice from './AgentOffice';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
   CirclePause, Command, Compass, FileText, Gauge, Handshake,
@@ -169,6 +170,7 @@ export default function App() {
   const [agents,setAgents]=useState<Agent[]>([]);
   const [agentTasks,setAgentTasks]=useState<AgentTask[]>([]);
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
+  const [officeUpdatedAt,setOfficeUpdatedAt]=useState('');
   const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
   const [pulseReport,setPulseReport]=useState<PulseReport|null>(null);
   const [relayMessages,setRelayMessages]=useState<RelayMessage[]>([]);
@@ -233,6 +235,7 @@ export default function App() {
       setAgents(agentData.agents);
       setAgentTasks(taskData.tasks);
       setSchedulerStatus(schedulerData);
+      setOfficeUpdatedAt(new Date().toISOString());
       setBeaconReport(beaconData);
       setPulseReport(pulseData.report);
       setRelayMessages(relayData.messages);
@@ -313,6 +316,36 @@ export default function App() {
 
   useEffect(()=>{ void checkAccess(); },[]);
   useEffect(()=>{ if(auth==='ready') void refreshWorkspace(); },[auth,member?.id]);
+
+  // Read-only live office monitoring. Poll only while the AI Agents screen is open.
+  useEffect(()=>{
+    if(auth!=='ready'||section!=='AI Agents') return;
+    let stopped=false;
+    let syncing=false;
+    const sync=async()=>{
+      if(syncing) return;
+      syncing=true;
+      try {
+        const [agentData,taskData,schedulerData]=await Promise.all([
+          api<{agents:Agent[]}>('/agents'),
+          api<{tasks:AgentTask[]}>('/tasks?limit=40'),
+          api<SchedulerStatus>('/scheduler/status'),
+        ]);
+        if(stopped) return;
+        setAgents(agentData.agents);
+        setAgentTasks(taskData.tasks);
+        setSchedulerStatus(schedulerData);
+        setOfficeUpdatedAt(new Date().toISOString());
+      } catch {
+        // Preserve the last verified snapshot if a read-only refresh fails.
+      } finally {
+        syncing=false;
+      }
+    };
+    void sync();
+    const interval=window.setInterval(()=>void sync(),5000);
+    return ()=>{ stopped=true; window.clearInterval(interval); };
+  },[auth,section]);
 
   async function bootstrap() {
     setLoading(true); setError('');
@@ -935,6 +968,7 @@ export default function App() {
         </>}
 
         {section==='AI Agents'&&<section className="agent-console">
+          <AgentOffice agents={agents} tasks={agentTasks} globallyPaused={schedulerStatus.globally_paused} lastUpdated={officeUpdatedAt} />
           <article className="panel scheduler-control-panel">
             <div className="scheduler-control-heading">
               <div><div className="eyebrow">AUTONOMOUS TASK ENGINE · PHASE 4</div><h2>Scheduler control</h2><p className="panel-subtitle">One lightweight Cron wake-up every 15 minutes · agent times use their saved timezone.</p></div>
