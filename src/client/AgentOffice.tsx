@@ -132,7 +132,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           </p>
         </div>
         <div className="office-live-meta">
-          <span className={`office-live-pill ${syncFresh ? '' : 'is-stale'}`}><i /> {syncFresh ? 'LIVE · 5 SEC' : 'SYNC STALE'}</span>
+          <span className={`office-live-pill ${syncFresh ? '' : 'is-stale'}`} aria-live="polite" aria-atomic="true"><i /> {syncFresh ? 'LIVE · 5 SEC' : 'SYNC STALE'}</span>
           <small>Last sync {formatUpdatedAt(lastUpdated)}</small>
         </div>
       </div>
@@ -176,7 +176,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         </div>
       </div>
 
-      <div className="office-legend" aria-label="Agent status legend">
+      <div className="office-legend" role="group" aria-label="Agent status legend">
         <span><i className="office-legend-dot working" /> Working</span>
         <span><i className="office-legend-dot heartbeat" /> Heartbeat only</span>
         <span><i className="office-legend-dot queued" /> Queued</span>
