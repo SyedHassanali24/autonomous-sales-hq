@@ -28,3 +28,10 @@ STOP ALL takes precedence: when the global pause is on, every role is displayed 
 ## Release note
 
 This is a UI and internal-task capability addition to draft PR #30. It must pass repository CI and the separate owner-only Preview/browser QA gates. It is not a production deployment or authorization to activate agents.
+
+## Accessibility and live announcements
+
+- The left and right desk columns are separately labelled lists. Each desk remains a list item with its agent name and current status in the accessible name/content.
+- The shared work table is a separately labelled group inside the named shared office floor.
+- The full floor is deliberately not an `aria-live` region. A five-second data refresh must not repeatedly announce the entire office to screen-reader users.
+- The visible sync badge and per-agent status labels continue to expose freshness and task state without creating continuous announcements.
