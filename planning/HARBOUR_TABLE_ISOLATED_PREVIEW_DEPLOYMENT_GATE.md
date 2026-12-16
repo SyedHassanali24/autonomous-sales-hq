@@ -98,3 +98,13 @@ The integrated PR #30 Worker selects and writes `proposals.tax_evidence_ref`. Th
 - Both read-only checks reported zero rows written.
 
 Do not deploy the integrated candidate to this Preview until migration 0010 is applied to the Preview D1 through an explicitly approved, controlled schema step and the application-ledger row is verified against the exact migration blob SHA. Production D1 must remain untouched. This is not a reason to run a blanket migrations command.
+
+
+## Current integrated-head and schema recheck — 16 December 2026
+
+- PR #30 remains an open draft at head `c4d020f8c817081c95768b1eeeaaf1daa35b4329`; exact-head CI #407 (`49745293926`) succeeded, including type-check, unit tests and Cloudflare build.
+- The application/test-code head `5a5d469f3e0367005c65046504fd5ccd59f3288f` passed CI #405 (`49745109821`): 24 test files / 116 tests. Later commits on the current head were documentation-only.
+- Migration `0010_proposal_tax_evidence` file blob SHA was re-read from the exact PR #30 tree: `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
+- Fresh read-only check confirms the Preview D1 (`5498bec6-1d49-4ce7-89c5-f61761670ad2`) still has only migrations `0001`–`0009` and lacks `proposals.tax_evidence_ref`. Production D1 independently has migrations `0001`–`0009` and also lacks that column. The databases remain separate; no writes were made.
+- Do not apply migration 0010 or deploy integrated Preview on a generic “continue” instruction. The required owner approval is specifically for the isolated Preview D1 schema write and checksum verification; it does not authorize any production change.
+- Manual browser QA is still not run. The Live Agent Office/AI-agent visual is deferred and is not part of this release.
