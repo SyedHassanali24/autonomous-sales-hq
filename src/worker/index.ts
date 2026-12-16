@@ -973,13 +973,19 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
   ).bind(contactId,body.channel,body.purpose.trim()).first<{id:string}>();
   if (existingGrant) return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED', permission_id:existingGrant.id }, 409);
   const permissionId = crypto.randomUUID();
-  await c.env.DB.prepare(
-    "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) VALUES(?,?,?,?,?,'granted',CURRENT_TIMESTAMP)",
-  ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim()).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_evidence_recorded',?)",
-  ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true})).run();
-  await audit(c.env.DB,actor,'contact_permission_recorded','contact_permission',permissionId,{channel:body.channel,owner_attested_explicit_permission:true});
+  const permissionMetadata = {channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true};
+  // Keep the permission grant and both audit trails atomic: no grant without its evidence events.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) VALUES(?,?,?,?,?,'granted',CURRENT_TIMESTAMP)",
+    ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim()),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_evidence_recorded',?)",
+    ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,...permissionMetadata})),
+    c.env.DB.prepare(AUDIT_INSERT).bind(
+      crypto.randomUUID(),actor.id,'contact_permission_recorded','contact_permission',permissionId,JSON.stringify({channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true}),
+    ),
+  ]);
   return c.json({id:permissionId,status:'granted'},201);
 });
 
@@ -988,14 +994,21 @@ api.patch('/crm/contacts/:id/permissions/:permissionId/withdraw', async (c) => {
   if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const permissionId = c.req.param('permissionId');
   const record = await c.env.DB.prepare(
-    'SELECT cp.id,c.business_id,cp.channel FROM contact_permissions cp JOIN contacts c ON c.id=cp.contact_id WHERE cp.id=? AND cp.contact_id=?',
-  ).bind(permissionId,c.req.param('id')).first<{id:string;business_id:string;channel:string}>();
+    'SELECT cp.id,c.business_id,cp.channel,cp.status,cp.revoked_at FROM contact_permissions cp JOIN contacts c ON c.id=cp.contact_id WHERE cp.id=? AND cp.contact_id=?',
+  ).bind(permissionId,c.req.param('id')).first<{id:string;business_id:string;channel:string;status:string;revoked_at:string|null}>();
   if (!record) return c.json({ error: 'PERMISSION_RECORD_NOT_FOUND' }, 404);
-  await c.env.DB.prepare("UPDATE contact_permissions SET status='withdrawn',revoked_at=CURRENT_TIMESTAMP WHERE id=?").bind(permissionId).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_withdrawn',?)",
-  ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})).run();
-  await audit(c.env.DB,actor,'contact_permission_withdrawn','contact_permission',permissionId,{channel:record.channel});
+  if (record.status !== 'granted' || record.revoked_at) return c.json({ error: 'PERMISSION_ALREADY_WITHDRAWN' }, 409);
+  // Update the grant and both audit trails in one transaction-like D1 batch.
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE contact_permissions SET status='withdrawn',revoked_at=CURRENT_TIMESTAMP WHERE id=? AND contact_id=? AND status='granted' AND revoked_at IS NULL")
+      .bind(permissionId,c.req.param('id')),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_withdrawn',?)",
+    ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})),
+    c.env.DB.prepare(AUDIT_INSERT).bind(
+      crypto.randomUUID(),actor.id,'contact_permission_withdrawn','contact_permission',permissionId,JSON.stringify({channel:record.channel}),
+    ),
+  ]);
   return c.json({success:true});
 });
 
