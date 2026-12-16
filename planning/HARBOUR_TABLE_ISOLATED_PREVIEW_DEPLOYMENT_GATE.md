@@ -1,8 +1,8 @@
 # Harbour Table — Isolated Preview Deployment Gate
 
 **Date:** 16 December 2026  
-**Feature branch:** `feat/harbour-table-demo`  
-**Status:** Named Preview deployment #5 succeeded for demo-only app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (workflow run #6 / GitHub run `49737066217`) and its isolated D1/Access configuration is independently verified. The selected integrated candidate is PR #30, head `5a5d469f3e0367005c65046504fd5ccd59f3288f`; it adds JWT, contact-permission, tax-evidence and sale-verification changes to App/Worker. Preview #5 does **not** contain that integrated code, and no integrated Preview deployment has been run. PR #30 is draft; browser/manual QA remains incomplete.
+**Integrated branch:** `integration/sales-hq-owner-review-candidate`  
+**Status:** The named Preview deployment #5 remains the older demo-only app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`; it is not the integrated PR #30 candidate. PR #30 is still draft/unmerged at current docs head `150af903ac80b688bb97f4c93465515f211d7a82`. The integrated candidate now has a manual owner-only Preview workflow with ledger/migration/deploy attestations, but no integrated Preview deployment has been run. Preview D1 ledger reconciliation and migration 0010 remain unapproved; browser/manual QA is incomplete.
 
 ## Production boundary
 
@@ -15,7 +15,7 @@ The isolated Preview deployment evidence in PR #27 records:
 - Preview-only Access audience and `APP_ENV=preview` metadata.
 - Preview workflow run #6 (`49737066217`) completed successfully for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`; Cloudflare API confirms Preview deployment #5 (`b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`) is the latest named Preview deployment.
 
-Integrated release-candidate head is `5a5d469f3e0367005c65046504fd5ccd59f3288f` (PR #30). Exact-head CI run #405 (`49745109821`) passed: 24 test files / 116 tests, Worker/TypeScript type-check and Cloudflare build. The source deployed in Preview #5 is older demo-only code; it is not a Preview of the integrated candidate.
+Latest application/test-code head is `32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c` in PR #30. Exact-head CI #479 (`49760354962`) passed: 31 test files / 175 tests, Worker/TypeScript type-check and Cloudflare build. Current docs head `150af903ac80b688bb97f4c93465515f211d7a82` is undergoing exact-head CI #480. The source deployed in Preview #5 is older demo-only code; it is not a Preview of the integrated candidate.
 
 ## Independent Cloudflare verification — 16 December 2026
 
