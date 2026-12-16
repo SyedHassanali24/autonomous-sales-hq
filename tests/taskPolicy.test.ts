@@ -32,10 +32,11 @@ describe('role-aware task policy', () => {
     expect(isAllowedAgentTask('sales_support', 'closer_digest')).toBe(true);
   });
 
-  it('keeps the other existing roles on the inert dry-run heartbeat', () => {
+  it('keeps unimplemented roles on the inert dry-run heartbeat', () => {
     expect(getScheduledAgentTaskType('manager')).toBe('dry_run');
-    expect(getScheduledAgentTaskType('qualification')).toBe('dry_run');
+    expect(getScheduledAgentTaskType('research')).toBe('dry_run');
     expect(isAllowedAgentTask('manager', 'dry_run')).toBe(true);
+    expect(isAllowedAgentTask('research', 'dry_run')).toBe(true);
     expect(isAllowedAgentTask('qualification', 'dry_run')).toBe(true);
   });
 
