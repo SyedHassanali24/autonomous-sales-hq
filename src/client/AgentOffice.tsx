@@ -1,0 +1,172 @@
+import type { CSSProperties } from 'react';
+import {
+  getAgentOfficeStatus,
+  type AgentOfficeAgent,
+  type AgentOfficeTask,
+} from './agentOfficeModel';
+
+type Props = {
+  agents: AgentOfficeAgent[];
+  tasks: AgentOfficeTask[];
+  globallyPaused: boolean;
+  lastUpdated: string;
+};
+
+const ROLE_ACCENTS: Record<string, string> = {
+  ORBIT: '#9b8cff',
+  SCOUT: '#55c9a5',
+  LENS: '#6da9ff',
+  SIGNAL: '#e7bd64',
+  ECHO: '#e88eb1',
+  RELAY: '#55c9c0',
+  CLOSER: '#f19a6d',
+  PULSE: '#a7c96f',
+  STUDIO: '#c28bea',
+  BEACON: '#83a9d6',
+};
+
+const FALLBACK_ACCENTS = [
+  '#9b8cff', '#55c9a5', '#6da9ff', '#e7bd64', '#e88eb1',
+  '#55c9c0', '#f19a6d', '#a7c96f', '#c28bea', '#83a9d6',
+];
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return parts.length > 1
+    ? (parts[0][0] + parts[1][0]).toUpperCase()
+    : (parts[0]?.slice(0, 2) || 'AI').toUpperCase();
+}
+
+function agentAccent(name: string, index: number): string {
+  return ROLE_ACCENTS[name.toUpperCase()] ?? FALLBACK_ACCENTS[index % FALLBACK_ACCENTS.length];
+}
+
+function formatUpdatedAt(value: string): string {
+  if (!value) return 'Waiting for first sync';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Sync time unavailable';
+  return date.toLocaleTimeString('en-PK', {
+    timeZone: 'Asia/Karachi',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated }: Props) {
+  const orderedAgents = [...agents].sort((a, b) => a.name.localeCompare(b.name));
+  const leftAgents = orderedAgents.slice(0, Math.ceil(orderedAgents.length / 2));
+  const rightAgents = orderedAgents.slice(Math.ceil(orderedAgents.length / 2));
+
+  const states = orderedAgents.map((agent) => getAgentOfficeStatus(agent, tasks, globallyPaused));
+  const working = states.filter((state) => state.kind === 'working').length;
+  const queued = states.filter((state) => state.kind === 'queued').length;
+  const paused = states.filter((state) => state.kind === 'paused').length;
+
+  function renderAgent(agent: AgentOfficeAgent, index: number, side: 'left' | 'right') {
+    const state = getAgentOfficeStatus(agent, tasks, globallyPaused);
+    const accent = agentAccent(agent.name, index);
+    const style = { '--office-accent': accent } as CSSProperties;
+
+    return (
+      <article
+        className={`office-station office-station--${state.kind} office-station--${side}`}
+        style={style}
+        key={agent.id}
+        role="listitem"
+        aria-label={`${agent.name}, ${state.label.toLowerCase()}`}
+      >
+        <div className="office-station-main">
+          <div className="office-avatar" aria-hidden="true">
+            <span>{initials(agent.name)}</span>
+            <i />
+          </div>
+          <div className="office-agent-copy">
+            <strong>{agent.name}</strong>
+            <span>{agent.role.replaceAll('_', ' ')}</span>
+          </div>
+          <span className={`office-state office-state--${state.kind}`}>{state.label}</span>
+        </div>
+        <div className={`office-motion-track ${state.moving ? 'is-moving' : ''}`} aria-hidden="true">
+          <i />
+        </div>
+        <div className="office-station-foot">
+          <span>
+            {state.kind === 'working'
+              ? 'Moving to shared work table'
+              : state.kind === 'queued'
+                ? 'Waiting in task queue'
+                : state.kind === 'paused'
+                  ? state.reason === 'global_pause' ? 'Global safety pause' : 'Role is disabled'
+                  : 'At assigned desk'}
+          </span>
+          {state.task && <small>{state.task.task_type.replaceAll('_', ' ')}</small>}
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <article className="panel agent-office-panel">
+      <div className="panel-heading">
+        <div>
+          <div className="eyebrow">SHARED FLOOR · LIVE STATUS</div>
+          <h2>Agent Office</h2>
+          <p className="panel-subtitle">
+            One shared room for every role, with task activity read directly from the scheduler.
+          </p>
+        </div>
+        <div className="office-live-meta">
+          <span className="office-live-pill"><i /> LIVE · 5 SEC</span>
+          <small>Last sync {formatUpdatedAt(lastUpdated)}</small>
+        </div>
+      </div>
+
+      <div className="office-floor" role="list" aria-label="Shared agent office floor" aria-live="polite">
+        <div className="office-desk-column">
+          {leftAgents.map((agent, index) => renderAgent(agent, index, 'left'))}
+        </div>
+
+        <div className="office-shared-area">
+          <div className="office-hub">
+            <div className="office-hub-icon"><span /></div>
+            <div className="eyebrow">SHARED WORK TABLE</div>
+            <strong>Operations Hub</strong>
+            <p>Task handoff area</p>
+            <div className="office-hub-metrics">
+              <div><b>{working}</b><span>WORKING</span></div>
+              <div><b>{queued}</b><span>QUEUED</span></div>
+              <div><b>{paused}</b><span>PAUSED</span></div>
+            </div>
+            <div className={`office-hub-state ${globallyPaused ? 'is-paused' : ''}`}>
+              {globallyPaused ? 'GLOBAL PAUSE IS ON' : 'SCHEDULER MONITORING'}
+            </div>
+          </div>
+          <div className="office-floor-note">
+            <span className="office-floor-note-dot" />
+            {working > 0
+              ? 'A real running task is in progress.'
+              : globallyPaused
+                ? 'All agent movement is stopped while the safety pause is active.'
+                : 'No agent currently has a running task.'}
+          </div>
+        </div>
+
+        <div className="office-desk-column">
+          {rightAgents.map((agent, index) => renderAgent(agent, index + leftAgents.length, 'right'))}
+        </div>
+      </div>
+
+      <div className="office-legend" aria-label="Agent status legend">
+        <span><i className="office-legend-dot working" /> Working</span>
+        <span><i className="office-legend-dot queued" /> Queued</span>
+        <span><i className="office-legend-dot paused" /> Paused</span>
+        <span><i className="office-legend-dot standby" /> Standby</span>
+      </div>
+      <p className="office-footnote">
+        Read-only visualization. A marker moves only when its agent has a persisted running task.
+        No AI agent is created, activated, or simulated as working by this screen.
+      </p>
+    </article>
+  );
+}
