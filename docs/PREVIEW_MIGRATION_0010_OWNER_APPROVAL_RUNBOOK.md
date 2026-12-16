@@ -8,7 +8,7 @@
 
 ## Purpose
 
-Integrated PR #30 contains Worker code that reads and writes `proposals.tax_evidence_ref`. The named Preview D1 has the expected schema objects sampled for migrations `0003` through `0009`, but its application ledger is not clean: `0001` has a real checksum, `0003`–`0009` rows still contain the literal `pending` placeholder, and `0002` is a bootstrap migration that creates the ledger and seeds `0001` (so a separate `0002` ledger row is not expected). The `proposals.tax_evidence_ref` column is absent. The integrated Worker must not be deployed until the prior ledger checksums are reconciled under explicit approval and migration 0010 is applied and verified under a separate explicit Preview-only approval.
+Integrated PR #30 contains Worker code that reads and writes `proposals.tax_evidence_ref`. The named Preview D1 has the expected schema objects sampled for migrations `0003` through `0009`, but its application ledger is not clean: `0001` has a real checksum, the expected `0002_migration_tracking` row is absent, and `0003`–`0009` rows still contain the literal `pending` placeholder. The production ledger confirms that a separate `0002` row with the migration file's actual SHA is part of the recorded migration history. The `proposals.tax_evidence_ref` column is absent. The integrated Worker must not be deployed until the prior ledger checksums are reconciled under explicit approval and migration 0010 is applied and verified under a separate explicit Preview-only approval.
 
 This document is a prepared procedure. It does not grant its own authorization and must not be interpreted as approval to perform a database write or deploy a Worker.
 
@@ -41,22 +41,23 @@ Do not begin until all are true:
 5. Read-only preflight confirms:
    - `schema_migrations` exists;
    - `0001_initial` has the verified bootstrap checksum;
+   - `0002_migration_tracking` is absent from Preview, although it exists in the production ledger;
    - `0003`–`0009` rows exist and each checksum is exactly `pending`;
-   - no separate `0002` row exists (expected: migration 0002 bootstraps the ledger and inserts the 0001 row);
    - `0010_proposal_tax_evidence` is absent;
    - `proposals.tax_evidence_ref` is absent;
    - expected schema objects/columns from 0003–0009 have been sampled read-only and are present.
-6. The owner has explicitly approved the exact reconciliation of the seven existing `pending` checksums to the verified Git blob SHAs listed below. Approval for migration 0010 alone does not authorize these additional ledger writes.
+6. The owner has explicitly approved reconciling all eight pre-0010 ledger records: insert the missing `0002_migration_tracking` row and replace the seven `pending` checksums for `0003`–`0009` with the verified Git blob SHAs below. Approval for migration 0010 alone does not authorize these additional ledger writes.
 7. Preview remains synthetic-only, owner-Access protected, with agents disabled, outbound paused and no Cron triggers.
 
 If the column or ledger row already exists, stop and inspect the actual state. Do not repeat the ALTER. If the migration ledger is not at the expected state, stop and reconcile before writing.
 
 ## Checksum reconciliation — separate owner approval required
 
-Read-only preflight on 16 December 2026 found these exact Preview ledger rows:
+Read-only preflight on 16 December 2026 found these Preview ledger discrepancies:
 
-| Migration | Current Preview checksum | Current Git blob SHA |
+| Migration | Current Preview ledger state | Current Git blob SHA |
 |---|---|---|
+| 0002_migration_tracking | missing row | `16f353671f99ab297f7e5408ec08f127ed675b1f` |
 | 0003_access_membership | `pending` | `c63c865268d7323d3e9feb2a82775f43e714fd2a` |
 | 0004_source_registry | `pending` | `f23b6cdaff7c2ec3da1752f2908a521ffb7326c1` |
 | 0005_sale_verification_and_packages | `pending` | `30407ebe0d0bbbdd6a9df8cae5fd4cfe894d63c8` |
@@ -65,9 +66,9 @@ Read-only preflight on 16 December 2026 found these exact Preview ledger rows:
 | 0008_discovery_records | `pending` | `dd1793fb9adb16d364cf28aa397d61a4f78d9d1d` |
 | 0009_owner_reviewed_proposals | `pending` | `22fce502e012518d87a1954ecf12b08e54a28bad` |
 
-The schema samples found the corresponding `members`, `source_registry`, `sources`, `contact_permissions`, `service_packages`, task lease/retry columns, `lead_import_batches`, `discovery_records`, owner-reviewed `proposals`, and acceptance/payment fields in `deals`. This is a schema-shape check, not proof that the placeholder ledger checksums are trustworthy.
+The schema samples found the corresponding `members`, `source_registry`, `sources`, `contact_permissions`, `service_packages`, task lease/retry columns, `lead_import_batches`, `discovery_records`, owner-reviewed `proposals`, and acceptance/payment fields in `deals`. This is a schema-shape check, not proof that the ledger is complete or that placeholder checksums are trustworthy. The production ledger contains the 0002 row and the same verified 0003–0009 Git blob hashes listed above.
 
-Before migration 0010, obtain explicit owner approval for reconciling these seven rows. If approved, re-fetch the seven migration files and re-check their exact Git blob SHAs immediately before writing. Then perform seven separate conditional updates, each in this form (substitute the exact migration ID and SHA from the table):
+Before migration 0010, obtain explicit owner approval for reconciling all eight rows. If approved, re-fetch the seven migration files and re-check their exact Git blob SHAs immediately before writing. Then perform seven separate conditional updates, each in this form (substitute the exact migration ID and SHA from the table):
 
 ```sql
 UPDATE schema_migrations
@@ -76,7 +77,17 @@ WHERE migration_id = '<exact_migration_id>'
   AND checksum = 'pending';
 ```
 
-After each update, independently SELECT that row and require exactly one matching ID/SHA. If any update changes zero rows or returns an unexpected result, stop and inspect; do not overwrite a non-pending checksum. Do not record a separate `0002` row.
+After the seven updates, independently SELECT each row and require exactly one matching ID/SHA. If any update changes zero rows or returns an unexpected result, stop and inspect; do not overwrite a non-pending checksum. For `0002_migration_tracking`, insert the missing row only after confirming it is still absent:
+
+```sql
+INSERT INTO schema_migrations(migration_id, checksum)
+SELECT '0002_migration_tracking', '16f353671f99ab297f7e5408ec08f127ed675b1f'
+WHERE NOT EXISTS (
+  SELECT 1 FROM schema_migrations WHERE migration_id = '0002_migration_tracking'
+);
+```
+
+Then independently SELECT the row and compare it with the production ledger and the current Git blob SHA. Do not overwrite any existing non-matching row silently.
 
 This reconciliation is a database write separate from adding migration 0010. It is not covered by approval for the 0010 column alone.
 
@@ -154,10 +165,10 @@ After a successful Preview schema migration, obtain a separate go-ahead for inte
 ## Current recorded preflight
 
 As of 16 December 2026, fresh read-only verification showed:
-- Preview D1 ledger: `0001_initial` plus `0003`–`0009`; no separate `0002` row (expected for the bootstrap migration); 0003–0009 checksum values remain literal `pending`; no `0010_proposal_tax_evidence` row.
+- Preview D1 ledger: `0001_initial` has its bootstrap checksum; `0002_migration_tracking` row is missing; `0003`–`0009` rows have literal `pending` checksums; no `0010_proposal_tax_evidence` row.
 - Preview schema samples for migrations 0003–0009 are present, but `proposals.tax_evidence_ref` is absent.
 - Production D1 ledger: migrations `0001`–`0009` with actual checksums; no migration 0010.
 - Production `proposals.tax_evidence_ref`: absent.
 - All read-only checks reported `rowsWritten=0`.
 
-**Current decision: WAIT FOR EXPLICIT OWNER APPROVAL TO RECONCILE PREVIEW LEDGER CHECKSUMS 0003–0009, THEN SEPARATE EXPLICIT APPROVAL FOR PREVIEW MIGRATION 0010.**
+**Current decision: WAIT FOR EXPLICIT OWNER APPROVAL TO RECONCILE THE MISSING PREVIEW 0002 ROW AND PENDING CHECKSUMS 0003–0009, THEN SEPARATE EXPLICIT APPROVAL FOR PREVIEW MIGRATION 0010.**
