@@ -72,6 +72,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
   const queued = states.filter((state) => state.kind === 'queued').length;
   const paused = states.filter((state) => state.kind === 'paused').length;
   const heartbeats = states.filter((state) => state.kind === 'heartbeat').length;
+  const blocked = states.filter((state) => state.kind === 'blocked').length;
 
   function renderAgent(agent: AgentOfficeAgent, index: number, side: 'left' | 'right') {
     const state = getAgentOfficeStatus(agent, tasks, globallyPaused);
@@ -110,7 +111,9 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
                 ? 'Waiting in task queue'
                 : state.kind === 'paused'
                   ? state.reason === 'global_pause' ? 'Global safety pause' : 'Role is disabled'
-                  : 'At assigned desk'}
+                  : state.kind === 'blocked'
+                    ? 'Role/task mismatch · stationary'
+                    : 'At assigned desk'}
           </span>
           {state.task && <small>{state.task.task_type.replaceAll('_', ' ')}</small>}
         </div>
@@ -150,6 +153,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
               <div><b>{queued}</b><span>QUEUED</span></div>
               <div><b>{paused}</b><span>PAUSED</span></div>
               <div><b>{heartbeats}</b><span>HEARTBEATS</span></div>
+              <div><b>{blocked}</b><span>BLOCKED</span></div>
             </div>
             <div className={`office-hub-state ${globallyPaused ? 'is-paused' : ''}`}>
               {globallyPaused ? 'GLOBAL PAUSE IS ON' : 'SCHEDULER MONITORING'}
@@ -161,7 +165,9 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
               ? 'A role-specific internal task is in progress.'
               : globallyPaused
                 ? 'All agent movement is stopped while the safety pause is active.'
-                : 'No agent currently has a running task.'}
+                : blocked > 0
+                  ? 'A role/task mismatch was detected. The affected marker stays stationary.'
+                  : 'No agent currently has a running task.'}
           </div>
         </div>
 
@@ -175,6 +181,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         <span><i className="office-legend-dot heartbeat" /> Heartbeat only</span>
         <span><i className="office-legend-dot queued" /> Queued</span>
         <span><i className="office-legend-dot paused" /> Paused</span>
+        <span><i className="office-legend-dot blocked" /> Blocked</span>
         <span><i className="office-legend-dot standby" /> Standby</span>
       </div>
       <p className="office-footnote">
