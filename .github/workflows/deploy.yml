@@ -28,8 +28,8 @@ concurrency:
 
 jobs:
   deploy:
-    # A non-main dispatch or missing owner/schema attestation is a no-op.
-    if: github.ref == 'refs/heads/main' && inputs.owner_approved == true && inputs.production_schema_verified == true
+    # Only the owner account may dispatch or re-run a release; require main and both attestations.
+    if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.owner_approved == true && inputs.production_schema_verified == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
