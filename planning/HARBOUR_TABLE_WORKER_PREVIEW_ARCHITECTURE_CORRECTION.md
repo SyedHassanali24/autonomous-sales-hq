@@ -159,3 +159,13 @@ A further source/Cloudflare reconciliation was completed after role-guard change
 ### Current decision
 
 Keep PR #27 draft. No owner/non-owner login, browser responsive/accessibility, browser network inspection, or dashboard regression check is marked PASS. No production Worker, production D1, production Access policy, route, schedule, customer data, or AFSANA resource was changed in this work.
+
+
+## Integrated release candidate status — 16 December 2026
+
+- The selected integrated candidate is PR #30, branch `integration/sales-hq-owner-review-candidate`, head `878bf5bdaee55454e4289102d0e54cb09d719c16`.
+- It combines the Harbour Table Demo Lab with configurable/hardened Access JWT validation, owner-attested contact permissions, tax-evidence proposal approval, owner-attested sale verification, and the manual production deployment guard.
+- Exact-head CI run #398 (`49742911343`) passed: 23 test files / 109 tests, Worker/TypeScript type-check and Cloudflare build.
+- Named Preview deployment #5 remains app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`. It predates the integrated App.tsx/Worker and is **not** evidence of the integrated candidate's browser behavior.
+- No integrated Preview deployment, interactive owner/non-owner login, responsive/accessibility browser QA or post-interaction D1 audit has been performed. Keep PR #30 draft until an isolated Preview of this exact integration head is built and the manual matrix is completed.
+- Production Worker, production D1, routes and schedules remain unchanged; migration 0010 is present in source only and has not been applied.
