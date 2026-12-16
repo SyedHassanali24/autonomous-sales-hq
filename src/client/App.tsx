@@ -186,7 +186,7 @@ export default function App() {
   const [sourceReviewNotes,setSourceReviewNotes]=useState<Record<string,string>>({});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
-  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:''});
+  const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:'',owner_confirmed_explicit_permission:false});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
   const [registryReviewNotes,setRegistryReviewNotes]=useState<Record<string,string>>({});
   const [acceptedDealForm,setAcceptedDealForm]=useState({amount:'',currency:'PKR',customer_acceptance_ref:'',proposal_id:''});
@@ -591,8 +591,9 @@ export default function App() {
     try {
       await api('/crm/contacts/'+permissionForm.contact_id+'/permissions',{method:'POST',body:JSON.stringify({
         channel:permissionForm.channel,purpose:permissionForm.purpose,evidence_ref:permissionForm.evidence_ref,
+        owner_confirmed_explicit_permission:permissionForm.owner_confirmed_explicit_permission,
       })});
-      setPermissionForm({...permissionForm,evidence_ref:''});
+      setPermissionForm({...permissionForm,evidence_ref:'',owner_confirmed_explicit_permission:false});
       setSuccess('Permission evidence recorded. This does not send a message.');
       await openBusiness(businessDetail.business.id);
     } catch(e) { setError(e instanceof Error?e.message:'Could not record permission evidence.'); }
@@ -1156,8 +1157,10 @@ export default function App() {
           <form className="detail-form" onSubmit={recordPermission}>
             <label>Contact<select required value={permissionForm.contact_id} onChange={e=>setPermissionForm({...permissionForm,contact_id:e.target.value})}><option value="">Select contact</option>{businessDetail.contacts.map(c=><option value={c.id} key={c.id}>{c.display_name||c.business_email||c.business_phone||c.id}</option>)}</select></label>
             <div className="form-row"><label>Channel<select value={permissionForm.channel} onChange={e=>setPermissionForm({...permissionForm,channel:e.target.value})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label><label>Purpose<input required value={permissionForm.purpose} onChange={e=>setPermissionForm({...permissionForm,purpose:e.target.value})}/><small className="form-hint">For ECHO drafts, use exactly: customer_requested_service_response. Only use this when the customer explicitly asked for a reply about the requested service.</small></label></div>
-            <label>Evidence reference<input required minLength={8} value={permissionForm.evidence_ref} onChange={e=>setPermissionForm({...permissionForm,evidence_ref:e.target.value})} placeholder="Form submission / documented request reference"/></label>
-            <button className="secondary-button" disabled={loading}>Record verified permission</button>
+            <label>Evidence reference<input required minLength={8} maxLength={500} value={permissionForm.evidence_ref} onChange={e=>setPermissionForm({...permissionForm,evidence_ref:e.target.value})} placeholder="Customer's request record, email/thread reference or dated meeting note"/></label>
+            <label className="discovery-check"><input type="checkbox" required checked={permissionForm.owner_confirmed_explicit_permission} onChange={e=>setPermissionForm({...permissionForm,owner_confirmed_explicit_permission:e.target.checked})}/> I personally verified that this customer explicitly gave current permission for this exact contact, channel and purpose. A public directory listing is not consent.</label>
+            <p className="form-hint">This attestation is recorded with the permission evidence. It does not send a message or activate an agent.</p>
+            <button className="secondary-button" disabled={loading||!permissionForm.owner_confirmed_explicit_permission}>Record verified permission</button>
           </form>
         </div>}
 
