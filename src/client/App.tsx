@@ -45,6 +45,10 @@ type BeaconReport = {
   execution:{tasks_by_status:{status:string;total:number}[];agent_runs_by_status:{status:string;total:number}[]};
   agents:{total:number;enabled:number};
   catalog:{active_services:number;active_packages:number};
+  first_sale:{
+    setup:{legal_name_present:boolean;legal_identity_verified:boolean;active_services:number;active_packages:number};
+    milestones:{confirmed_discoveries:number;proposals_created:number;accepted_projects:number;verified_paid_deals:number};
+  };
   notes:string[];
 };
 type ImportBatch = { id:string; file_name:string; source_description:string|null; total_rows:number; created_rows:number; duplicate_rows:number; invalid_rows:number; created_at:string };
@@ -907,6 +911,23 @@ export default function App() {
               <article className="panel"><div className="panel-heading"><div><div className="eyebrow">PROPOSALS & DEALS</div><h2>Commercial progress</h2></div></div><div className="detail-list">{beaconReport.proposals.by_status.map(item=><div className="detail-list-row" key={'p-'+item.status}><div><b>Proposal · {item.status}</b><span>Proposal records</span></div><strong>{item.total}</strong></div>)}{beaconReport.deals.by_status_and_verification.map(item=><div className="detail-list-row" key={'d-'+item.status+'-'+item.verification_status}><div><b>Deal · {item.status}</b><span>{item.verification_status} payment</span></div><strong>{item.total}</strong></div>)}{beaconReport.proposals.by_status.length===0&&beaconReport.deals.by_status_and_verification.length===0&&<p className="muted">No proposals or deals recorded.</p>}</div></article>
               <article className="panel"><div className="panel-heading"><div><div className="eyebrow">AUTOMATION HEALTH</div><h2>Task activity</h2></div></div><div className="detail-list">{beaconReport.execution.tasks_by_status.map(item=><div className="detail-list-row" key={item.status}><div><b>{item.status.replaceAll('_',' ')}</b><span>Tasks</span></div><strong>{item.total}</strong></div>)}{beaconReport.execution.agent_runs_by_status.map(item=><div className="detail-list-row" key={'r-'+item.status}><div><b>{item.status.replaceAll('_',' ')}</b><span>Agent runs</span></div><strong>{item.total}</strong></div>)}{beaconReport.execution.tasks_by_status.length===0&&beaconReport.execution.agent_runs_by_status.length===0&&<p className="muted">No task or agent-run activity.</p>}</div></article>
               <article className="panel"><div className="panel-heading"><div><div className="eyebrow">SERVICE CATALOG</div><h2>Active offers</h2></div></div><div className="scheduler-metrics"><div><span>ACTIVE SERVICES</span><b>{beaconReport.catalog.active_services}</b></div><div><span>ACTIVE PACKAGES</span><b>{beaconReport.catalog.active_packages}</b></div><div><span>AGENT ROLES</span><b>{beaconReport.agents.total}</b></div><div><span>ENABLED</span><b>{beaconReport.agents.enabled}</b></div></div></article>
+              <article className="panel">
+                <div className="panel-heading"><div><div className="eyebrow">FIRST-SALE READINESS</div><h2>Setup gates & sales milestones</h2><p className="panel-subtitle">Real saved records only. Empty or unverified items stay pending; nothing is inferred as a sale.</p></div><span className="notice-tag">READ ONLY</span></div>
+                <div className="detail-list">
+                  <div className="detail-list-row"><div><b>Legal name recorded</b><span>{beaconReport.first_sale.setup.legal_name_present?'Present · not proof of identity':'Missing'}</span></div><span className={'status-chip '+(beaconReport.first_sale.setup.legal_name_present?'active':'disabled')}>{beaconReport.first_sale.setup.legal_name_present?'RECORDED':'PENDING'}</span></div>
+                  <div className="detail-list-row"><div><b>Legal identity verified</b><span>Owner evidence review required</span></div><span className={'status-chip '+(beaconReport.first_sale.setup.legal_identity_verified?'active':'disabled')}>{beaconReport.first_sale.setup.legal_identity_verified?'VERIFIED':'NOT VERIFIED'}</span></div>
+                  <div className="detail-list-row"><div><b>Active services</b><span>At least one approved service required</span></div><strong>{beaconReport.first_sale.setup.active_services}</strong></div>
+                  <div className="detail-list-row"><div><b>Active packages</b><span>At least one owner-published package required</span></div><strong>{beaconReport.first_sale.setup.active_packages}</strong></div>
+                </div>
+                <div className="panel-heading" style={{marginTop:20}}><div><div className="eyebrow">CUSTOMER MILESTONES</div><h3>Actual sales progress</h3></div></div>
+                <div className="scheduler-metrics">
+                  <div><span>CONFIRMED DISCOVERIES</span><b>{beaconReport.first_sale.milestones.confirmed_discoveries}</b></div>
+                  <div><span>PROPOSALS CREATED</span><b>{beaconReport.first_sale.milestones.proposals_created}</b></div>
+                  <div><span>ACCEPTED PROJECTS</span><b>{beaconReport.first_sale.milestones.accepted_projects}</b></div>
+                  <div><span>VERIFIED PAID DEALS</span><b>{beaconReport.first_sale.milestones.verified_paid_deals}</b></div>
+                </div>
+                <p className="form-hint">A recorded legal name is not a verification. A proposal is not customer acceptance. Accepted scope is not revenue; only a deal with independently owner-verified cleared payment counts as a sale.</p>
+              </article>
             </section>
             <div className="panel-foot">Generated {new Date(beaconReport.generated_at).toLocaleString()} · Revenue counts only deals marked Won with owner-verified payment.</div>
             <button className="secondary-button" onClick={()=>void refreshWorkspace()} disabled={loading}><RefreshCw size={15}/> Refresh report</button>
