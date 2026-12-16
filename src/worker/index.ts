@@ -840,13 +840,22 @@ api.post('/crm/businesses/:id/sources', async (c) => {
     registryId = registry.id;
   }
   const id = crypto.randomUUID();
-  await c.env.DB.prepare(
-    "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) VALUES(?,?,?,?,?,?,'unverified',?)",
-  ).bind(id,businessId,sourceUrl.toString(),body.source_name.trim(),body.collection_method,typeof body.evidence_summary === 'string' ? body.evidence_summary.trim() : null,registryId).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'source_added',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:id,status:'unverified'})).run();
-  await audit(c.env.DB,actor,'source_added','source',id,{business_id:businessId,method:body.collection_method});
+  const sourceWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) SELECT ?,id,?,?,?,?,?,'unverified',? FROM businesses WHERE id=?",
+    ).bind(
+      id,sourceUrl.toString(),body.source_name.trim(),body.collection_method,
+      typeof body.evidence_summary === 'string' ? body.evidence_summary.trim() : null,
+      registryId,businessId,
+    ),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'source_added',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:id,status:'unverified'})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'source_added','source',id,JSON.stringify({business_id:businessId,method:body.collection_method})),
+  ]);
+  if ((sourceWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
   return c.json({id,business_id:businessId,status:'unverified'},201);
 });
 
@@ -863,11 +872,17 @@ api.patch('/crm/businesses/:id/sources/:sourceId/review', async (c) => {
   if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
   const review = validateSourceReview({status:body.status,review_note:body.review_note,evidence_summary:source.evidence_summary});
   if (!review) return c.json({ error: 'INVALID_SOURCE_REVIEW', message: 'Choose verified or rejected, write a review note of at least 12 characters, and provide a specific evidence summary of at least 20 characters before marking verified.' }, 400);
-  await c.env.DB.prepare('UPDATE sources SET status=? WHERE id=? AND business_id=?').bind(review.status,sourceId,businessId).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'source_reviewed',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:sourceId,status:review.status,review_note:review.review_note})).run();
-  await audit(c.env.DB,actor,'source_reviewed','source',sourceId,{business_id:businessId,status:review.status});
+  const reviewWrites = await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE sources SET status=? WHERE id=? AND business_id=? AND status=?')
+      .bind(review.status,sourceId,businessId,source.status),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'source_reviewed',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:sourceId,status:review.status,review_note:review.review_note})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'source_reviewed','source',sourceId,JSON.stringify({business_id:businessId,status:review.status})),
+  ]);
+  if ((reviewWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SOURCE_REVIEW_CONFLICT'},409);
   return c.json({success:true,source_id:sourceId,status:review.status,reviewed_at:new Date().toISOString()});
 });
 
