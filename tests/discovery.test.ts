@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { validateDiscoveryInput } from '../src/shared/discovery';
 
@@ -44,5 +45,28 @@ describe('customer discovery validation', () => {
   it('rejects oversized notes and malformed follow-up dates', () => {
     expect(validateDiscoveryInput({ ...validInput, budget_context: 'x'.repeat(251) })).toBeNull();
     expect(validateDiscoveryInput({ ...validInput, follow_up_on: 'next week' })).toBeNull();
+  });
+});
+
+
+describe('customer discovery audit atomicity', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const start = worker.indexOf("api.post('/crm/businesses/:id/discoveries'");
+  const end = worker.indexOf("api.patch('/crm/businesses/:id'", start);
+  const discoveryRoute = worker.slice(start, end);
+
+  it('writes the discovery record, event and audit entry in one conditional D1 batch', () => {
+    expect(discoveryRoute).toContain('const discoveryWrites = await c.env.DB.batch([');
+    expect(discoveryRoute).toContain('INSERT INTO discovery_records');
+    expect(discoveryRoute).toContain('FROM businesses WHERE id=?');
+    expect(discoveryRoute).toContain("'customer_discovery_recorded',? WHERE changes() > 0");
+    expect(discoveryRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
+    expect(discoveryRoute).toContain('discoveryWrites[0]?.meta?.changes ?? 0');
+  });
+
+  it('does not report a saved discovery when the business no longer exists', () => {
+    expect(discoveryRoute).toContain("error:'BUSINESS_NOT_FOUND'");
+    expect(discoveryRoute).not.toContain('.run()');
+    expect(discoveryRoute).not.toContain('await audit(c.env.DB');
   });
 });
