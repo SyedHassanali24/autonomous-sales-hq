@@ -104,3 +104,24 @@ All required boxes above must be checked, supporting evidence recorded, and unre
 Do not activate or publish if any required decision is blank, any tax treatment is assumed, capacity is unavailable, or the scope cannot be delivered profitably. Do not send a quote merely because a prospect asked for “details”; first confirm the decision-maker, actual need and requested scope through a real discovery record.
 
 A checklist completion is not itself proof of customer consent, proposal delivery, customer acceptance, cleared payment or a sale.
+
+
+## Live readiness snapshot — read-only production audit, 16 December 2026
+
+This is a dated internal state check from production D1. It is not a customer-facing claim or an approval.
+
+- Agency display name is `Brandwala Digital Studio`; legal name is blank, public website URL is blank and `identity_verified=0`.
+- A business email and phone are present in the profile, but the live profile does not certify legal identity or ownership of those channels.
+- Five services are still `draft`; one service package is still `draft`; none are active/published.
+- Five business prospects and five contact records exist. Their existence does not establish a confirmed decision-maker, a customer need, permission, proposal request or buying intent.
+- Contact-permission records: zero.
+- Discovery records, conversations, proposals and deals: zero.
+- Workspace members: one active owner; no staff member is active.
+- All ten seeded agent roles remain disabled and globally paused; outbound remains globally paused; automation remains assisted.
+- The BEACON production snapshot is read-only. These values were not changed during this check; Cloudflare D1 read-only query metadata reported zero rows written.
+
+### Practical decision
+
+The next safe commercial action is not a quote, proposal, agent activation or outbound campaign. First resolve the business/legal identity and service-tax treatment; finalize the actual deliverables, capacity, price, payment/cancellation/support terms; then activate the service and publish one package. Separately, carry out one respectful problem-first discovery conversation with a verified owner/authorized manager, and record customer statements and channel-specific permission only if explicitly granted.
+
+**Do not quote the draft PKR 45,000 / 10–14 working-day placeholder. Do not claim the agency is identity-verified or the offer is active.**
