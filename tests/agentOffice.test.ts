@@ -1,111 +1,88 @@
 import { describe, expect, it } from 'vitest';
-import { getAgentOfficeStatus, isAgentOfficeSnapshotFresh, type AgentOfficeAgent, type AgentOfficeTask } from '../src/client/agentOfficeModel';
+import {
+  getAgentOfficeStatus,
+  isAgentOfficeSnapshotFresh,
+  type AgentOfficeAgent,
+  type AgentOfficeTask,
+} from '../src/client/agentOfficeModel';
 
-const agent: AgentOfficeAgent = {
-  id: 'agent-orbit',
-  name: 'ORBIT',
-  role: 'orchestrator',
+const makeAgent = (role: string, id = 'agent-1'): AgentOfficeAgent => ({
+  id,
+  name: role.toUpperCase(),
+  role,
   enabled: 1,
   status: 'ready',
-};
+});
 
-const task = (status: string, task_type = 'dry_run'): AgentOfficeTask => ({
+const makeTask = (agentId: string, status: string, taskType = 'dry_run'): AgentOfficeTask => ({
   id: 'task-1',
-  agent_id: agent.id,
-  task_type,
+  agent_id: agentId,
+  task_type: taskType,
   status,
 });
 
-describe('Live Agent Office status model', () => {
-  it('keeps every disabled agent paused and stationary', () => {
-    const result = getAgentOfficeStatus({ ...agent, enabled: 0, status: 'paused' }, [task('running')], false);
+describe('Live Agent Office role-aware status model', () => {
+  it('keeps disabled agents paused and stationary', () => {
+    const result = getAgentOfficeStatus({ ...makeAgent('analytics'), enabled: 0, status: 'paused' }, [makeTask('agent-1', 'running', 'beacon_snapshot')], false);
     expect(result).toMatchObject({ kind: 'paused', label: 'PAUSED', moving: false, reason: 'agent_disabled' });
   });
 
   it('honours STOP ALL even if a stale running task is returned', () => {
-    const result = getAgentOfficeStatus(agent, [task('running')], true);
+    const result = getAgentOfficeStatus(makeAgent('analytics'), [makeTask('agent-1', 'running', 'beacon_snapshot')], true);
     expect(result).toMatchObject({ kind: 'paused', label: 'PAUSED', moving: false, reason: 'global_pause' });
   });
 
-  it('shows movement only for an enabled agent with an actual running task', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'beacon_snapshot')], false);
+  it.each([
+    ['manager', 'orbit_queue_audit'],
+    ['lead_discovery', 'scout_source_readiness_digest'],
+    ['research', 'lens_evidence_digest'],
+    ['qualification', 'signal_review_digest'],
+    ['outreach', 'echo_draft_digest'],
+    ['conversations', 'relay_handover_digest'],
+    ['sales_support', 'closer_digest'],
+    ['follow_up', 'pulse_digest'],
+    ['proposals', 'studio_readiness_digest'],
+    ['analytics', 'beacon_snapshot'],
+  ])('shows %s role work only for its assigned task type', (role, taskType) => {
+    const result = getAgentOfficeStatus(makeAgent(role), [makeTask('agent-1', 'running', taskType)], false);
     expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
   });
 
-
-  it('keeps dry-run heartbeats stationary and does not label them as productive work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'dry_run')], false);
+  it('keeps dry-run heartbeats stationary for all roles', () => {
+    const result = getAgentOfficeStatus(makeAgent('manager'), [makeTask('agent-1', 'running')], false);
     expect(result).toMatchObject({ kind: 'heartbeat', label: 'HEARTBEAT', moving: false, reason: null });
   });
 
-  it('shows the PULSE internal digest as role-specific work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'pulse_digest')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
+  it('blocks a running task assigned to the wrong role', () => {
+    const result = getAgentOfficeStatus(makeAgent('manager'), [makeTask('agent-1', 'running', 'beacon_snapshot')], false);
+    expect(result).toMatchObject({ kind: 'blocked', label: 'BLOCKED', moving: false, reason: 'task_role_mismatch' });
   });
 
-
-  it('shows the CLOSER saved-discovery digest as role-specific internal work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'closer_digest')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
+  it('blocks an unknown running task type instead of animating it', () => {
+    const result = getAgentOfficeStatus(makeAgent('manager'), [makeTask('agent-1', 'running', 'unknown_task')], false);
+    expect(result).toMatchObject({ kind: 'blocked', label: 'BLOCKED', moving: false, reason: 'task_role_mismatch' });
   });
 
-
-  it('shows the RELAY verbatim handover digest as role-specific internal work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'relay_handover_digest')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
+  it('blocks a queued task assigned to the wrong role', () => {
+    const result = getAgentOfficeStatus(makeAgent('manager'), [makeTask('agent-1', 'queued', 'beacon_snapshot')], false);
+    expect(result).toMatchObject({ kind: 'blocked', label: 'BLOCKED', moving: false, reason: 'task_role_mismatch' });
   });
 
-
-  it('shows the SIGNAL saved-score review as role-specific internal work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'signal_review_digest')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
-  });
-
-
-  it('shows the STUDIO read-only readiness digest as role-specific internal work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'studio_readiness_digest')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
-  });
-
-
-  it('shows SCOUT source-registry readiness checks as role-specific internal work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'scout_source_readiness_digest')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
-  });
-
-
-  it('shows LENS saved-source evidence audit as role-specific internal work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'lens_evidence_digest')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
-  });
-
-
-  it('shows ECHO permission-gated draft preparation as role-specific internal work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'echo_draft_digest')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
-  });
-
-  it('shows ORBIT queue audit as role-specific internal work', () => {
-    const result = getAgentOfficeStatus(agent, [task('running', 'orbit_queue_audit')], false);
-    expect(result).toMatchObject({ kind: 'working', label: 'WORKING', moving: true, reason: null });
-  });
-
-  it('shows queued work without movement', () => {
-    const result = getAgentOfficeStatus(agent, [task('queued')], false);
+  it('shows a valid queued task without movement', () => {
+    const result = getAgentOfficeStatus(makeAgent('analytics'), [makeTask('agent-1', 'queued', 'beacon_snapshot')], false);
     expect(result).toMatchObject({ kind: 'queued', label: 'QUEUED', moving: false });
   });
 
   it('shows standby when no task is active', () => {
-    const result = getAgentOfficeStatus(agent, [], false);
+    const result = getAgentOfficeStatus(makeAgent('manager'), [], false);
     expect(result).toMatchObject({ kind: 'standby', label: 'STANDBY', moving: false, task: null });
   });
 
   it('ignores tasks that belong to another agent', () => {
-    const result = getAgentOfficeStatus(agent, [{ ...task('running'), agent_id: 'agent-scout' }], false);
+    const result = getAgentOfficeStatus(makeAgent('manager'), [makeTask('agent-other', 'running', 'orbit_queue_audit')], false);
     expect(result).toMatchObject({ kind: 'standby', moving: false, task: null });
   });
 });
-
 
 describe('Live Agent Office sync freshness', () => {
   it('marks a recent successful snapshot as live', () => {
