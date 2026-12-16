@@ -1594,8 +1594,8 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
       const local=getDailyScheduleState(scheduledAt,agent.timezone||'Asia/Karachi',schedule.wake_time);
       if (!local.due) continue;
       const idempotencyKey='daily-dry-run:'+agent.id+':'+local.localDate;
-      await env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES(?,?,'dry_run','queued',50,?,?,?,3)")
-        .bind(crypto.randomUUID(),agent.id,JSON.stringify({source:'daily_schedule',local_date:local.localDate,wake_time:schedule.wake_time,timezone:agent.timezone}),idempotencyKey,nowIso).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) SELECT ?,?,'dry_run','queued',50,?,?,?,3 WHERE EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND EXISTS (SELECT 1 FROM agents WHERE id=? AND enabled=1 AND status='dry_run')")
+        .bind(crypto.randomUUID(),agent.id,JSON.stringify({source:'daily_schedule',local_date:local.localDate,wake_time:schedule.wake_time,timezone:agent.timezone}),idempotencyKey,nowIso,agent.id).run();
     } catch {
       // Invalid per-agent schedule is ignored safely; the owner can correct it in settings.
     }
@@ -1773,14 +1773,15 @@ api.post('/agents/:id/run-now', async (c) => {
   const idempotencyKey='manual-dry-run:'+id+':'+minute;
   const taskId=crypto.randomUUID();
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES(?,?,'dry_run','queued',10,?,?,?,3)")
-      .bind(taskId,id,JSON.stringify({source:'manual_run_now'}),idempotencyKey,now.toISOString()),
+    c.env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) SELECT ?,?,'dry_run','queued',10,?,?,?,3 WHERE EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND EXISTS (SELECT 1 FROM agents WHERE id=? AND enabled=1 AND status='dry_run')")
+      .bind(taskId,id,JSON.stringify({source:'manual_run_now'}),idempotencyKey,now.toISOString(),id),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),actor.id,'agent_dry_run_queued','agent',id,JSON.stringify({task_id:taskId,idempotency_key:idempotencyKey})),
   ]);
   const task=await c.env.DB.prepare('SELECT id,status,run_after FROM tasks WHERE idempotency_key=?').bind(idempotencyKey).first<{id:string;status:string;run_after:string}>();
   if (!task) return c.json({error:'DRY_RUN_TASK_NOT_CREATED'},500);
+  if (task.status==='cancelled') return c.json({error:'SCHEDULER_OR_AGENT_PAUSED',message:'The scheduler or agent was paused before the task could be queued.'},409);
   return c.json({task,note:'A bounded dry-run task was queued. It does not call AI, discover leads or send messages.'},201);
 });
 
