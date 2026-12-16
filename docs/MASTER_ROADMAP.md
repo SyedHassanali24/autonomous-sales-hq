@@ -107,3 +107,8 @@ No production or Preview database write, customer contact, outbound message, age
 ## First role-aware scheduler capability — 16 December 2026
 
 Draft PR #30 now maps only the analytics role to a read-only `beacon_snapshot` task. The shared BEACON report builder is used by the Analytics endpoint and the internal task handler. All other roles remain dry-run-only until their own handlers exist. Task-type/role mismatch is rejected, global pause is checked during both enqueue and claim, and task/run completion remains claim-token guarded. No agent is enabled and no runtime data or deployment is changed by this code update.
+
+
+## PULSE read-only follow-up digest — 16 December 2026
+
+Draft PR #30 now maps the `follow_up` role to `pulse_digest`. The task reuses the existing deterministic PULSE report builder and the same SELECT-only query as the Follow-ups screen. It selects only the latest discovery per business, classifies only recorded customer-agreed follow-up dates, and stores the digest in task/run history. It creates no additional reminder row, sends no notification and contacts no customer. The role remains disabled and global pause remains on; this capability is code-only until the separate preview/release gates pass.
