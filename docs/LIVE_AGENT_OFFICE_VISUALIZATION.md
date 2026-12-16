@@ -8,7 +8,7 @@ Requested by the workspace owner on 16 December 2026.
 - A distinct, consistent accent colour for each role.
 - A central shared work table and a status marker for each desk.
 - Read-only status refresh every five seconds while the AI Agents screen is open.
-- A marker travels toward the shared table only when the scheduler returns a persisted `running` task for that enabled role.
+- An initials marker travels from the station toward the shared table only when the scheduler returns a persisted `running` task for that enabled role.
 
 ## What it does not do
 
