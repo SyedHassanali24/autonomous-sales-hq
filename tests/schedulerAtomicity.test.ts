@@ -72,6 +72,8 @@ describe('scheduler and dry-run control audit atomicity', () => {
     expect(worker).toContain("t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery'");
     expect(worker).toContain("task.task_type==='lens_evidence_digest'");
     expect(worker).toContain("t.task_type='lens_evidence_digest' AND a.role='research'");
+    expect(worker).toContain("task.task_type==='echo_draft_digest'");
+    expect(worker).toContain("t.task_type='echo_draft_digest' AND a.role='outreach'");
     expect(worker).toContain("task.task_type==='scout_source_readiness_digest'");
     expect(worker).toContain("t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery'");
     expect(worker).toContain("mode:'internal_only'");
@@ -144,6 +146,7 @@ describe('STOP ALL prevents late scheduler and manual task enqueue', () => {
     expect(runNowRoute).toContain("taskType==='studio_readiness_digest'");
     expect(runNowRoute).toContain("taskType==='scout_source_readiness_digest'");
     expect(runNowRoute).toContain("taskType==='lens_evidence_digest'");
+    expect(runNowRoute).toContain("taskType==='echo_draft_digest'");
     expect(runNowRoute).toContain("taskType==='scout_source_readiness_digest'");
     expect(runNowRoute).toContain("setting_key='agents_globally_paused' AND value_json='false'");
     expect(runNowRoute).toContain("WHERE id=? AND enabled=1 AND status='dry_run'");
