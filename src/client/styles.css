@@ -302,3 +302,6 @@
 @media(max-width:1000px){.office-floor{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.office-shared-area{grid-column:1/-1;grid-row:1}.office-hub{max-width:420px}}
 @media(max-width:620px){.agent-office-panel{padding:14px}.office-floor{grid-template-columns:minmax(0,1fr);padding:10px}.office-shared-area{grid-column:auto;grid-row:auto}.office-live-meta{justify-items:start}.office-station{padding:10px}.office-legend{gap:10px}}
 @media(prefers-reduced-motion:reduce){.office-station--working .office-motion-track i{animation:none!important;left:42%!important;right:auto!important}}
+
+
+.task-output{display:block;max-width:360px;color:#96a6bf!important;font-size:9px!important;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
