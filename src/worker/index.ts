@@ -1593,10 +1593,12 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
   for (const task of expired.results||[]) {
     const canRetry=task.attempts<task.max_attempts;
     const retryAt=new Date(scheduledAt.getTime()+(canRetry?retryDelayMinutes(Math.max(1,task.attempts)):0)*60_000).toISOString();
-    await env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code='LEASE_EXPIRED',completed_at=? WHERE id=? AND status='running' AND lease_until<=?")
-      .bind(canRetry?'queued':'failed',retryAt,canRetry?null:nowIso,task.id,nowIso).run();
-    await env.DB.prepare("UPDATE agent_runs SET status='failed',finished_at=?,error_code='LEASE_EXPIRED',summary='Task lease expired and was reclaimed.' WHERE task_id=? AND status='running'")
-      .bind(nowIso,task.id).run();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code='LEASE_EXPIRED',completed_at=? WHERE id=? AND status='running' AND lease_until<=?")
+        .bind(canRetry?'queued':'failed',retryAt,canRetry?null:nowIso,task.id,nowIso),
+      env.DB.prepare("UPDATE agent_runs SET status='failed',finished_at=?,error_code='LEASE_EXPIRED',summary='Task lease expired and was reclaimed.' WHERE task_id=? AND status='running' AND changes() > 0")
+        .bind(nowIso,task.id),
+    ]);
   }
   const claimToken=crypto.randomUUID();
   const leaseUntil=new Date(scheduledAt.getTime()+120_000).toISOString();
@@ -1719,6 +1721,7 @@ api.post('/scheduler/stop-all', async (c) => {
     c.env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES('agents_globally_paused','true') ON CONFLICT(setting_key) DO UPDATE SET value_json='true',updated_at=CURRENT_TIMESTAMP"),
     c.env.DB.prepare("UPDATE agents SET enabled=0,status='paused'"),
     c.env.DB.prepare("UPDATE tasks SET status='cancelled',claim_token=NULL,lease_until=NULL,completed_at=CURRENT_TIMESTAMP WHERE status IN ('queued','running')"),
+    c.env.DB.prepare("UPDATE agent_runs SET status='cancelled',finished_at=CURRENT_TIMESTAMP,error_code='STOP_ALL',summary='Cancelled by STOP ALL.' WHERE status='running' AND task_id IN (SELECT id FROM tasks WHERE status='cancelled')"),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES (?,?,? ,?,?,?)",
     ).bind(crypto.randomUUID(),actor.id,'scheduler_stop_all','scheduler',null,JSON.stringify({paused:true})),
