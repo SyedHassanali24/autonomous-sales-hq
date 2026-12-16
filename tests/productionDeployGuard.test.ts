@@ -21,10 +21,15 @@ describe('production deployment workflow safety', () => {
       /production_schema_verified:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/,
     );
     expect(deployWorkflow).toContain(
-      "if: github.ref == 'refs/heads/main' && inputs.owner_approved == true && inputs.production_schema_verified == true",
+      "if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.owner_approved == true && inputs.production_schema_verified == true",
     );
     expect(deployWorkflow).toContain('RELEASE_REFERENCE');
     expect(deployWorkflow).toContain('"$RELEASE_REFERENCE"');
+  });
+
+  it('restricts release dispatches and re-runs to the repository owner account', () => {
+    expect(deployWorkflow).toContain("github.actor == 'SyedHassanali24'");
+    expect(deployWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
   });
 
   it('allows the deploy job to run only for the main branch', () => {
