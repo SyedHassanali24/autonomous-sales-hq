@@ -89,3 +89,21 @@ export function validateProposalTaxEvidenceRef(value: unknown): string | null {
     return null;
   }
 }
+
+export type ProposalTaxReview = {
+  tax_treatment_note: string;
+  tax_evidence_ref: string;
+  tax_evidence_reviewed: true;
+};
+
+/** Requires all three parts of the owner attestation before internal approval. */
+export function validateProposalTaxReview(body: Record<string, unknown>): ProposalTaxReview | null {
+  const taxNote = validateProposalTaxTreatmentNote(body.tax_treatment_note);
+  const evidenceRef = validateProposalTaxEvidenceRef(body.tax_evidence_ref);
+  if (!taxNote || !evidenceRef || body.tax_evidence_reviewed !== true) return null;
+  return {
+    tax_treatment_note: taxNote,
+    tax_evidence_ref: evidenceRef,
+    tax_evidence_reviewed: true,
+  };
+}
