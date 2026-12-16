@@ -11,7 +11,7 @@ const KNOWN_AGENT_ROLES = new Set([
   'analytics',
 ]);
 
-export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot' | 'pulse_digest' | 'closer_digest' | 'relay_handover_digest' | 'signal_review_digest' | 'studio_readiness_digest' | 'scout_source_readiness_digest' | 'lens_evidence_digest';
+export type ScheduledAgentTaskType = 'dry_run' | 'beacon_snapshot' | 'pulse_digest' | 'closer_digest' | 'relay_handover_digest' | 'signal_review_digest' | 'studio_readiness_digest' | 'scout_source_readiness_digest' | 'lens_evidence_digest' | 'echo_draft_digest';
 
 /**
  * Fail-closed role-to-task map.
@@ -33,6 +33,7 @@ export function getScheduledAgentTaskType(role: string): ScheduledAgentTaskType 
   if (role === 'proposals') return 'studio_readiness_digest';
   if (role === 'lead_discovery') return 'scout_source_readiness_digest';
   if (role === 'research') return 'lens_evidence_digest';
+  if (role === 'outreach') return 'echo_draft_digest';
   return 'dry_run';
 }
 
@@ -46,5 +47,6 @@ export function isAllowedAgentTask(role: string, taskType: string): boolean {
   if (role === 'qualification' && taskType === 'signal_review_digest') return true;
   if (role === 'proposals' && taskType === 'studio_readiness_digest') return true;
   if (role === 'lead_discovery' && taskType === 'scout_source_readiness_digest') return true;
-  return role === 'research' && taskType === 'lens_evidence_digest';
+  if (role === 'research' && taskType === 'lens_evidence_digest') return true;
+  return role === 'outreach' && taskType === 'echo_draft_digest';
 }
