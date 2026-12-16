@@ -75,3 +75,17 @@ export function validateProposalTaxTreatmentNote(value: unknown): string | null 
   if (!/\b(SRB|tax adviser|tax advisor|accountant|written advice|classification letter|official notification)\b/i.test(note)) return null;
   return note;
 }
+/** Requires a durable HTTPS reference to the source the owner reviewed. */
+export function validateProposalTaxEvidenceRef(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const reference = value.trim();
+  if (!reference || reference.length > 1000) return null;
+
+  try {
+    const url = new URL(reference);
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
