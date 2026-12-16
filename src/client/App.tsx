@@ -73,6 +73,38 @@ function safeWakeTime(scheduleJson:string):string {
   try { const value=JSON.parse(scheduleJson||'{}') as {wake_time?:string}; return value.wake_time||'09:00'; } catch { return '09:00'; }
 }
 
+function agentTaskSummary(task:AgentTask):string {
+  if (!task.output_json) {
+    if (task.status === 'running') return 'Executing internal task…';
+    if (task.status === 'queued') return 'Waiting in the scheduler queue';
+    return task.last_error_code ? 'Stopped: '+task.last_error_code : 'No task result saved';
+  }
+  try {
+    const value=JSON.parse(task.output_json) as Record<string,unknown>;
+    if (task.task_type === 'signal_review_digest') {
+      return `${Number(value.consistent||0)} consistent · ${Number(value.needs_manual_review||0)} manual review · ${Number(value.incomplete_evidence||0)} incomplete`;
+    }
+    if (task.task_type === 'pulse_digest') {
+      return `${Number(value.overdue||0)} overdue · ${Number(value.due_today||0)} due today · ${Number(value.upcoming||0)} upcoming`;
+    }
+    if (task.task_type === 'relay_handover_digest') {
+      return `${Number(value.total||0)} open inbound handovers · human review required`;
+    }
+    if (task.task_type === 'closer_digest') {
+      return `${Number(value.total||0)} saved discovery summaries · no proposals created`;
+    }
+    if (task.task_type === 'beacon_snapshot') {
+      const businesses=value.businesses as {total?:number}|undefined;
+      const agents=value.agents as {enabled?:number}|undefined;
+      return `${Number(businesses?.total||0)} businesses · ${Number(agents?.enabled||0)} enabled agents · read-only`;
+    }
+    if (typeof value.summary === 'string') return value.summary.slice(0,160);
+    return 'Internal task result saved';
+  } catch {
+    return 'Task result could not be summarized';
+  }
+}
+
 function newProposalForm() {
   return {
     discovery_record_id:'',
@@ -1000,7 +1032,7 @@ export default function App() {
 
           <article className="panel data-panel">
             <div className="panel-heading"><div><div className="eyebrow">TASK HISTORY</div><h2>Recent scheduler tasks</h2><p className="panel-subtitle">Every task uses an idempotency key and a bounded retry limit.</p></div><button className="secondary-button" onClick={()=>void refreshWorkspace()}><RefreshCw size={15}/> Refresh</button></div>
-            {agentTasks.length===0?<div className="empty-state"><CalendarClock size={26}/><b>No tasks yet</b><span>Enable a dry-run agent and resume the scheduler, or queue a manual run.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>AGENT</th><th>TYPE</th><th>STATUS</th><th>ATTEMPTS</th><th>RUN AFTER</th><th>ACTION</th></tr></thead><tbody>{agentTasks.map(task=><tr key={task.id}><td><b>{task.agent_name}</b><span>{task.id.slice(0,8)}</span></td><td>{task.task_type}</td><td><span className={'status-chip '+(task.status==='succeeded'?'active':task.status==='failed'?'disabled':'draft')}>{task.status}</span></td><td>{task.attempts}/{task.max_attempts}</td><td>{task.run_after}</td><td>{task.status==='queued'&&member?.role==='owner'?<button className="text-button" onClick={()=>void cancelAgentTask(task)}>Cancel</button>:<span className="muted">—</span>}</td></tr>)}</tbody></table></div>}
+            {agentTasks.length===0?<div className="empty-state"><CalendarClock size={26}/><b>No tasks yet</b><span>Enable a dry-run agent and resume the scheduler, or queue a manual run.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>AGENT</th><th>TYPE</th><th>STATUS</th><th>RESULT / ACTIVITY</th><th>ATTEMPTS</th><th>RUN AFTER</th><th>ACTION</th></tr></thead><tbody>{agentTasks.map(task=><tr key={task.id}><td><b>{task.agent_name}</b><span>{task.id.slice(0,8)}</span></td><td>{task.task_type}</td><td><span className={'status-chip '+(task.status==='succeeded'?'active':task.status==='failed'?'disabled':'draft')}>{task.status}</span></td><td><span className="task-output">{agentTaskSummary(task)}</span></td><td>{task.attempts}/{task.max_attempts}</td><td>{task.run_after}</td><td>{task.status==='queued'&&member?.role==='owner'?<button className="text-button" onClick={()=>void cancelAgentTask(task)}>Cancel</button>:<span className="muted">—</span>}</td></tr>)}</tbody></table></div>}
           </article>
         </section>}
 
