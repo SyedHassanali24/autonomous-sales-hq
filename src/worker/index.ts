@@ -1036,12 +1036,23 @@ api.post('/compliance/sources', async (c) => {
   const daily=Number.isInteger(body.daily_limit) ? Number(body.daily_limit) : 20;
   if(rate<1 || rate>60 || daily<0 || daily>1000) return c.json({error:'INVALID_SOURCE_QUOTA'},400);
   const id=crypto.randomUUID();
+  let registryWrites;
   try {
-    await c.env.DB.prepare(
-      "INSERT INTO source_registry(id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES(?,?,?,?,?,?,'under_review',0,?,?)",
-    ).bind(id,body.name.trim(),baseUrl.toString(),body.source_type,termsUrl,body.access_method,rate,daily).run();
-  } catch { return c.json({error:'SOURCE_ALREADY_REGISTERED'},409); }
-  await audit(c.env.DB,actor,'source_registry_created','source_registry',id,{access_method:body.access_method});
+    registryWrites = await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO source_registry(id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES(?,?,?,?,?,?,'under_review',0,?,?)",
+      ).bind(id,body.name.trim(),baseUrl.toString(),body.source_type,termsUrl,body.access_method,rate,daily),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+      ).bind(crypto.randomUUID(),actor.id,'source_registry_created','source_registry',id,JSON.stringify({access_method:body.access_method})),
+    ]);
+  } catch {
+    const duplicate = await c.env.DB.prepare('SELECT id FROM source_registry WHERE name=? OR base_url=? LIMIT 1')
+      .bind(body.name.trim(),baseUrl.toString()).first();
+    if (duplicate) return c.json({error:'SOURCE_ALREADY_REGISTERED'},409);
+    return c.json({error:'SOURCE_CREATE_ATOMIC_WRITE_FAILED'},500);
+  }
+  if ((registryWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SOURCE_CREATE_ATOMIC_WRITE_FAILED'},500);
   return c.json({id,status:'under_review',automation_allowed:false},201);
 });
 
@@ -1065,10 +1076,15 @@ api.patch('/compliance/sources/:id', async (c) => {
   });
   if(!review.ok) return c.json({error:review.error},400);
   const notes=review.reviewNotes.slice(0,2000);
-  await c.env.DB.prepare(
-    'UPDATE source_registry SET status=?,automation_allowed=?,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',
-  ).bind(status,automationAllowed?1:0,actor.id,notes,id).run();
-  await audit(c.env.DB,actor,'source_registry_reviewed','source_registry',id,{status,automation_allowed:automationAllowed});
+  const reviewWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE source_registry SET status=?,automation_allowed=?,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?',
+    ).bind(status,automationAllowed?1:0,actor.id,notes,id,current.updated_at ?? null),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'source_registry_reviewed','source_registry',id,JSON.stringify({status,automation_allowed:automationAllowed})),
+  ]);
+  if ((reviewWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SOURCE_REVIEW_CONFLICT'},409);
   return c.json({success:true,status,automation_allowed:automationAllowed});
 });
 
