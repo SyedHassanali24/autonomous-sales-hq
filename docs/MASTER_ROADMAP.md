@@ -92,11 +92,11 @@ The owner-only Agency Profile form now allows an optional legal-name value to be
 
 CRM record/event/audit writes are now consistently batched across core business, source, contact, discovery, score, inbound-conversation, service/package, agency profile, team, proposal/deal and scheduler flows. CSV import rechecks deduplication inside the batch and returns actual committed counts. Scheduler task and agent-run states are reconciled during cancellation and expired-lease recovery; scheduled and manual task inserts re-check the global pause and agent-enabled state inside the SQL statement, closing the late-enqueue race after STOP ALL.
 
-Latest application head before this documentation update passed CI #460: 30 test files / 169 tests, Worker/TypeScript type-check and Cloudflare build. The integrated candidate remains draft/unmerged; this roadmap and the latest owner-checklist updates still require exact-head CI after documentation commits.
+Latest application/test head 32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c passed CI #479: 31 test files / 175 tests, Worker/TypeScript type-check and Cloudflare build. Current deployment/provisioning docs passed CI #480; current Harbour Table deployment-gate docs at head 2a0d2bd69087c5c37ee2b73404884b3e9f022107 passed CI #481: 31 test files / 175 tests, type-check and Cloudflare build. PR #30 remains draft/unmerged.
 
 ### Still-blocked release items
 
-- Preview D1 is missing migration 0010 proposal tax evidence and proposals.tax_evidence_ref. Integrated Preview deployment is blocked until explicit owner approval of the Preview-only migration and checksum verification.
+- Preview D1 is missing the 0002_migration_tracking ledger row; rows 0003–0009 contain literal pending checksums even though sampled schema objects are present. The tax_evidence_ref column and 0010 ledger row are also absent. Before 0010, owner approval is required for the Preview-only reconciliation of the missing 0002 row and seven pending hashes; a separate approval is required for the 0010 ALTER/ledger entry. Integrated Preview deployment then requires a third explicit approval and the manual owner-gated workflow on main.
 - Owner browser QA for Access allow/deny, functional end-to-end flows and responsive/accessibility review remain outstanding.
 - Production release, production schema changes, legal identity verification, tax treatment, final offer scope/pricing/capacity/payment/cancellation/support approval remain separate owner gates.
 - Ten production agent roles remain disabled, global pause remains true, outbound remains paused and automation remains assisted. Live Agent Office visuals and autonomous outreach are not part of this candidate.
