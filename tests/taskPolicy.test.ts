@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getScheduledAgentTaskType, isAllowedAgentTask } from '../src/shared/taskPolicy';
 
 describe('role-aware task policy', () => {
-  it('maps BEACON analytics to a read-only snapshot task', () => {
+  it('maps BEACON analytics to a read-only workspace snapshot', () => {
     expect(getScheduledAgentTaskType('analytics')).toBe('beacon_snapshot');
     expect(isAllowedAgentTask('analytics', 'beacon_snapshot')).toBe(true);
   });
@@ -18,7 +18,7 @@ describe('role-aware task policy', () => {
     expect(getScheduledAgentTaskType('conversations')).toBe('relay_handover_digest');
     expect(isAllowedAgentTask('conversations', 'relay_handover_digest')).toBe(true);
   });
-  it('maps SIGNAL qualification to a read-only score review digest', () => {
+  it('maps SIGNAL qualification to a read-only score consistency review', () => {
     expect(getScheduledAgentTaskType('qualification')).toBe('signal_review_digest');
     expect(isAllowedAgentTask('qualification', 'signal_review_digest')).toBe(true);
   });
@@ -26,15 +26,15 @@ describe('role-aware task policy', () => {
     expect(getScheduledAgentTaskType('proposals')).toBe('studio_readiness_digest');
     expect(isAllowedAgentTask('proposals', 'studio_readiness_digest')).toBe(true);
   });
-  it('maps SCOUT lead discovery to a read-only source readiness digest', () => {
+  it('maps SCOUT lead discovery to a source-registry readiness assessment', () => {
     expect(getScheduledAgentTaskType('lead_discovery')).toBe('scout_source_readiness_digest');
     expect(isAllowedAgentTask('lead_discovery', 'scout_source_readiness_digest')).toBe(true);
   });
-  it('maps LENS research to a read-only saved-source evidence digest', () => {
+  it('maps LENS research to a saved-source evidence audit', () => {
     expect(getScheduledAgentTaskType('research')).toBe('lens_evidence_digest');
     expect(isAllowedAgentTask('research', 'lens_evidence_digest')).toBe(true);
   });
-  it('maps ECHO outreach to internal drafts for explicitly permitted inbound requests', () => {
+  it('maps ECHO outreach to permission-gated internal draft preparation', () => {
     expect(getScheduledAgentTaskType('outreach')).toBe('echo_draft_digest');
     expect(isAllowedAgentTask('outreach', 'echo_draft_digest')).toBe(true);
   });
@@ -42,7 +42,7 @@ describe('role-aware task policy', () => {
     expect(getScheduledAgentTaskType('manager')).toBe('dry_run');
     expect(isAllowedAgentTask('manager', 'dry_run')).toBe(true);
   });
-  it('fails closed for every role/task mismatch and unknown role', () => {
+  it('rejects role/task mismatches and unknown roles', () => {
     expect(getScheduledAgentTaskType('unknown')).toBe(null);
     expect(isAllowedAgentTask('unknown', 'dry_run')).toBe(false);
     expect(isAllowedAgentTask('research', 'scout_source_readiness_digest')).toBe(false);
