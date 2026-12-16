@@ -1,0 +1,58 @@
+export type AgentOfficeAgent = {
+  id: string;
+  name: string;
+  role: string;
+  enabled: number;
+  status: string;
+};
+
+export type AgentOfficeTask = {
+  id: string;
+  agent_id: string;
+  task_type: string;
+  status: string;
+  run_after?: string;
+};
+
+export type AgentOfficeState = {
+  kind: 'working' | 'queued' | 'paused' | 'standby';
+  label: 'WORKING' | 'QUEUED' | 'PAUSED' | 'STANDBY';
+  moving: boolean;
+  task: AgentOfficeTask | null;
+  reason: 'global_pause' | 'agent_disabled' | null;
+};
+
+/**
+ * Derive the floor marker only from persisted scheduler state.
+ * Visual movement is allowed only for an enabled agent with a real running task
+ * while the global scheduler pause is off.
+ */
+export function getAgentOfficeStatus(
+  agent: AgentOfficeAgent,
+  tasks: AgentOfficeTask[],
+  globallyPaused: boolean,
+): AgentOfficeState {
+  const ownTasks = tasks.filter((task) => task.agent_id === agent.id);
+  const runningTask = ownTasks.find((task) => task.status === 'running') ?? null;
+  const queuedTask = ownTasks.find((task) => task.status === 'queued') ?? null;
+  const latestTask = ownTasks[0] ?? null;
+  const task = runningTask ?? queuedTask ?? latestTask;
+
+  if (globallyPaused) {
+    return { kind: 'paused', label: 'PAUSED', moving: false, task, reason: 'global_pause' };
+  }
+
+  if (agent.enabled !== 1 || agent.status.toLowerCase() === 'paused') {
+    return { kind: 'paused', label: 'PAUSED', moving: false, task, reason: 'agent_disabled' };
+  }
+
+  if (runningTask) {
+    return { kind: 'working', label: 'WORKING', moving: true, task: runningTask, reason: null };
+  }
+
+  if (queuedTask) {
+    return { kind: 'queued', label: 'QUEUED', moving: false, task: queuedTask, reason: null };
+  }
+
+  return { kind: 'standby', label: 'STANDBY', moving: false, task, reason: null };
+}
