@@ -26,19 +26,31 @@ export function isAgentOfficeSnapshotFresh(
   return ageMs >= -60_000 && ageMs <= maxAgeMs;
 }
 
+const ROLE_TASKS: Record<string, string> = {
+  manager: 'orbit_queue_audit',
+  lead_discovery: 'scout_source_readiness_digest',
+  research: 'lens_evidence_digest',
+  qualification: 'signal_review_digest',
+  outreach: 'echo_draft_digest',
+  conversations: 'relay_handover_digest',
+  sales_support: 'closer_digest',
+  follow_up: 'pulse_digest',
+  proposals: 'studio_readiness_digest',
+  analytics: 'beacon_snapshot',
+};
+
 export type AgentOfficeState = {
-  kind: 'working' | 'heartbeat' | 'queued' | 'paused' | 'standby';
-  label: 'WORKING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'STANDBY';
+  kind: 'working' | 'heartbeat' | 'queued' | 'paused' | 'blocked' | 'standby';
+  label: 'WORKING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'BLOCKED' | 'STANDBY';
   moving: boolean;
   task: AgentOfficeTask | null;
-  reason: 'global_pause' | 'agent_disabled' | null;
+  reason: 'global_pause' | 'agent_disabled' | 'task_role_mismatch' | null;
 };
 
 /**
- * Derive the floor marker only from persisted scheduler state.
- * Visual movement is allowed only for an enabled agent running one of the
- * implemented role-specific tasks while global pause is off. Dry-run heartbeats
- * are explicitly stationary and are never represented as productive work.
+ * Derive floor status only from persisted scheduler state.
+ * Work markers move only when the task is explicitly allowed for the
+ * assigned role. Dry-run heartbeats stay stationary; mismatches fail closed.
  */
 export function getAgentOfficeStatus(
   agent: AgentOfficeAgent,
@@ -63,12 +75,20 @@ export function getAgentOfficeStatus(
     return { kind: 'heartbeat', label: 'HEARTBEAT', moving: false, task: runningTask, reason: null };
   }
 
-  if (runningTask && ['beacon_snapshot', 'pulse_digest', 'closer_digest', 'relay_handover_digest', 'signal_review_digest', 'studio_readiness_digest', 'scout_source_readiness_digest', 'lens_evidence_digest', 'echo_draft_digest', 'orbit_queue_audit'].includes(runningTask.task_type)) {
-    return { kind: 'working', label: 'WORKING', moving: true, task: runningTask, reason: null };
+  if (runningTask) {
+    const expectedTask = ROLE_TASKS[agent.role.trim().toLowerCase()];
+    if (expectedTask === runningTask.task_type) {
+      return { kind: 'working', label: 'WORKING', moving: true, task: runningTask, reason: null };
+    }
+    return { kind: 'blocked', label: 'BLOCKED', moving: false, task: runningTask, reason: 'task_role_mismatch' };
   }
 
   if (queuedTask) {
-    return { kind: 'queued', label: 'QUEUED', moving: false, task: queuedTask, reason: null };
+    const expectedTask = ROLE_TASKS[agent.role.trim().toLowerCase()];
+    if (queuedTask.task_type === 'dry_run' || expectedTask === queuedTask.task_type) {
+      return { kind: 'queued', label: 'QUEUED', moving: false, task: queuedTask, reason: null };
+    }
+    return { kind: 'blocked', label: 'BLOCKED', moving: false, task: queuedTask, reason: 'task_role_mismatch' };
   }
 
   return { kind: 'standby', label: 'STANDBY', moving: false, task, reason: null };
