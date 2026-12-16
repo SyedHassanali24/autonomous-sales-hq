@@ -151,3 +151,12 @@ BEACON is the first bounded capability, not a completed agent engine. The role-a
 ### Release boundary
 
 The BEACON report and Analytics UI are not yet in production. PR #30 remains draft and unmerged; Preview integration remains blocked pending the separately approved Preview-only migration 0010. No production deployment or database writes are authorized by this roadmap update.
+
+
+### Existing SIGNAL input path — human-entered, not autonomous
+
+The CRM currently exposes an owner/admin/operator-entered SIGNAL score form. It requires all five weighted factors and a separate evidence note/reference for each factor. The UI and API both state that evidence notes are user-entered and not independently verified, contactability is not marketing consent, and the score is not verified buying intent.
+
+The score is a deterministic weighted calculation, not an AI model or autonomous research result. Its write path is now atomic in PR #30: lead score, business priority, lead event and audit row are committed through one D1 batch, with regression coverage in `tests/scoring.test.ts`.
+
+This does **not** implement autonomous SIGNAL rescoring. Automatic rescoring remains blocked until the product defines which stored evidence is sufficiently current, how stale or conflicting evidence is handled, and how an owner can inspect/reject a proposed score. No agent handler or scheduled run is enabled by this update.
