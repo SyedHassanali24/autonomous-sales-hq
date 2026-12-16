@@ -2,7 +2,7 @@
 
 **Date:** 16 December 2026  
 **Feature branch:** `feat/harbour-table-demo`  
-**Status:** Latest Preview deployment #4 succeeded for source commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; Cloudflare API readback confirms its Preview D1 binding and Preview Access audience. Latest app/test source head is `9b967982c860cd2de562a049effd8dfd795bbaf9`; later commits only update/fix the accessibility test. Browser/manual QA remains incomplete. PR #27 remains draft.
+**Status:** Latest native Preview deployment #5 succeeded for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977` (workflow run #6 / GitHub run `49737066217`). Cloudflare API readback confirms the dedicated Preview D1 and Preview Access audience. Latest branch head is `18b6bc6854211dc870e15d438e333025fdcb1e95`; the two commits after Preview #5 add tests only. Browser/manual QA remains incomplete. PR #27 remains draft.
 
 ## Production boundary
 
@@ -10,21 +10,21 @@ The production configuration must not be used as a preview deployment target. Th
 
 The isolated Preview deployment evidence in PR #27 records:
 - Preview URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev
-- Latest unique deployment URL (Preview deployment #4): https://f825aecc-autonomous-sales-hq.eastwala12.workers.dev
+- Latest unique deployment URL (Preview deployment #5): https://b3bbbdeb-autonomous-sales-hq.eastwala12.workers.dev
 - Dedicated synthetic-only Preview D1: `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`)
 - Preview-only Access audience and `APP_ENV=preview` metadata.
-- Preview workflow run #4 (`49716588612`) completed successfully for commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; Cloudflare API confirms deployment #4 is the latest Preview deployment.
+- Preview workflow run #6 (`49737066217`) completed successfully for app-source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`; Cloudflare API confirms Preview deployment #5 (`b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`) is the latest named Preview deployment.
 
-The latest PR head is `9b967982c860cd2de562a049effd8dfd795bbaf9`. Three commits after deployed Preview source `e417a4f6644b6c53f1cafa097940307cf25f75e1` modify only `tests/harbourTableAccessibility.test.ts`; the demo component, CSS, Worker and Preview config are unchanged after deployment. CI push run #49717237856 and pull_request run #49717244541 both passed on this latest head, including type-check, unit tests and Cloudflare build.
+The latest PR head is `18b6bc6854211dc870e15d438e333025fdcb1e95`. It includes Preview #5's deployed App.tsx/shared role guard; the two later commits (`de87b40` and `18b6bc6`) change tests only, so no app code/config/assets changed after deployment #5. CI push run #49737194655 (#357) and pull_request run #49737204198 (#358) both passed on this latest head, including type-check, unit tests and Cloudflare build.
 
 ## Independent Cloudflare verification — 16 December 2026
 
 Read-only Cloudflare API checks confirmed:
 
 - Preview `harbour-table-demo` exists with Preview ID `c2125407bcb34ffc87372dca4f1154bc` and the expected stable URL.
-- Latest Preview deployment #4 is commit `e417a4f6644b6c53f1cafa097940307cf25f75e1`; deployment environment sets `APP_ENV=preview` and binds `DB` to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- Latest Preview deployment #5 is commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`; deployment environment sets `APP_ENV=preview`, binds `DB` to Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`, and carries Preview audience `3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b`.
 - Separate Access application `e7224ed0-99dc-4da3-a88d-171a4a8a3a16` targets `preview_worker`; its only Allow policy restricts access to the workspace owner email.
-- Preview D1 contains 30 migrated tables. Read-only audit found zero rows in businesses, contacts, contact_permissions, discovery_records, deals, proposals and tasks; the members table contains one active owner membership for the owner-only Preview workspace.
+- Preview D1 contains 30 migrated tables. Read-only audit after Preview #5 found zero rows in businesses, contacts, contact_permissions, discovery_records, deals, proposals and tasks; the members table contains one active owner membership for the owner-only Preview workspace. The latest read-only SQL returned `rowsWritten=0`.
 - The production Worker continues to show its production D1 binding and 15-minute schedule. Preview deployment metadata independently shows the Preview D1 override; do not confuse the parent Worker's production configuration with the Preview deployment's bindings.
 
 This is configuration-level verification only. Browser access, actual owner/non-owner sign-in, network inspection and interactive UI/accessibility tests remain unverified.
@@ -56,7 +56,7 @@ Only mark a check PASS after testing the actual isolated Preview and recording e
 | Owner account | Demo Lab visible and opens | NOT RUN |
 | Non-owner account | Demo Lab hidden and direct route denied | NOT RUN |
 | Demo interactions | Filters work; enquiry notice is local only | NOT RUN |
-| Network inspection | No unexpected external calls, message sends or payment calls | NOT RUN |
+| Network inspection | No unexpected external calls, message sends or payment calls | NOT RUN (static source regression passed; browser capture pending) |
 | D1 audit | Only synthetic Preview DB touched; no production writes | NOT RUN |
 | Regression | Existing dashboard, CRM, login and navigation still work | NOT RUN |
 
@@ -69,3 +69,17 @@ Keep PR #27 draft. Do not merge, deploy to production, or announce the demo as c
 - the owner explicitly approves release.
 
 No customer outreach, CRM mutation, production change or production deployment is authorized by this document.
+
+
+## Latest named Preview #5 verification — 16 December 2026
+
+Cloudflare API readback of the named native Preview confirms:
+- Preview ID `c2125407bcb34ffc87372dca4f1154bc`, slug `harbour-table-demo`.
+- Latest deployment #5: `b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`, unique URL `https://b3bbbdeb-autonomous-sales-hq.eastwala12.workers.dev`, source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`.
+- Deployment environment: `APP_ENV=preview`; D1 binding is the dedicated synthetic-only Preview DB `5498bec6-1d49-4ce7-89c5-f61761670ad2`; Access audience matches the separate Preview Access app.
+- The parent Worker's generic version-preview URL is a distinct endpoint and reports production D1; do not use that URL for Harbour Table QA.
+- Preview D1 read-only row counts: businesses, contacts, contact permissions, discovery records, deals, proposals and tasks are zero; members has the single owner membership. Query metadata reports zero rows written.
+- Preview #5 source includes the owner-only shared role guard. Later test-only commits add role-access and demo-isolation checks; no application source/config/assets changed after #5.
+- Push and PR CI for latest branch head `18b6bc6854211dc870e15d438e333025fdcb1e95` both passed (runs #357 / #358).
+
+This still does not verify actual browser sign-in, non-owner denial, viewport behavior, keyboard/screen-reader behavior or browser network activity. Keep those manual rows NOT RUN until evidence exists.
