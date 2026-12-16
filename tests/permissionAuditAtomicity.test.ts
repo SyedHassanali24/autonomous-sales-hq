@@ -20,6 +20,11 @@ describe('contact permission evidence audit atomicity', () => {
     "api.get('/compliance/sources'",
   );
 
+  it('requires an owner actor and an explicit attestation on the server route', () => {
+    expect(grantRoute).toContain("if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);");
+    expect(grantRoute).toContain('if (!hasOwnerVerifiedPermissionAttestation(body))');
+  });
+
   it('commits a permission grant, lead event and audit row in one D1 batch', () => {
     expect(grantRoute).toMatch(
       /DB\.batch\(\[[\s\S]*INSERT INTO contact_permissions[\s\S]*WHERE NOT EXISTS[\s\S]*INSERT INTO lead_events[\s\S]*WHERE changes\(\) > 0[\s\S]*INSERT INTO audit_log[\s\S]*WHERE changes\(\) > 0/,
