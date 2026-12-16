@@ -26,7 +26,9 @@ export function buildLensEvidenceDigest(records:LensSourceRecord[],generatedAt:s
       !!source.review_note?.trim() &&
       !!source.reviewed_by_member_id &&
       !!source.reviewed_at;
-    const state=ownerReviewRecorded?'owner_reviewed':evidence.evidence_state;
+    const state=evidence.evidence_state==='owner_reviewed'
+      ? ownerReviewRecorded?'owner_reviewed' as const:'unverified' as const
+      : evidence.evidence_state;
     return {
       source_id:source.id,
       business_id:source.business_id,
