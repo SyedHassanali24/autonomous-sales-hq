@@ -191,3 +191,46 @@ This section supersedes earlier dated Preview-ledger and release-gate status abo
 Resolve the legal/trading identity and tax treatment; define deliverables, exclusions, capacity, final price, payment/cancellation/support terms; obtain source review and evidence; conduct a respectful owner/authorized-manager discovery conversation; record any explicitly granted, channel-specific permission; and only then proceed through internal proposal, customer written acceptance and independently verified cleared payment. Do not treat draft services, unverified sources or public contact information as sales readiness.
 
 All ten Production agents remain disabled and global/outbound pauses remain on. No customer contact, Production deployment/migration, PR merge or agent activation was performed in this snapshot. AFSANA resources remain untouched.
+
+
+## Current project and release status — 17 December 2026, later update
+
+**This section supersedes the 17 December snapshot above where commit IDs, incident status or approval gates differ. Earlier sections remain historical records, not current deployment instructions.**
+
+### Candidate branch and verification
+
+- PR #30 remains **open, Draft and unmerged**. The current candidate commit when this section was written is `f62ca27e6f3aff30307c7f64aa4b249e3acac75c`.
+- Exact-head CI #50025191240 passed dependency installation, Worker/TypeScript type-check, unit tests and Cloudflare production build.
+- New [Source Evidence Review Runbook](../planning/SOURCE_EVIDENCE_REVIEW_RUNBOOK_2026-12-17.md) documents the 16 existing source rows, distinguishes row-level factual evidence review from source-provider registry approval, identifies two CSV-import provenance records, and flags Cafe Karam Khan's branch ambiguity. The First-Sale Playbook links to this runbook.
+- The owner approval checklist now contains preliminary SRB Rule 42I research with SRB references and clarifies how a valid Form S election continues across financial years until withdrawal. The ordinary 21-day window for a new election from 1 July 2026 has passed; first-time-activity timing and actual CPC/service classification require written adviser/SRB confirmation. This is a research aid, not a tax opinion. No registration or election was made.
+- The Agency Profile `identity_verified` flag is an evidence-backed **Owner attestation** in the app, not third-party certification or proof of email/phone/domain ownership.
+- The source-review and First-Sale Playbook linkage CI runs #50024882533 and #50024900451 passed. The later tax election clarification is included in #50025191240, which passed.
+
+### Preview state
+
+- Preview D1 `autonomous-sales-hq-preview` UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2` has ledger migrations `0001`–`0010`; all ten checksums match current migration Git blob SHAs.
+- `proposals.tax_evidence_ref` exists as `TEXT NOT NULL DEFAULT ''` in Preview.
+- These checks were read-only. Do not repeat the ledger reconciliation or migration 0010.
+- The integrated PR #30 Worker has **not** been deployed to Preview. The owner-gated Preview workflow exists on the candidate branch only; it is absent from `main`. Existing Harbour Table Preview #5 is an older deployment and must not be described as the integrated build.
+
+### Production incident — unauthorized deployment
+
+- An earlier accidental Markdown-only commit reached `main` and triggered Production workflow run #30. Cloudflare deployed Worker version 30 (`227e334e-66fb-4663-9066-0f057461dae4`) to 100% traffic at `2026-12-17T09:03:26.454Z`. The deployment was not authorized.
+- The triggering Git commit changed only `planning/prospects/RESTAURANT_PUBLIC_LISTING_REFRESH_2026-12-17.md`; it did not change application source or the workflow. Worker version 30 retains the same Production D1 binding; no D1 migration command ran.
+- Current read-only Production D1 checks confirm both global pauses true, ten agents disabled/paused, zero tasks and migration ledger `0001`–`0009`; no rows were written.
+- Cloudflare recorded one version-30 scheduled invocation at `2026-12-17T09:15:37.734Z` with outcome `ok`. This proves that one Cron invocation completed, not that HTTP routes or business flows are healthy.
+- Telemetry showed eight HTTP 500 events and 95 HTTP 200 fetch events from the older Harbour Table Preview hostname. The 500 records predate the Production deployment; their generic request-error messages do not prove a D1 exception or root cause. The separate Production-host telemetry query returned zero fetch records in that window.
+- Production `/health` and homepage have not been verified. The available direct network probe failed DNS resolution before receiving an HTTP response. Runtime health remains **unverified**, not passed.
+- Full record: [Deployment incident report](../planning/DEPLOYMENT_INCIDENT_2026-12-17.md).
+
+### Current hard boundaries and next safe sequence
+
+1. Do not merge PR #30.
+2. `main` remains unprotected and its current `.github/workflows/deploy.yml` still deploys Production on `push: branches: [main]`. The manual owner-gated Production and Preview workflow changes are only on the candidate branch. No helper PR has been created; helper-PR creation/merge, branch-protection changes, PR #30 merge and any Production rollback/redeployment remain separate authorization gates.
+3. Until deployment protections are established, do not push or write directly to `main`; all GitHub content writes must pass an explicit `branch` argument.
+4. After separately approved safety changes are available on `main`, use the owner-gated Preview workflow with the exact reviewed PR #30 SHA and attestations. Verify Cloudflare bindings and Preview health before any Production decision.
+5. Keep agents, scheduler work and outbound paused. Do not contact prospects or alter CRM source/permission records from public directory research.
+6. Commercially, the Production CRM still has five researched businesses, five contacts, sixteen unverified source rows, zero registry approvals, zero permission/discovery/conversation/proposal/deal records, no active service/package, and an unverified agency identity. The next real sales milestone is owner/authorized-manager discovery and separately recorded channel permission only where explicitly granted.
+7. Legal/trading identity, service-by-service tax classification, final deliverables/exclusions, delivery capacity, price/margin, payment/cancellation/support terms and owner approval remain prerequisites before any customer quote.
+
+No additional Production or Preview deployment, D1 mutation, migration, rollback, agent activation, outbound communication or customer contact was performed during this update. AFSANA resources remain untouched.
