@@ -12,7 +12,7 @@ describe('read-only customer data deletion preview',()=>{
     expect(route).toContain('BUSINESS_NOT_FOUND');
   });
   it('returns only linked-record counts and never reads message bodies or contact details',()=>{
-    for(const table of ['contacts','contact_permissions','sources','lead_scores','lead_events','conversations','messages','discovery_records','proposals','deals','campaign_leads']) {
+    for(const table of ['contacts','contact_permissions','sources','lead_scores','lead_events','conversations','messages','discovery_records','proposals','deals','campaign_leads','lead_import_batches']) {
       expect(route).toContain('COUNT(*)'); expect(route).toContain(table);
     }
     expect(route).not.toContain('SELECT m.body');
@@ -24,6 +24,8 @@ describe('read-only customer data deletion preview',()=>{
     expect(route).toContain('protected_financial_records');
     expect(route).toContain('Proposal and deal records reference this business');
     expect(route).toContain('No automatic retention or deletion policy is configured');
+    expect(route).toContain('COUNT(DISTINCT import_batch_id)');
+    expect(route).toContain('suppression list is workspace-wide and fingerprint-based');
     expect(route).not.toContain('DELETE FROM'); expect(route).not.toContain('UPDATE '); expect(route).not.toContain('INSERT INTO');
   });
   it('exposes a clear Owner-only preview UI and states that no data was deleted',()=>{
