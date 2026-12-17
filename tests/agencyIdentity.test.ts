@@ -36,6 +36,8 @@ describe('agency identity owner attestation', () => {
     expect(route).toContain("actor.role !== 'owner'");
     expect(route).toContain('validateAgencyIdentityAttestation(body)');
     expect(route).toContain('UPDATE agency_profile SET identity_verified=1');
+    expect(route).toContain('WHERE id=1 AND COALESCE(identity_verified,0)=0 AND legal_name=?');
+    expect(route).toContain('.bind(current.legal_name)');
     expect(route).toContain('agency_identity_owner_attested');
     expect(route).toContain('evidence_ref:attestation.evidence_ref');
     expect(route).toContain('WHERE changes() > 0');
@@ -77,8 +79,14 @@ describe('agency identity owner attestation', () => {
     expect(app).toContain('not third-party certification');
   });
 
-  it('keeps profile edits fail-closed by clearing the identity attestation', () => {
+  it('keeps profile edits fail-closed and clears stale evidence or confirmations from the form', () => {
     expect(worker).toContain('identity_verified=0,updated_at=CURRENT_TIMESTAMP');
     expect(app).toContain('Editing the agency profile resets this status.');
+    const saveStart = app.indexOf('async function saveAgencyProfile');
+    const saveEnd = app.indexOf('async function attestAgencyIdentity', saveStart);
+    const saveProfile = app.slice(saveStart, saveEnd);
+    expect(saveProfile).toContain("setAgencyIdentityEvidenceRef('')");
+    expect(saveProfile).toContain('setAgencyIdentityLegalNameConfirmed(false)');
+    expect(saveProfile).toContain('setAgencyIdentityAuthorityConfirmed(false)');
   });
 });

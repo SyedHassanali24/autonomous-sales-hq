@@ -300,8 +300,8 @@ api.post('/agency/profile/verify', async (c) => {
 
   const attestationWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "UPDATE agency_profile SET identity_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND COALESCE(identity_verified,0)=0 AND length(trim(COALESCE(legal_name,'')))>=2",
-    ),
+      "UPDATE agency_profile SET identity_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND COALESCE(identity_verified,0)=0 AND legal_name=? AND length(trim(COALESCE(legal_name,'')))>=2",
+    ).bind(current.legal_name),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
     ).bind(

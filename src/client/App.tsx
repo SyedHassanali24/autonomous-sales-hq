@@ -792,6 +792,9 @@ export default function App() {
         business_phone:result.profile.business_phone||'',
         website_url:result.profile.website_url||'',
       });
+      setAgencyIdentityEvidenceRef('');
+      setAgencyIdentityLegalNameConfirmed(false);
+      setAgencyIdentityAuthorityConfirmed(false);
       setSuccess('Agency profile saved. Legal identity and email ownership remain unverified.');
     } catch(e) { setError(e instanceof Error?e.message:'Could not save agency profile.'); }
     finally { setLoading(false); }
