@@ -130,3 +130,40 @@ A fresh read-only Cloudflare Workers API check was made after CI #709:
 This confirms that the integrated candidate has not silently reached either Production or the existing Preview. The Worker deployment list, Worker settings, Preview resource and Preview deployment list were all retrieved using GET only. No D1 writes, Worker deployments, Preview builds or setting changes were performed.
 
 Runtime HTTP health is still not established: previous direct health probes failed before receiving an HTTP response because of DNS/tool access errors. Cloudflare deployment metadata is not a substitute for an HTTP or authenticated browser health check.
+
+
+## Release-gate regression and fresh runtime safety verification — 17 December 2026
+
+### Candidate CI and code scope
+
+- Exact PR #30 head: `5b8221acc7a19857783a9a68d0aba1b46d27dfa1`.
+- CI [run #716](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50033856399) completed successfully on that exact head: dependency installation, Worker type generation/TypeScript check, unit tests, and Cloudflare build all passed.
+- The only change after the prior CI-validated commit `e160045c5a26cff91e587b93f59cc6e2aecced5f` is a 32-line addition to `tests/previewDeployGuard.test.ts`; no runtime application code, release workflow, migration, or D1 schema was changed.
+- The added assertions lock down rejection of stale/closed/merged/retargeted/forked PR #30 candidates, full SHA validation, dedicated Preview D1 and Access audience, Preview's no-Cron configuration, and post-deploy Cloudflare identity/binding verification.
+
+### Fresh D1 safety snapshots
+
+Read-only D1 Studio checks on 17 December 2026 returned zero rows written.
+
+- Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`: all ten expected migration rows exist; `proposals.tax_evidence_ref` has the expected TEXT / NOT NULL / empty-string default shape; no queued or running tasks; zero enabled agents.
+- Production D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428`: global agent pause and outbound pause remain true; ten registered agents, none enabled; no queued or running tasks; migration 0010 and `tax_evidence_ref` remain absent, as expected because Production was not migrated.
+
+### Default-branch release blocker reconfirmed
+
+A fresh direct GitHub contents read confirms that `main` still has the legacy `.github/workflows/deploy.yml` with `push: branches: [main]` and an un-gated `npx cf deploy --prebuilt` Production step. The Preview workflow is absent from `main` (404 for that path), and the candidate's safer manual owner-gated Production workflow is not yet on `main`.
+
+The candidate branch contains:
+- a manual-only, owner-gated Production workflow requiring separate owner and Production-schema attestations; and
+- a manual-only, owner-gated Preview workflow requiring exact PR #30 SHA and all three Preview attestations.
+
+Neither file has been copied or merged to `main`. A routine merge/push remains unsafe until the default-branch Production trigger is separately replaced with a safe gate. Do not bypass GitHub's default-branch workflow availability by invoking Cloudflare directly.
+
+### Final state
+
+- PR #30 remains open, Draft, and unmerged; current head is the SHA above.
+- `main` remains `fa2facfa111e328976203c6d24caa770e34fff24` and is unprotected.
+- Production Worker deployment remains `fba86e98-db68-48c0-87ac-4924181d65f0`, version `227e334e-66fb-4663-9066-0f057461dae4`, at 100% traffic.
+- The existing Preview deployment remains the older Preview #5; the integrated PR #30 Worker is not deployed.
+- No main-branch mutation, helper PR, PR merge, Production or Preview deployment, D1 write/migration, task enqueue, agent activation, or customer contact occurred in this update.
+
+**Decision:** Candidate CI and Preview schema gates are green. Integrated Preview remains blocked solely by default-branch workflow safety/availability and pending interactive browser QA. Any change to `main` or creation of a default-branch safety PR remains a separate owner authorization boundary.
