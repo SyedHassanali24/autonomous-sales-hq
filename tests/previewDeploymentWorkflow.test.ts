@@ -80,7 +80,7 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('tax_evidence_ref');
     expect(previewWorkflow).toContain('type == "TEXT"');
     expect(previewWorkflow).toContain('not_null == 1');
-    expect(previewWorkflow).toContain('default_value == "''"');
+    expect(previewWorkflow).toContain("default_value == \"''\"");
     expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
   });
 
