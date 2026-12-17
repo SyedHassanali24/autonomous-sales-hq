@@ -46,7 +46,13 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('workers/commit_sha');
     expect(previewWorkflow).toContain('5498bec6-1d49-4ce7-89c5-f61761670ad2');
     expect(previewWorkflow).toContain('3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b');
-    expect(previewWorkflow).toContain('APP_ENV.text == "preview"');
+    expect(previewWorkflow).toContain('.result.env.APP_ENV.type == "plain_text"');
+    expect(previewWorkflow).toContain('.result.env.APP_ENV.text == "preview"');
+    expect(previewWorkflow).toContain('.result.env.DB.type == "d1"');
+    expect(previewWorkflow).toContain('(.result.env.DB.database_id // .result.env.DB.id) == $d1');
+    expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.type == "plain_text"');
+    expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.text == $audience');
+    expect(previewWorkflow).toContain('.result.env.ASSETS.type == "assets"');
     expect(previewWorkflow).toContain('["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB"]');
   });
 
@@ -89,6 +95,16 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.text == $audience');
     expect(previewWorkflow).toContain('((.result.urls // []) | index($deployment_url)) != null');
     expect(previewWorkflow).toContain('["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB"]');
+  });
+
+
+  it('parses the documented cf Preview deployment result fields', () => {
+    expect(previewWorkflow).toContain('npx cf previews deploy --preview-name harbour-table-demo');
+    expect(previewWorkflow).toContain('.preview_name == "harbour-table-demo"');
+    expect(previewWorkflow).toContain('.preview_id');
+    expect(previewWorkflow).toContain('.preview_urls[0]');
+    expect(previewWorkflow).toContain('.deployment_id');
+    expect(previewWorkflow).toContain('.deployment_urls[0]');
   });
 
 });
