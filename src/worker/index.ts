@@ -1281,7 +1281,7 @@ api.post('/proposals/:id/approve', async (c) => {
 
   const approvalWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft'",
+      "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft' AND (valid_until IS NULL OR valid_until>=date('now')) AND EXISTS (SELECT 1 FROM discovery_records d WHERE d.id=proposals.discovery_record_id AND d.business_id=proposals.business_id AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8) AND EXISTS (SELECT 1 FROM service_packages sp JOIN services s ON s.id=sp.service_id WHERE sp.id=proposals.service_package_id AND sp.status='active' AND s.status='active')",
     ).bind(taxReview.tax_treatment_note,taxReview.tax_evidence_ref,actor.id,approvalNote,id),
     c.env.DB.prepare(
       "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'proposal_approved_internally',? WHERE changes() > 0",
@@ -1391,7 +1391,8 @@ api.post('/crm/deals/:id/verify-payment', async (c) => {
     error:'OWNER_CLEARED_PAYMENT_ATTESTATION_REQUIRED',
     message:'The owner must independently verify that cleared funds were received in the business account before marking this deal Won.',
   },400);
-  const paidAt = typeof body.paid_at === 'string' && body.paid_at.trim() ? body.paid_at : new Date().toISOString();
+  if (typeof body.paid_at !== 'string' || !body.paid_at.trim()) return c.json({error:'PAID_AT_REQUIRED',message:'Select the actual cleared-payment date and time in Karachi time.'},400);
+  const paidAt = body.paid_at.trim();
   const complete = isSaleVerificationComplete({
     acceptanceReference:deal.customer_acceptance_ref || '',
     paymentEvidenceReference:body.payment_evidence_ref,
@@ -1848,8 +1849,11 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                     : task.task_type==='orbit_queue_audit'
                       ? 'ORBIT read-only queue audit started; no task changes or handoffs.'
                       : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
-  await env.DB.prepare("INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES(?,?,?,'running',?)")
-    .bind(runId,task.agent_id,task.id,startedSummary).run();
+  if (!isAllowedAgentTask(task.agent_role,task.task_type)) throw new Error('TASK_TYPE_NOT_ALLOWED');
+  const runStart=await env.DB.prepare(
+    "INSERT INTO agent_runs(id,agent_id,task_id,status,summary) SELECT ?,?,?, 'running',? WHERE EXISTS (SELECT 1 FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.id=? AND t.agent_id=? AND t.claim_token=? AND t.status='running' AND a.role=? AND a.enabled=1 AND a.status='dry_run' AND (t.task_type='dry_run' OR (a.role='manager' AND t.task_type='orbit_queue_audit') OR (a.role='lead_discovery' AND t.task_type='scout_source_readiness_digest') OR (a.role='research' AND t.task_type='lens_evidence_digest') OR (a.role='qualification' AND t.task_type='signal_review_digest') OR (a.role='outreach' AND t.task_type='echo_draft_digest') OR (a.role='conversations' AND t.task_type='relay_handover_digest') OR (a.role='sales_support' AND t.task_type='closer_digest') OR (a.role='follow_up' AND t.task_type='pulse_digest') OR (a.role='proposals' AND t.task_type='studio_readiness_digest') OR (a.role='analytics' AND t.task_type='beacon_snapshot'))) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false')"
+  ).bind(runId,task.agent_id,task.id,startedSummary,task.id,task.agent_id,task.claim_token,task.agent_role).run();
+  if ((runStart.meta?.changes ?? 0) === 0) return;
   try {
     if (!isAllowedAgentTask(task.agent_role,task.task_type)) throw new Error('TASK_TYPE_NOT_ALLOWED');
     const result=task.task_type==='beacon_snapshot'

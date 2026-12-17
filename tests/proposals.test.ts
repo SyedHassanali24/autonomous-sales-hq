@@ -134,3 +134,14 @@ describe('proposal creation audit atomicity', () => {
     expect(createRoute).toContain("error:'PROPOSAL_NOT_CREATED'");
   });
 });
+
+describe('proposal approval final SQL revalidation',()=>{
+ const worker=readFileSync(new URL('../src/worker/index.ts',import.meta.url),'utf8');
+ const start=worker.indexOf("api.post('/proposals/:id/approve'"); const end=worker.indexOf("api.get('/crm/businesses/:id/deals'",start); const route=worker.slice(start,end);
+ it('rechecks proposal expiry, requested discovery, decision-maker and active package/service in final UPDATE',()=>{
+  expect(route).toContain("valid_until>=date('now')");
+  expect(route).toContain("d.proposal_requested=1 AND d.decision_maker_status='confirmed'");
+  expect(route).toContain("length(trim(d.proposal_request_evidence))>=8");
+  expect(route).toContain("sp.status='active' AND s.status='active'");
+ });
+});

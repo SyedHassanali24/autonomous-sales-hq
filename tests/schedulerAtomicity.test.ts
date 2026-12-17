@@ -162,3 +162,14 @@ describe('STOP ALL prevents late scheduler and manual task enqueue', () => {
     expect(schedulerCode).toContain("WHERE id=? AND enabled=1 AND status='dry_run'");
   });
 });
+
+describe('scheduler handler start gate',()=>{
+ const start=worker.indexOf('async function runScheduledAgentTask'); const end=worker.indexOf('async function runScheduler',start); const block=worker.slice(start,end);
+ it('creates a run only while the task claim, agent state, role mapping and global pause remain valid',()=>{
+  expect(block).toContain('INSERT INTO agent_runs(id,agent_id,task_id,status,summary) SELECT');
+  expect(block).toContain("t.claim_token=? AND t.status='running'");
+  expect(block).toContain("a.enabled=1 AND a.status='dry_run'");
+  expect(block).toContain("setting_key='agents_globally_paused' AND value_json='false'");
+  expect(block).toContain('if ((runStart.meta?.changes ?? 0) === 0) return;');
+ });
+});
