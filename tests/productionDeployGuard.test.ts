@@ -76,6 +76,10 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow.indexOf('Read-only verify Production D1')).toBeLessThan(
       deployWorkflow.indexOf('Validate deployment (dry run)'),
     );
+    expect(deployWorkflow).toContain('ledger_sql="SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id"');
+    expect(deployWorkflow).toContain('column_sql="SELECT name, type,');
+    expect(deployWorkflow).not.toMatch(/(?:INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|ALTER\\s+TABLE|DROP\\s+TABLE|CREATE\\s+TABLE)/i);
+    expect(deployWorkflow).not.toContain('/d1/database/$PRODUCTION_DATABASE_ID/export');
   });
 
   it('keeps production deployment behind a dry run and does not auto-apply D1 migrations', () => {
