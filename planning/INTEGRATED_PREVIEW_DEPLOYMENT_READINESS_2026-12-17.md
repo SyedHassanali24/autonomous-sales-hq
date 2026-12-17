@@ -167,3 +167,35 @@ Neither file has been copied or merged to `main`. A routine merge/push remains u
 - No main-branch mutation, helper PR, PR merge, Production or Preview deployment, D1 write/migration, task enqueue, agent activation, or customer contact occurred in this update.
 
 **Decision:** Candidate CI and Preview schema gates are green. Integrated Preview remains blocked solely by default-branch workflow safety/availability and pending interactive browser QA. Any change to `main` or creation of a default-branch safety PR remains a separate owner authorization boundary.
+
+
+## Proposed workflow-only default-branch handoff — not authorized/executed
+
+This is an implementation plan only. It does not create a branch or PR, change `main`, or approve a merge.
+
+### Minimal change set
+
+Prepare a separate workflow-safety PR based on the then-current `main` SHA, not on PR #30. Limit its file scope to:
+
+1. Replace `.github/workflows/deploy.yml` with the candidate's manual-only owner-gated Production workflow. Remove the `push` trigger entirely. The workflow-dispatch job must remain disabled unless the exact owner account initiates/re-runs it and both Production-owner and Production-schema attestations are true.
+2. Add `.github/workflows/preview-harbour-table.yml` from the audited candidate, retaining its manual-only owner gate, exact PR #30 full-SHA check, three Preview attestations, Preview-only deploy command, Cloudflare deployment identity/binding verification, and safe `/health` probe.
+3. Add `tests/productionDeployGuard.test.ts` and `tests/previewDeployGuard.test.ts` so CI covers those workflow contracts. These tests are currently absent from `main`.
+4. Make no application, migration, environment-secret, D1, Worker, or product changes.
+
+### Required PR checks before workflow merge
+
+- The PR diff contains only the four paths above.
+- CI on the workflow-only PR passes: Worker type-check, all unit tests (including the two new workflow guard suites), and Cloudflare build.
+- Static diff review confirms the Production workflow contains no `push` deployment trigger and the Preview workflow contains no Production deploy command or D1 migration command.
+- Confirm the PR base is still the exact current `main`; inspect the final merge commit and verify that the resulting `main` has no push-to-Production trigger.
+- Do not merge PR #30 as part of this safety-only change.
+
+### After a separately approved workflow-only merge
+
+Only when the owner explicitly approves that workflow-only PR merge:
+- Confirm both workflows are now visible from default-branch `main`.
+- Dispatch the Preview workflow from `main` with the exact then-current PR #30 head SHA and all three Preview attestations true. Re-check Preview ledger/schema read-only first; do not rerun migrations.
+- Let the workflow deploy the isolated Preview, verify the Cloudflare deployment metadata and health result, then perform owner-authenticated and non-owner-denial browser QA.
+- Keep the Production workflow undispatched; no Production schema or Worker action is part of this handoff.
+
+**Authorization boundary:** prior approval for the Preview migration/deployment intent does not authorize creating or merging this workflow-only PR, changing `main`, or dispatching a workflow from `main`. A separate explicit owner instruction is required for those repository changes.
