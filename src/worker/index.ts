@@ -660,10 +660,15 @@ api.get('/crm/messages/:messageId/echo-draft', async (c) => {
   const actor = c.get('member');
   if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const message = await c.env.DB.prepare(
-    "SELECT m.id AS message_id,m.body,m.direction,c.id AS conversation_id,c.channel,c.contact_id,b.name AS business_name,ct.display_name AS contact_name,ct.business_email,ct.business_phone,ct.public_source_url FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN businesses b ON b.id=c.business_id LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE m.id=? LIMIT 1",
-  ).bind(c.req.param('messageId')).first<{message_id:string;body:string;direction:string;conversation_id:string;channel:string;contact_id:string|null;business_name:string;contact_name:string|null;business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
+    "SELECT m.id AS message_id,m.body,m.direction,c.id AS conversation_id,c.status AS conversation_status,c.channel,c.contact_id,b.name AS business_name,ct.display_name AS contact_name,ct.business_email,ct.business_phone,ct.public_source_url FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN businesses b ON b.id=c.business_id LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE m.id=? LIMIT 1",
+  ).bind(c.req.param('messageId')).first<{message_id:string;body:string;direction:string;conversation_id:string;conversation_status:string;channel:string;contact_id:string|null;business_name:string;contact_name:string|null;business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
   if (!message) return c.json({ error: 'INBOUND_MESSAGE_NOT_FOUND' }, 404);
   if (message.direction !== 'inbound') return c.json({ error: 'INBOUND_MESSAGE_REQUIRED' }, 400);
+  if (message.conversation_status !== 'open') return c.json({ error: 'CONVERSATION_NOT_OPEN', message: 'ECHO drafts are limited to open inbound conversations.' }, 409);
+  const latestInbound = await c.env.DB.prepare(
+    "SELECT id FROM messages WHERE conversation_id=? AND direction='inbound' ORDER BY created_at DESC,id DESC LIMIT 1",
+  ).bind(message.conversation_id).first<{id:string}>();
+  if (latestInbound?.id !== message.message_id) return c.json({ error: 'LATEST_INBOUND_MESSAGE_REQUIRED', message: 'Prepare the draft from the latest inbound message in this conversation.' }, 409);
   if (!message.contact_id) return c.json({ error: 'CONTACT_LINK_REQUIRED', message: 'Link this inbound conversation to a CRM contact before preparing a draft.' }, 409);
   const permissionChannel = message.channel === 'website' ? 'website_chat' : message.channel;
   if (!['email','whatsapp','phone','website_chat'].includes(permissionChannel)) {
