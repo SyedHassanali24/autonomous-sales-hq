@@ -1,0 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+const worker=readFileSync(new URL('../src/worker/index.ts',import.meta.url),'utf8'); const app=readFileSync(new URL('../src/client/App.tsx',import.meta.url),'utf8');
+function route(name:string):string {const start=worker.indexOf("api.get('"+name+"'");if(start<0)return '';const end=worker.indexOf('\napi.',start+6);return worker.slice(start,end<0?worker.length:end);}
+describe('role-aware private data access',()=>{
+ it('restricts inbound conversations to owner/admin',()=>expect(route('/crm/conversations')).toContain("permits(c.get('member'), ['owner','admin'])"));
+ it('restricts business detail, proposal and compliance data',()=>{expect(route('/crm/businesses/:id')).toContain("permits(actor, ['owner','admin','operator'])");expect(route('/proposals')).toContain("permits(c.get('member'), ['owner','admin'])");expect(route('/proposals/readiness')).toContain("permits(c.get('member'), ['owner','admin'])");expect(route('/compliance/sources')).toContain("permits(c.get('member'), ['owner','admin'])");});
+ it('limits follow-ups to operational roles',()=>expect(route('/agents/pulse/reminders')).toContain("permits(c.get('member'), ['owner','admin','operator'])"));
+ it('filters inactive service catalogue and packages',()=>{expect(route('/services')).toContain("WHERE status='active'");expect(route('/services/:id/packages')).toContain("AND status='active'");});
+ it('hides sensitive navigation and Viewer write affordances',()=>{expect(app).toContain("disabled={myRole==='viewer'} title={myRole==='viewer'?'Viewer access is limited to the business list'");expect(app).toContain("if(item.name==='Conversations'&&!['owner','admin'].includes(myRole)) return null;");expect(app).toContain("if((item.name==='Proposals'||item.name==='Compliance')&&!canManage) return null;");});
+ it('loads private modules only for permitted roles',()=>{expect(app).toContain("privileged ? api<{sources:RegistrySource[]}>('/compliance/sources')");expect(app).toContain("privileged ? api<{proposals:Proposal[]}>('/proposals')");expect(app).toContain("canReadFollowUps ? api<{report:PulseReport}>('/agents/pulse/reminders')");expect(app).toContain("canReadConversations ? api<{messages:RelayMessage[]}>('/crm/conversations?limit=50')");});
+});

@@ -6,6 +6,7 @@ import { validateProposalApprovalNote, validateProposalInput, validateProposalTa
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { getScheduledAgentTaskType, isAllowedAgentTask } from '../shared/taskPolicy';
+import { summarizeAgentTask } from '../shared/taskSummary';
 import { buildBeaconReport } from '../shared/beacon';
 import { buildSignalReview } from '../shared/signalReview';
 import { buildStudioReadinessDigest, type StudioProposalRequest, type StudioActivePackage } from '../shared/studio';
@@ -277,8 +278,11 @@ api.patch('/agency/profile', async (c) => {
 });
 
 api.get('/services', async (c) => {
+  const privileged = ['owner','admin'].includes(c.get('member').role);
   const result = await c.env.DB.prepare(
-    'SELECT id,name,slug,category,status,description,currency,price_min,price_max,delivery_days_min,delivery_days_max,inclusions_json,exclusions_json FROM services ORDER BY name',
+    privileged
+      ? 'SELECT id,name,slug,category,status,description,currency,price_min,price_max,delivery_days_min,delivery_days_max,inclusions_json,exclusions_json FROM services ORDER BY name'
+      : "SELECT id,name,slug,category,status,description,currency,price_min,price_max,delivery_days_min,delivery_days_max,inclusions_json,exclusions_json FROM services WHERE status='active' ORDER BY name",
   ).all();
   return c.json({ services: result.results || [] });
 });
@@ -596,7 +600,7 @@ api.post('/crm/businesses', async (c) => {
 
 api.get('/crm/messages/:messageId/echo-draft', async (c) => {
   const actor = c.get('member');
-  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const message = await c.env.DB.prepare(
     "SELECT m.id AS message_id,m.body,m.direction,c.id AS conversation_id,c.channel,c.contact_id,b.name AS business_name,ct.display_name AS contact_name,ct.business_email,ct.business_phone,ct.public_source_url FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN businesses b ON b.id=c.business_id LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE m.id=? LIMIT 1",
   ).bind(c.req.param('messageId')).first<{message_id:string;body:string;direction:string;conversation_id:string;channel:string;contact_id:string|null;business_name:string;contact_name:string|null;business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
@@ -625,6 +629,7 @@ api.get('/crm/messages/:messageId/echo-draft', async (c) => {
 });
 
 api.get('/crm/conversations', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const rawLimit = Number(c.req.query('limit') || 50);
   const limit = Number.isInteger(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
   const result = await c.env.DB.prepare(
@@ -672,6 +677,8 @@ api.post('/crm/businesses/:id/conversations/inbound', async (c) => {
 });
 
 api.get('/crm/businesses/:id', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const id = c.req.param('id');
   const business = await c.env.DB.prepare('SELECT * FROM businesses WHERE id=?').bind(id).first();
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
@@ -684,14 +691,25 @@ api.get('/crm/businesses/:id', async (c) => {
     c.env.DB.prepare('SELECT id,business_id,proposal_id,status,value_minor,currency,paid_at,customer_acceptance_ref,payment_evidence_ref,verification_status,verified_by_member_id,verified_at,created_at FROM deals WHERE business_id=? ORDER BY created_at DESC').bind(id).all(),
     c.env.DB.prepare('SELECT id,interaction_date,interaction_type,decision_maker_status,interest_level,existing_digital_setup,confirmed_need,requested_scope,timeline,budget_context,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at FROM discovery_records WHERE business_id=? ORDER BY interaction_date DESC,created_at DESC LIMIT 50').bind(id).all(),
   ]);
+  const role = actor.role;
+  const permissionRows = (permissions.results || []).map((item) => {
+    if (role === 'owner') return item;
+    const { evidence_ref: _evidenceRef, ...safePermission } = item as Record<string, unknown>;
+    return safePermission;
+  });
+  const dealRows = role === 'owner' ? deals.results || [] : role === 'admin' ? (deals.results || []).map((item) => {
+    const { customer_acceptance_ref: _acceptanceRef, payment_evidence_ref: _paymentRef, verified_by_member_id: _verifiedBy, ...safeDeal } = item as Record<string, unknown>;
+    return safeDeal;
+  }) : [];
   return c.json({
     business, contacts:contacts.results || [], sources:sources.results || [],
-    events:events.results || [], permissions:permissions.results || [],
-    deals:deals.results || [], discoveries:discoveries.results || [], latest_score:score || null,
+    events:(events.results || []).map((item) => { const event=item as Record<string,unknown>; return {id:event.id,event_type:event.event_type,created_at:event.created_at}; }),
+    permissions:permissionRows, deals:dealRows, discoveries:discoveries.results || [], latest_score:score || null,
   });
 });
 
 api.get('/crm/businesses/:id/closer-summary', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const businessId = c.req.param('id');
   const business = await c.env.DB.prepare('SELECT id,name FROM businesses WHERE id=?').bind(businessId).first<{id:string;name:string}>();
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
@@ -703,6 +721,7 @@ api.get('/crm/businesses/:id/closer-summary', async (c) => {
 });
 
 api.get('/agents/pulse/reminders', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const report=await loadPulseReport(c.env.DB,new Date());
   return c.json({report});
 });
@@ -1054,6 +1073,7 @@ api.patch('/crm/contacts/:id/permissions/:permissionId/withdraw', async (c) => {
 
 
 api.get('/compliance/sources', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const result = await c.env.DB.prepare(
     'SELECT id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes,created_at,updated_at FROM source_registry ORDER BY created_at DESC',
   ).all();
@@ -1143,6 +1163,7 @@ api.patch('/compliance/sources/:id', async (c) => {
 
 
 api.get('/proposals', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const result = await c.env.DB.prepare(
     'SELECT p.id,p.business_id,b.name AS business_name,p.status,p.currency,p.total_minor,p.scope_json,p.proposal_title,p.valid_until,p.delivery_days_min,p.delivery_days_max,p.payment_terms,p.tax_treatment_note,p.tax_evidence_ref,p.assumptions_json,p.exclusions_json,p.customer_request_evidence,p.internal_only,p.approval_note,p.approved_at,p.created_at,sp.name AS package_name FROM proposals p JOIN businesses b ON b.id=p.business_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id ORDER BY p.created_at DESC LIMIT 200',
   ).all();
@@ -1150,6 +1171,7 @@ api.get('/proposals', async (c) => {
 });
 
 api.get('/proposals/readiness', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const [requests,packages] = await Promise.all([
     c.env.DB.prepare(
       "SELECT d.id AS discovery_record_id,d.business_id,b.name AS business_name,d.interaction_date,d.confirmed_need,d.requested_scope,d.proposal_request_evidence,d.timeline,d.budget_context FROM discovery_records d JOIN businesses b ON b.id=d.business_id WHERE d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND NOT EXISTS (SELECT 1 FROM proposals p WHERE p.discovery_record_id=d.id AND p.status NOT IN ('declined','expired','withdrawn')) ORDER BY d.interaction_date DESC LIMIT 100",
@@ -1279,6 +1301,7 @@ api.post('/proposals/:id/approve', async (c) => {
 });
 
 api.get('/crm/businesses/:id/deals', async (c) => {
+  if (c.get('member').role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
   const businessId=c.req.param('id');
   const business=await c.env.DB.prepare('SELECT id FROM businesses WHERE id=?').bind(businessId).first();
   if(!business) return c.json({error:'BUSINESS_NOT_FOUND'},404);
@@ -1418,10 +1441,14 @@ api.post('/crm/deals/:id/verify-payment', async (c) => {
 
 api.get('/services/:id/packages', async (c) => {
   const serviceId=c.req.param('id');
-  const service=await c.env.DB.prepare('SELECT id FROM services WHERE id=?').bind(serviceId).first();
+  const privileged=['owner','admin'].includes(c.get('member').role);
+  const service=await c.env.DB.prepare('SELECT id,status FROM services WHERE id=?').bind(serviceId).first<{id:string;status:string}>();
   if(!service) return c.json({error:'SERVICE_NOT_FOUND'},404);
+  if(!privileged && service.status!=='active') return c.json({packages:[]});
   const result=await c.env.DB.prepare(
-    'SELECT id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max,created_at,updated_at FROM service_packages WHERE service_id=? ORDER BY created_at DESC',
+    privileged
+      ? 'SELECT id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max,created_at,updated_at FROM service_packages WHERE service_id=? ORDER BY created_at DESC'
+      : "SELECT id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max,created_at,updated_at FROM service_packages WHERE service_id=? AND status='active' ORDER BY created_at DESC",
   ).bind(serviceId).all();
   return c.json({packages:result.results||[]});
 });
@@ -1961,7 +1988,8 @@ api.get('/agents/beacon/report', async (c) => {
 });
 
 api.get('/agents', async (c) => {
-  const result=await c.env.DB.prepare('SELECT id,name,role,description,enabled,status,timezone,schedule_json,quota_json FROM agents ORDER BY name').all<AgentRow>();
+  const owner = c.get('member').role === 'owner';
+  const result=await c.env.DB.prepare("SELECT id,name,role,description,enabled,status,CASE WHEN ?=1 THEN timezone ELSE 'Asia/Karachi' END AS timezone,CASE WHEN ?=1 THEN schedule_json ELSE '{}' END AS schedule_json,CASE WHEN ?=1 THEN quota_json ELSE '{}' END AS quota_json FROM agents ORDER BY name").bind(owner?1:0,owner?1:0,owner?1:0).all<AgentRow>();
   return c.json({agents:result.results||[]});
 });
 
@@ -1999,10 +2027,11 @@ api.patch('/agents/:id', async (c) => {
 
 api.get('/tasks', async (c) => {
   const limit=Math.max(1,Math.min(100,Number(c.req.query('limit')||50)));
-  const result=await c.env.DB.prepare("SELECT t.id,t.agent_id,a.name AS agent_name,t.task_type,t.status,t.priority,t.input_json,t.output_json,t.idempotency_key,t.run_after,t.lease_until,t.attempts,t.max_attempts,t.last_error_code,t.completed_at FROM tasks t JOIN agents a ON a.id=t.agent_id ORDER BY CASE WHEN t.status='running' THEN 0 WHEN t.status='queued' THEN 1 ELSE 2 END, CASE WHEN t.status IN ('running','queued') THEN t.run_after END ASC, COALESCE(t.completed_at,t.run_after) DESC LIMIT ?").bind(limit).all();
-  return c.json({tasks:result.results||[]});
+  // output_json is inspected only inside the Worker; only safe metadata and a typed summary leave this route.
+  const result=await c.env.DB.prepare("SELECT t.id,t.agent_id,a.name AS agent_name,t.task_type,t.status,t.priority,t.output_json,t.run_after,t.attempts,t.max_attempts,t.last_error_code,t.completed_at FROM tasks t JOIN agents a ON a.id=t.agent_id ORDER BY CASE WHEN t.status='running' THEN 0 WHEN t.status='queued' THEN 1 ELSE 2 END, CASE WHEN t.status IN ('running','queued') THEN t.run_after END ASC, COALESCE(t.completed_at,t.run_after) DESC LIMIT ?").bind(limit).all<{id:string;agent_id:string;agent_name:string;task_type:string;status:string;priority:number;output_json:string|null;run_after:string;attempts:number;max_attempts:number;last_error_code:string|null;completed_at:string|null}>();
+  const tasks=(result.results||[]).map(task=>({id:task.id,agent_id:task.agent_id,agent_name:task.agent_name,task_type:task.task_type,status:task.status,priority:task.priority,result_summary:summarizeAgentTask(task),run_after:task.run_after,attempts:task.attempts,max_attempts:task.max_attempts,completed_at:task.completed_at}));
+  return c.json({tasks});
 });
-
 api.get('/scheduler/status', async (c) => {
   const paused=await settingValue(c.env.DB,'agents_globally_paused');
   const [agents,queued,running,succeeded,failed]=await Promise.all([

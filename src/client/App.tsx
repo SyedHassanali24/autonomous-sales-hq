@@ -29,7 +29,7 @@ type ProposalPackage = { service_package_id:string; service_id:string; name:stri
 type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; discoveries:DiscoveryRecord[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type Overview = {total_businesses:number;qualified_businesses:number;open_opportunities:number;verified_revenue:{PKR_minor:number;PKR_deals:number;USD_minor:number;USD_deals:number};pending_payment_deals:number;active_services:number};
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
-type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; run_after:string; attempts:number; max_attempts:number; last_error_code:string|null; completed_at:string|null };
+type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; result_summary:string; run_after:string; attempts:number; max_attempts:number; completed_at:string|null };
 type SchedulerStatus = { globally_paused:boolean; enabled_agents:number; queued:number; running:number; succeeded:number; failed:number; mode:string; cron_interval_minutes:number };
 type RelayMessage = { message_id:string;conversation_id:string;direction:string;body:string;created_at:string;channel:string;conversation_status:string;business_id:string;business_name:string;contact_id:string|null;contact_name:string|null };
 type PulseReport = {
@@ -73,52 +73,7 @@ function safeWakeTime(scheduleJson:string):string {
   try { const value=JSON.parse(scheduleJson||'{}') as {wake_time?:string}; return value.wake_time||'09:00'; } catch { return '09:00'; }
 }
 
-function agentTaskSummary(task:AgentTask):string {
-  if (!task.output_json) {
-    if (task.status === 'running') return 'Executing internal task…';
-    if (task.status === 'queued') return 'Waiting in the scheduler queue';
-    return task.last_error_code ? 'Stopped: '+task.last_error_code : 'No task result saved';
-  }
-  try {
-    const value=JSON.parse(task.output_json) as Record<string,unknown>;
-    if (task.task_type === 'orbit_queue_audit') {
-      return `${Number(value.needs_owner_review||0)} owner review · ${Number(value.expired_leases||0)} expired leases · ${Number(value.role_task_mismatches||0)} role mismatches`;
-    }
-    if (task.task_type === 'echo_draft_digest') {
-      return `${Number(value.total||0)} internal drafts · permission-gated · not sent`;
-    }
-    if (task.task_type === 'lens_evidence_digest') {
-      return `${Number(value.owner_reviewed||0)} owner-reviewed · ${Number(value.rejected||0)} rejected · ${Number(value.unverified||0)} unverified`;
-    }
-    if (task.task_type === 'scout_source_readiness_digest') {
-      return `${Number(value.approved_automation_ready||0)} automation-ready · ${Number(value.approved_manual_only||0)} manual-only · ${Number(value.under_review||0)} under review`;
-    }
-    if (task.task_type === 'studio_readiness_digest') {
-      return `${Number(value.owner_review_candidates||0)} owner review · ${Number(value.needs_scope_clarification||0)} clarification · ${Number(value.blocked_no_active_package||0)} no package`;
-    }
-    if (task.task_type === 'signal_review_digest') {
-      return `${Number(value.consistent||0)} consistent · ${Number(value.needs_manual_review||0)} manual review · ${Number(value.incomplete_evidence||0)} incomplete`;
-    }
-    if (task.task_type === 'pulse_digest') {
-      return `${Number(value.overdue||0)} overdue · ${Number(value.due_today||0)} due today · ${Number(value.upcoming||0)} upcoming`;
-    }
-    if (task.task_type === 'relay_handover_digest') {
-      return `${Number(value.total||0)} open inbound handovers · human review required`;
-    }
-    if (task.task_type === 'closer_digest') {
-      return `${Number(value.total||0)} saved discovery summaries · no proposals created`;
-    }
-    if (task.task_type === 'beacon_snapshot') {
-      const businesses=value.businesses as {total?:number}|undefined;
-      const agents=value.agents as {enabled?:number}|undefined;
-      return `${Number(businesses?.total||0)} businesses · ${Number(agents?.enabled||0)} enabled agents · read-only`;
-    }
-    if (typeof value.summary === 'string') return value.summary.slice(0,160);
-    return 'Internal task result saved';
-  } catch {
-    return 'Task result could not be summarized';
-  }
-}
+function agentTaskSummary(task:AgentTask):string { return task.result_summary || 'Internal task result saved'; }
 
 function newProposalForm() {
   return {
@@ -257,20 +212,22 @@ export default function App() {
 
   async function refreshWorkspace() {
     setLoading(true); setError('');
+    const privileged = member?.role==='owner'||member?.role==='admin';
+    const canReadFollowUps = member?.role==='owner'||member?.role==='admin'||member?.role==='operator';
     try {
       const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,pulseData,relayData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
-        api<{sources:RegistrySource[]}>('/compliance/sources'),
+        privileged ? api<{sources:RegistrySource[]}>('/compliance/sources') : Promise.resolve({sources:[] as RegistrySource[]}),
         api<Overview>('/analytics/overview'),
         api<{agents:Agent[]}>('/agents'),
         api<{tasks:AgentTask[]}>('/tasks?limit=40'),
         api<SchedulerStatus>('/scheduler/status'),
-        api<{proposals:Proposal[]}>('/proposals'),
-        api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness'),
+        privileged ? api<{proposals:Proposal[]}>('/proposals') : Promise.resolve({proposals:[] as Proposal[]}),
+        privileged ? api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness') : Promise.resolve({proposal_requests:[] as ProposalRequest[],active_packages:[] as ProposalPackage[]}),
         api<BeaconReport>('/agents/beacon/report'),
-        api<{report:PulseReport}>('/agents/pulse/reminders'),
-        api<{messages:RelayMessage[]}>('/crm/conversations?limit=50'),
+        canReadFollowUps ? api<{report:PulseReport}>('/agents/pulse/reminders') : Promise.resolve({report:null as PulseReport|null}),
+        privileged ? api<{messages:RelayMessage[]}>('/crm/conversations?limit=50') : Promise.resolve({messages:[] as RelayMessage[]}),
       ]);
       setBusinesses(leadData.businesses);
       setProposals(proposalData.proposals);
@@ -292,7 +249,7 @@ export default function App() {
         return [service.id,result.packages] as const;
       }));
       setPackageMap(Object.fromEntries(packageResults));
-      if(member?.role==='owner'||member?.role==='admin') {
+      if(privileged) {
         const [teamData,importData]=await Promise.all([
           api<{members:TeamMember[]}>('/team/members'),
           api<{imports:ImportBatch[]}>('/crm/imports'),
@@ -885,6 +842,9 @@ export default function App() {
         if(item.name==='Team'&&!canManageTeam) return null;
         if(item.name==='Settings'&&myRole!=='owner') return null;
         if(item.name==='Demo Lab'&&!canViewDemoLab(myRole)) return null;
+        if(item.name==='Conversations'&&!['owner','admin'].includes(myRole)) return null;
+        if((item.name==='Proposals'||item.name==='Compliance')&&!canManage) return null;
+        if(item.name==='Follow-ups'&&myRole==='viewer') return null;
         return <button type="button" key={item.name} className={section===item.name?'nav-item active':'nav-item'} onClick={()=>{setSection(item.name);setError('');setSuccess('');}}>
           <Icon size={17}/><span>{item.name}</span>
         </button>;
@@ -1052,9 +1012,9 @@ export default function App() {
         </section>}
 
         {section==='Leads & CRM'&&<section className="panel data-panel">
-          <div className="panel-heading"><div><div className="eyebrow">CUSTOMER RELATIONSHIPS</div><h2>Business pipeline</h2><p className="panel-subtitle">{businesses.length} business records · manual and approved-source entries</p></div><div className="crm-actions">{canManage&&<button className="secondary-button" onClick={()=>{setImportError('');setImportPreview(null);setShowImport(true);}}><FileText size={15}/> Import CSV</button>}<button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={16}/> Add business</button></div></div>
+          <div className="panel-heading"><div><div className="eyebrow">CUSTOMER RELATIONSHIPS</div><h2>Business pipeline</h2><p className="panel-subtitle">{businesses.length} business records · manual and approved-source entries</p></div><div className="crm-actions">{canManage&&<button className="secondary-button" onClick={()=>{setImportError('');setImportPreview(null);setShowImport(true);}}><FileText size={15}/> Import CSV</button>}{myRole!=='viewer'&&<button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={16}/> Add business</button>}</div></div>
           <div className="table-toolbar"><div className="search-field"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search business, industry or city"/></div><button className="secondary-button" onClick={()=>void refreshWorkspace()}><RefreshCw size={15}/> Refresh</button></div>
-          {filtered.length===0?<div className="empty-state"><Building2 size={27}/><b>No businesses found</b><span>Add your first prospect manually. Agents are still paused.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>BUSINESS</th><th>INDUSTRY</th><th>LOCATION</th><th>STAGE</th><th>PRIORITY</th></tr></thead><tbody>{filtered.map(b=><tr key={b.id}><td><button type="button" className="text-button business-open" onClick={()=>void openBusiness(b.id)}>{b.name}</button><span>{b.domain||'Website not recorded'}</span></td><td>{b.industry}</td><td>{b.city||'—'}</td><td><select value={b.pipeline_stage} onChange={e=>void updateStage(b.id,e.target.value)} disabled={myRole==='viewer'}>{['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed'].map(s=><option value={s} key={s}>{s.replace('_',' ')}</option>)}</select></td><td><span className={'priority '+b.priority}>{b.priority}</span></td></tr>)}</tbody></table></div>}
+          {filtered.length===0?<div className="empty-state"><Building2 size={27}/><b>No businesses found</b><span>Add your first prospect manually. Agents are still paused.</span></div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>BUSINESS</th><th>INDUSTRY</th><th>LOCATION</th><th>STAGE</th><th>PRIORITY</th></tr></thead><tbody>{filtered.map(b=><tr key={b.id}><td><button type="button" className="text-button business-open" onClick={()=>void openBusiness(b.id)} disabled={myRole==='viewer'} title={myRole==='viewer'?'Viewer access is limited to the business list':'Open business profile'}>{b.name}</button><span>{b.domain||'Website not recorded'}</span></td><td>{b.industry}</td><td>{b.city||'—'}</td><td><select value={b.pipeline_stage} onChange={e=>void updateStage(b.id,e.target.value)} disabled={myRole==='viewer'}>{['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed'].map(s=><option value={s} key={s}>{s.replace('_',' ')}</option>)}</select></td><td><span className={'priority '+b.priority}>{b.priority}</span></td></tr>)}</tbody></table></div>}
           {canManage&&<div className="import-history"><div className="detail-section-heading"><h3>Recent CSV imports</h3><span>{importBatches.length} batches</span></div>{importBatches.length===0?<p className="muted">No CSV imports yet.</p>:<div className="import-history-list">{importBatches.slice(0,5).map(batch=><div className="import-history-row" key={batch.id}><div><b>{batch.file_name}</b><span>{batch.created_at}{batch.source_description?' · '+batch.source_description:''}</span></div><span>{batch.created_rows} added · {batch.duplicate_rows} duplicates · {batch.invalid_rows} invalid</span></div>)}</div>}</div>}
         </section>}
 
