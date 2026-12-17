@@ -1,5 +1,10 @@
 # Isolated preview provisioning runbook
 
+> **Current status — verified 17 December 2026:** The isolated Preview Worker, dedicated Preview D1 and Preview Access application already exist. Preview D1 migrations `0001`–`0010` are applied/reconciled and all ten recorded checksums have been re-compared with the current migration Git blob SHAs. The `proposals.tax_evidence_ref` column is present. **Do not repeat steps that create resources, reconcile ledger rows, or apply migration 0010.** The current integrated PR #30 Worker has not yet been deployed to Preview. Its owner-gated Preview workflow is on the PR branch, not `main`, and the old Preview #5 is not the integrated build.
+
+> The dated preparation steps and earlier snapshots below are retained as historical context. The authoritative current state and remaining blockers are recorded in **Current resource and migration status — 17 December 2026** at the end of this document. Any future database action requires a fresh read-only preflight and its own explicit approval.
+
+
 Status: preparation only. This document does not create or change Cloudflare resources.
 
 ## Safety boundary
