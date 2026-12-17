@@ -195,6 +195,8 @@ No phone/WhatsApp/email contact or CRM update was made as part of the public-lis
 
 ## Current first-sale readiness refresh — 17 December 2026
 
+Public-listing cross-check refreshed on 17 December 2026: see [RESTAURANT_PUBLIC_LISTING_REFRESH_2026-12-17.md](prospects/RESTAURANT_PUBLIC_LISTING_REFRESH_2026-12-17.md). It adds branch-level location checks, flags the Cafe Karam Khan address conflict, and keeps all third-party findings unverified until owner review.
+
 This refresh supersedes the 16 December aggregate snapshot above where it differs. The production D1 checks were read-only and reported zero rows written.
 
 - Five businesses and five contacts are present; all five businesses remain at the `researched` stage.
