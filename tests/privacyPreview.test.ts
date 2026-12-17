@@ -57,6 +57,12 @@ describe('read-only customer data deletion preview',()=>{
     expect(route).toContain("entity_type='business' AND entity_id=?");
     expect(route).toContain('WHERE b.id=?');
   });
+  it('clears stale preview data before a new request and after a failed request',()=>{
+    const handler=app.slice(app.indexOf('async function previewBusinessDeletion'),app.indexOf('async function updateAgent',app.indexOf('async function previewBusinessDeletion')));
+    expect(handler).toContain("setPrivacyPreview(null)");
+    expect(handler).toContain("catch(e) { setPrivacyPreview(null);");
+    expect(app).toContain('<select required disabled={loading} value={privacyBusinessId}');
+  });
   it('exposes a clear Owner-only preview UI and states that no data was deleted',()=>{
     expect(app).toContain('/compliance/privacy/deletion-preview');
     expect(app).toContain('Retention & deletion review');

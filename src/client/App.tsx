@@ -462,14 +462,14 @@ export default function App() {
   async function previewBusinessDeletion(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(member?.role!=='owner'||!privacyBusinessId) return;
-    setLoading(true); setError(''); setSuccess('');
+    setLoading(true); setError(''); setSuccess(''); setPrivacyPreview(null);
     try {
       const result=await api<BusinessDeletionPreview>('/compliance/privacy/deletion-preview',{
         method:'POST',
         body:JSON.stringify({business_id:privacyBusinessId}),
       });
       setPrivacyPreview(result);
-    } catch(e) { setError(e instanceof Error?e.message:'Could not preview linked customer records.'); }
+    } catch(e) { setPrivacyPreview(null); setError(e instanceof Error?e.message:'Could not preview linked customer records.'); }
     finally { setLoading(false); }
   }
 
@@ -1111,7 +1111,7 @@ export default function App() {
           {myRole==='owner'&&<article className="privacy-review-panel">
             <div className="panel-heading"><div><div className="eyebrow">CUSTOMER DATA GOVERNANCE</div><h2>Retention & deletion review</h2><p className="panel-subtitle">No automatic purge policy is active. Preview linked record counts before designing a lawful retention or anonymisation process.</p></div><span className="status-chip disabled">MANUAL REVIEW</span></div>
             <form className="registry-form" onSubmit={previewBusinessDeletion}>
-              <label>CRM business record<select required value={privacyBusinessId} onChange={e=>{setPrivacyBusinessId(e.target.value);setPrivacyPreview(null);}}><option value="">Select a business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name} · {b.city||'Location not recorded'}</option>)}</select></label>
+              <label>CRM business record<select required disabled={loading} value={privacyBusinessId} onChange={e=>{setPrivacyBusinessId(e.target.value);setPrivacyPreview(null);}}><option value="">Select a business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name} · {b.city||'Location not recorded'}</option>)}</select></label>
               <button className="secondary-button" disabled={loading||!privacyBusinessId}><ShieldCheck size={15}/> Preview linked records</button>
             </form>
             {privacyPreview&&<div className="privacy-preview-result">
