@@ -12,7 +12,7 @@ describe('read-only customer data deletion preview',()=>{
     expect(route).toContain('BUSINESS_NOT_FOUND');
   });
   it('returns only linked-record counts and never reads message bodies or contact details',()=>{
-    for(const table of ['contacts','contact_permissions','sources','lead_scores','lead_events','conversations','messages','discovery_records','proposals','deals','campaign_leads','lead_import_batches']) {
+    for(const table of ['contacts','contact_permissions','sources','lead_scores','lead_events','conversations','messages','discovery_records','proposals','deals','campaign_leads','lead_import_batches','tasks','agent_runs','approvals','audit_log']) {
       expect(route).toContain('COUNT(*)'); expect(route).toContain(table);
     }
     expect(route).not.toContain('SELECT m.body');
@@ -27,6 +27,12 @@ describe('read-only customer data deletion preview',()=>{
     expect(route).toContain('COUNT(DISTINCT lib.id)');
     expect(route).toContain('FROM lead_import_batches lib JOIN businesses b ON b.import_batch_id=lib.id');
     expect(route).toContain('suppression list is workspace-wide and fingerprint-based');
+    expect(route).toContain("input_json LIKE '%' || ? || '%'");
+    expect(route).toContain('possible_agent_tasks');
+    expect(route).toContain('possible_agent_runs');
+    expect(route).toContain('possible_approvals');
+    expect(route).toContain('business_audit_events');
+    expect(route).toContain('substring matching can produce false positives');
     expect(route).not.toContain('DELETE FROM'); expect(route).not.toContain('UPDATE '); expect(route).not.toContain('INSERT INTO');
   });
   it('exposes a clear Owner-only preview UI and states that no data was deleted',()=>{

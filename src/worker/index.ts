@@ -1169,7 +1169,7 @@ api.post('/compliance/privacy/deletion-preview', async (c) => {
   const business=await c.env.DB.prepare('SELECT id,name FROM businesses WHERE id=?').bind(businessId).first<{id:string;name:string}>();
   if(!business) return c.json({error:'BUSINESS_NOT_FOUND'},404);
   const db=c.env.DB;
-  const [contacts,permissions,sources,leadScores,leadEvents,conversations,messages,discoveries,proposals,deals,campaignLeads,importBatches]=await Promise.all([
+  const [contacts,permissions,sources,leadScores,leadEvents,conversations,messages,discoveries,proposals,deals,campaignLeads,importBatches,possibleAgentTasks,possibleAgentRuns,possibleApprovals,businessAuditEvents]=await Promise.all([
     db.prepare('SELECT COUNT(*) AS total FROM contacts WHERE business_id=?').bind(businessId).first<{total:number}>(),
     db.prepare('SELECT COUNT(*) AS total FROM contact_permissions cp JOIN contacts ct ON ct.id=cp.contact_id WHERE ct.business_id=?').bind(businessId).first<{total:number}>(),
     db.prepare('SELECT COUNT(*) AS total FROM sources WHERE business_id=?').bind(businessId).first<{total:number}>(),
@@ -1182,17 +1182,24 @@ api.post('/compliance/privacy/deletion-preview', async (c) => {
     db.prepare('SELECT COUNT(*) AS total FROM deals WHERE business_id=?').bind(businessId).first<{total:number}>(),
     db.prepare('SELECT COUNT(*) AS total FROM campaign_leads WHERE business_id=?').bind(businessId).first<{total:number}>(),
     db.prepare('SELECT COUNT(DISTINCT lib.id) AS total FROM lead_import_batches lib JOIN businesses b ON b.import_batch_id=lib.id WHERE b.id=?').bind(businessId).first<{total:number}>(),
+    db.prepare("SELECT COUNT(*) AS total FROM tasks WHERE input_json LIKE '%' || ? || '%' OR COALESCE(output_json,'') LIKE '%' || ? || '%'").bind(businessId,businessId).first<{total:number}>(),
+    db.prepare("SELECT COUNT(*) AS total FROM agent_runs ar JOIN tasks t ON t.id=ar.task_id WHERE t.input_json LIKE '%' || ? || '%' OR COALESCE(t.output_json,'') LIKE '%' || ? || '%'").bind(businessId,businessId).first<{total:number}>(),
+    db.prepare("SELECT COUNT(*) AS total FROM approvals ap JOIN tasks t ON t.id=ap.task_id WHERE t.input_json LIKE '%' || ? || '%' OR COALESCE(t.output_json,'') LIKE '%' || ? || '%'").bind(businessId,businessId).first<{total:number}>(),
+    db.prepare("SELECT COUNT(*) AS total FROM audit_log WHERE entity_type='business' AND entity_id=?").bind(businessId).first<{total:number}>(),
   ]);
   const counts={
     contacts:contacts?.total||0,contact_permissions:permissions?.total||0,sources:sources?.total||0,
     lead_scores:leadScores?.total||0,lead_events:leadEvents?.total||0,conversations:conversations?.total||0,
     messages:messages?.total||0,discovery_records:discoveries?.total||0,proposals:proposals?.total||0,
     deals:deals?.total||0,campaign_leads:campaignLeads?.total||0,import_batches:importBatches?.total||0,
+    possible_agent_tasks:possibleAgentTasks?.total||0,possible_agent_runs:possibleAgentRuns?.total||0,
+    possible_approvals:possibleApprovals?.total||0,business_audit_events:businessAuditEvents?.total||0,
   };
   const notes=[
     'Dry-run only: no rows were inserted, updated or deleted. Message bodies and contact details are not returned.',
     'No automatic retention or deletion policy is configured by this preview; a separate Owner-approved retention workflow is still required.',
     'Imported CSV provenance batch references are counted, but the import batch itself may include other businesses and must not be blindly deleted.',
+    'Agent task, run and approval counts use a possible business-ID text match in JSON payloads; inspect these shared records manually because substring matching can produce false positives and does not prove ownership.',
     'The suppression list is workspace-wide and fingerprint-based rather than linked to one business; its entries require a separate privacy review and must not be cleared as part of a business-only request.',
   ];
   if(counts.proposals>0||counts.deals>0) notes.push('Proposal and deal records reference this business without cascading deletion; financial records require a separate retention review.');

@@ -19,7 +19,7 @@ type ServicePackage = { id:string; service_id:string; name:string; description:s
 type RegistrySource = { id:string; name:string; base_url:string; source_type:string; terms_url:string|null; access_method:string; status:'under_review'|'approved'|'blocked'; automation_allowed:number; rate_limit_per_minute:number; daily_limit:number; review_notes:string|null };
 type BusinessDeletionPreview = {
   business:{id:string;name:string};
-  counts:{contacts:number;contact_permissions:number;sources:number;lead_scores:number;lead_events:number;conversations:number;messages:number;discovery_records:number;proposals:number;deals:number;campaign_leads:number;import_batches:number};
+  counts:{contacts:number;contact_permissions:number;sources:number;lead_scores:number;lead_events:number;conversations:number;messages:number;discovery_records:number;proposals:number;deals:number;campaign_leads:number;import_batches:number;possible_agent_tasks:number;possible_agent_runs:number;possible_approvals:number;business_audit_events:number};
   protected_financial_records:number;
   deletion_supported:false;
   manual_review_required:true;
