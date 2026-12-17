@@ -57,3 +57,15 @@ This deployment was not authorized by the owner. It was caused by an operator mi
 5. After prevention controls are in place, obtain separate owner approval before any future Production deployment or rollback.
 
 This is an incident record, not authorization for a rollback, Production release, PR merge, database mutation, agent activation or customer contact.
+
+## Final follow-up verification — 17 December 2026
+
+- Incident record is on the integration branch only. Its exact-head CI #674 completed successfully: https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50016624056
+- Cloudflare deployment inventory re-read after the incident still shows deployment `fba86e98-db68-48c0-87ac-4924181d65f0` as the latest Production deployment, with version `227e334e-66fb-4663-9066-0f057461dae4` receiving 100% traffic. No later Production deployment was found in the latest five entries.
+- Worker settings read-back confirms bindings are still only `ASSETS` and Production D1 binding `DB` → `dfbfb388-1e4a-454c-975f-9d66e3dc8428`. Observability is enabled. The deployment log reports the existing 15-minute scheduled trigger remains configured.
+- A direct attempt to open the live Production `/health` URL and homepage through the available browser/web path returned “URL is not accessible via this tool”. The Cloudflare API execution interface cannot fetch arbitrary Worker hostnames. This is a tooling-access limitation, not evidence of a Worker HTTP failure; runtime health is **unverified**.
+- The Production deployment GitHub Actions run #30 and the separate main-branch CI run #672 both completed successfully. These are build/deploy-job results, not proof of application runtime health.
+- Latest main commit remains the Markdown-only research-note commit `fa2facfa111e328976203c6d24caa770e34fff24`. PR #30 remains open, Draft and unmerged. Main remains unprotected.
+- Post-deployment read-only Production checks still show agent/outbound global pauses true, all ten agents disabled/paused, zero scheduler tasks and Production migration ledger rows `0001`–`0009`; all queries report zero rows written.
+
+No rollback, additional Production deployment, D1 mutation, agent activation or customer contact was performed during this follow-up.
