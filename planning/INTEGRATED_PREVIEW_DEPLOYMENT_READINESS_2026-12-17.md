@@ -11,12 +11,13 @@ This is a read-only verification record except for this documentation update on 
 - Repository: SyedHassanali24/autonomous-sales-hq
 - PR: https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30
 - Branch: `integration/sales-hq-owner-review-candidate`
-- Current verified PR head: `b3fdcede5c55412065facb20f3405964dcfbabcc`.
+- Current verified PR head: `37c0d799c60aa11e450e031c1078180ae532e860`.
 - PR #30 remains Draft, open and unmerged; 393 commits and 106 changed files.
-- Exact-head CI run #704: https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50029923079
-- GitHub reports the run completed successfully. Its single `quality` job passed checkout, Node setup, dependency installation, Worker type-check/binding generation, unit tests, and Cloudflare production build.
+- Exact-head CI run #707: https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50030756676
+- GitHub reports the run completed successfully. Its single `quality` job passed checkout, Node setup, dependency installation, Worker type-check/binding generation, **57 test files / 344 tests**, and Cloudflare production build.
+- The latest commit adds `tests/manualRunPauseRace.test.ts`. Its three source-level regression assertions cover the conditional manual task insert, the post-insert scheduler/agent pause recheck, and the HTTP 409 conflict response rather than a misleading 500. These are code-shape assertions, not a live D1 concurrency test or scheduler run.
+- The synthetic ten-agent walkthrough also passed in CI #707. No real customer data was read by that fixture, and no task was enqueued.
 - PR review-thread and review-submission queries returned no entries. This is not a substitute for a full code review.
-- The previous exact-head run #703 included the synthetic ten-agent walkthrough. The current #704 run revalidated the latest documentation-only head and full CI.
 
 ## Preview D1 — read-only confirmation
 
