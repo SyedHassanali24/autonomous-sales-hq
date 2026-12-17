@@ -92,3 +92,14 @@ Still outstanding:
 The next safe release-engineering step must be separately owner-authorized and isolate default-branch workflow safety from the integrated feature merge. No helper PR, `main` change, PR #30 merge, Production deploy, database write/migration, agent activation, live task enqueue or customer contact is authorized by a generic “continue”.
 
 Do not bypass this gate with a direct Cloudflare deployment API call. Do not merge PR #30, modify `main`, deploy Production, activate agents, enqueue live tasks, or contact customers as part of this audit.
+
+
+## Scheduler race-condition follow-up — 17 December 2026
+
+A narrow manual Run now race was found during code review: if STOP ALL or an individual agent pause won after the route's optimistic pre-check but before its guarded task INSERT, D1 correctly inserted no task, but the route could return HTTP 500 when no prior idempotency-key row existed.
+
+The candidate now re-reads the current global pause and agent enabled/status values when that no-task outcome occurs. If either safety gate is active, it returns the expected HTTP 409 `SCHEDULER_OR_AGENT_PAUSED`. The original SQL INSERT guard remains in place, so no task is created after pause. Unexpected failures while both gates remain open still return the internal 500 error.
+
+Regression coverage: `tests/manualRunPauseRace.test.ts` (3 tests). Exact-head CI [#707](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50030756676) passed: dependency install, Worker/TypeScript type-check, **57 test files / 344 tests**, and Cloudflare build.
+
+This correction is candidate-branch code only. It did not enqueue a task or modify D1. Production and Preview agent rosters remain disabled/paused; no deployment or customer contact occurred.
