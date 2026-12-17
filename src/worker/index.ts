@@ -4,6 +4,7 @@ import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxReview } from '../shared/proposals';
 import { validateAgencyIdentityAttestation } from '../shared/agencyIdentity';
+import { validateManualPipelineTransition } from '../shared/pipeline';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { getScheduledAgentTaskType, isAllowedAgentTask } from '../shared/taskPolicy';
@@ -858,8 +859,20 @@ api.patch('/crm/businesses/:id', async (c) => {
     updates.push('website_url=?','domain=?'); values.push(website.url,website.domain);
   }
   if (body.pipeline_stage !== undefined) {
-    if (body.pipeline_stage === 'won') return c.json({ error: 'PAYMENT_VERIFICATION_REQUIRED', message: 'A deal can only be marked won after customer acceptance and owner-verified payment evidence.' }, 409);
-    if (typeof body.pipeline_stage !== 'string' || !stages.has(body.pipeline_stage)) return c.json({ error: 'INVALID_PIPELINE_STAGE' }, 400);
+    const transitionError=validateManualPipelineTransition(String(current.pipeline_stage||''),body.pipeline_stage,stages);
+    if (transitionError==='INVALID_PIPELINE_STAGE') return c.json({error:transitionError},400);
+    if (transitionError==='PAYMENT_VERIFICATION_REQUIRED') return c.json({
+      error:transitionError,
+      message:'A deal can only be marked won after customer acceptance and Owner-verified cleared payment evidence.',
+    },409);
+    if (transitionError==='CUSTOMER_ACCEPTANCE_REQUIRED') return c.json({
+      error:transitionError,
+      message:'The Proposal stage is recorded only when a customer accepts an approved proposal in writing.',
+    },409);
+    if (transitionError==='PIPELINE_STAGE_LOCKED') return c.json({
+      error:transitionError,
+      message:'Accepted-proposal and won stages are workflow-controlled; use the proposal, acceptance or payment-verification workflow instead of editing them manually.',
+    },409);
     updates.push('pipeline_stage=?'); values.push(body.pipeline_stage);
   }
   if (body.priority !== undefined) {

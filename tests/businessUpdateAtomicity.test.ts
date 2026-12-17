@@ -8,6 +8,9 @@ const updateRoute = worker.slice(start, end);
 
 describe('business profile update audit atomicity', () => {
   it('commits the profile update and audit record in one D1 batch', () => {
+    expect(updateRoute).toContain('validateManualPipelineTransition');
+    expect(updateRoute).toContain('CUSTOMER_ACCEPTANCE_REQUIRED');
+    expect(updateRoute).toContain('PIPELINE_STAGE_LOCKED');
     expect(updateRoute).toContain('const updateStatements = [');
     expect(updateRoute).toContain("UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?");
     expect(updateRoute).toContain('const updateWrites = await c.env.DB.batch(updateStatements)');

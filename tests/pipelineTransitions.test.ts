@@ -1,0 +1,50 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { validateManualPipelineTransition } from '../src/shared/pipeline';
+
+const stages=new Set(['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed']);
+const worker=readFileSync(new URL('../src/worker/index.ts',import.meta.url),'utf8');
+const app=readFileSync(new URL('../src/client/App.tsx',import.meta.url),'utf8');
+
+describe('evidence-backed pipeline stage transitions',()=>{
+  it('allows ordinary manual progress and a no-op on the same stage',()=>{
+    expect(validateManualPipelineTransition('new','researched',stages)).toBeNull();
+    expect(validateManualPipelineTransition('interested','interested',stages)).toBeNull();
+    expect(validateManualPipelineTransition('qualified','lost',stages)).toBeNull();
+  });
+
+  it('does not allow users to label a lead Proposal before written customer acceptance',()=>{
+    expect(validateManualPipelineTransition('interested','proposal',stages)).toBe('CUSTOMER_ACCEPTANCE_REQUIRED');
+  });
+
+  it('does not allow users to label a lead Won before verified cleared payment',()=>{
+    expect(validateManualPipelineTransition('proposal','won',stages)).toBe('PIPELINE_STAGE_LOCKED');
+    expect(validateManualPipelineTransition('interested','won',stages)).toBe('PAYMENT_VERIFICATION_REQUIRED');
+  });
+
+  it('locks accepted-proposal and won stages against manual demotion',()=>{
+    expect(validateManualPipelineTransition('proposal','interested',stages)).toBe('PIPELINE_STAGE_LOCKED');
+    expect(validateManualPipelineTransition('won','lost',stages)).toBe('PIPELINE_STAGE_LOCKED');
+    expect(validateManualPipelineTransition('won','won',stages)).toBeNull();
+    expect(validateManualPipelineTransition('proposal','proposal',stages)).toBeNull();
+  });
+
+  it('rejects unknown and non-string stage values',()=>{
+    expect(validateManualPipelineTransition('new','unknown',stages)).toBe('INVALID_PIPELINE_STAGE');
+    expect(validateManualPipelineTransition('new',42,stages)).toBe('INVALID_PIPELINE_STAGE');
+  });
+
+  it('keeps special stages tied to their evidence-backed server workflows and disables manual UI options',()=>{
+    const acceptanceStart=worker.indexOf("api.post('/crm/businesses/:id/deals'");
+    const paymentStart=worker.indexOf("api.post('/deals/:id/verify-payment'");
+    const acceptance=worker.slice(acceptanceStart,paymentStart);
+    const paymentEnd=worker.indexOf("api.get('/services/:id/packages'",paymentStart);
+    const payment=worker.slice(paymentStart,paymentEnd);
+    expect(acceptance).toContain("UPDATE businesses SET pipeline_stage='proposal'");
+    expect(acceptance).toContain('CUSTOMER_ACCEPTANCE_REF');
+    expect(payment).toContain("UPDATE businesses SET pipeline_stage='won'");
+    expect(payment).toContain('owner_confirmed_payment_cleared');
+    expect(app).toContain("disabled={['proposal','won'].includes(s)&&s!==b.pipeline_stage}");
+    expect(app).toContain("['proposal','won'].includes(b.pipeline_stage)");
+  });
+});
