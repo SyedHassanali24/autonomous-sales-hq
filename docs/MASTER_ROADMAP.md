@@ -234,3 +234,11 @@ All ten Production agents remain disabled and global/outbound pauses remain on. 
 7. Legal/trading identity, service-by-service tax classification, final deliverables/exclusions, delivery capacity, price/margin, payment/cancellation/support terms and owner approval remain prerequisites before any customer quote.
 
 No additional Production or Preview deployment, D1 mutation, migration, rollback, agent activation, outbound communication or customer contact was performed during this update. AFSANA resources remain untouched.
+
+
+## First-sale execution artefacts — later 17 December 2026 update
+
+- The candidate now includes `planning/SOURCE_EVIDENCE_REVIEW_RUNBOOK_2026-12-17.md`: an owner-only review guide for all 16 existing source rows. It distinguishes claim-level evidence review from provider registry approval, identifies the two import-provenance rows, and keeps unapproved directory automation disabled.
+- `planning/RESTAURANT_DIGITAL_STARTER_SCOPE_TEMPLATE.md` provides a draft internal deliverable/acceptance matrix, customer-input checklist, explicit exclusions, capacity plan, commercial decision fields and handover criteria. It contains no approved price, page count, tax rate, delivery promise or customer commitment.
+- `planning/FIRST_SALE_PLAYBOOK.md` links to both the source-review runbook and the Restaurant Digital Starter scope template. The documents are internal-only and require owner review; they do not approve source rows, activate a service/package, send a quote or contact a prospect.
+- These additions are on the integration branch only. They do not modify Production CRM records, Preview/Production D1, deployment configuration, agent state or customer communications.
