@@ -44,7 +44,7 @@ describe('manual ECHO draft eligibility', () => {
   });
 
   it('keeps manual draft preparation read-only and never sends or queues a message', () => {
-    expect(manualDraftRoute).toContain('draft:');
+    expect(manualDraftRoute).toContain('draft });');
     expect(manualDraftRoute).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
     expect(manualDraftRoute).not.toMatch(/sendEmail|sendMessage|messages\.create/i);
     expect(manualDraftRoute).toContain('buildEchoDraft(');
