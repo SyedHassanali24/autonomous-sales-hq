@@ -113,6 +113,55 @@ jobs:
             echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret. See docs/DEPLOYMENT.md."
             exit 1
           fi
+      - name: Read-only verify Production D1 migration ledger and required column
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: eb104cb2498331e8ace489bbf746dc15
+          PRODUCTION_DATABASE_ID: dfbfb388-1e4a-454c-975f-9d66e3dc8428
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$PRODUCTION_DATABASE_ID/query"
+          ledger_sql="SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id"
+          ledger_response="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary "$(jq -n --arg sql "$ledger_sql" '{sql:$sql}')" \
+            "$api")"
+          expected_ledger='[
+            {"migration_id":"0001_initial","checksum":"c8c856999032fc260f5920a0860844111a7ad837"},
+            {"migration_id":"0002_migration_tracking","checksum":"16f353671f99ab297f7e5408ec08f127ed675b1f"},
+            {"migration_id":"0003_access_membership","checksum":"c63c865268d7323d3e9feb2a82775f43e714fd2a"},
+            {"migration_id":"0004_source_registry","checksum":"f23b6cdaff7c2ec3da1752f2908a521ffb7326c1"},
+            {"migration_id":"0005_sale_verification_and_packages","checksum":"30407ebe0d0bbbdd6a9df8cae5fd4cfe894d63c8"},
+            {"migration_id":"0006_scheduler_leases_and_retries","checksum":"1fa5fc3dd1b62c0a199471df89172dc6537974a7"},
+            {"migration_id":"0007_manual_csv_import_provenance","checksum":"e090db74e54715653d9caead0debb3eb815ab296"},
+            {"migration_id":"0008_discovery_records","checksum":"dd1793fb9adb16d364cf28aa397d61a4f78d9d1d"},
+            {"migration_id":"0009_owner_reviewed_proposals","checksum":"22fce502e012518d87a1954ecf12b08e54a28bad"},
+            {"migration_id":"0010_proposal_tax_evidence","checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"}
+          ]'
+          jq -e --argjson expected "$expected_ledger" '
+            .success == true and
+            (.result | length == 1) and
+            (.result[0].results | sort_by(.migration_id)) == $expected
+          ' <<< "$ledger_response" > /dev/null
+
+          column_sql="SELECT name, type, \"notnull\" AS not_null, dflt_value AS default_value FROM pragma_table_info('proposals') WHERE name = 'tax_evidence_ref'"
+          column_response="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary "$(jq -n --arg sql "$column_sql" '{sql:$sql}')" \
+            "$api")"
+          jq -e '
+            .success == true and
+            (.result | length == 1) and
+            (.result[0].results | length == 1) and
+            .result[0].results[0].name == "tax_evidence_ref" and
+            .result[0].results[0].type == "TEXT" and
+            .result[0].results[0].not_null == 1 and
+            .result[0].results[0].default_value == "''"
+          ' <<< "$column_response" > /dev/null
+          echo "Production D1 ledger 0001–0010 and proposals.tax_evidence_ref verified read-only; no SQL writes performed."
+
       - name: Validate deployment (dry run)
         run: npx cf deploy --prebuilt --dry-run
         env:
