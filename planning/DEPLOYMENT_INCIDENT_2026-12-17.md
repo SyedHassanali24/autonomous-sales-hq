@@ -69,3 +69,15 @@ This is an incident record, not authorization for a rollback, Production release
 - Post-deployment read-only Production checks still show agent/outbound global pauses true, all ten agents disabled/paused, zero scheduler tasks and Production migration ledger rows `0001`–`0009`; all queries report zero rows written.
 
 No rollback, additional Production deployment, D1 mutation, agent activation or customer contact was performed during this follow-up.
+
+## Runtime observability follow-up — 17 December 2026
+
+All checks in this section were read-only Cloudflare Observability queries using `dry: true`, filtered to Worker `autonomous-sales-hq` in the `cloudflare-workers` dataset.
+
+- The previously observed `GET /api/proposals` D1 exception was timestamped `2026-12-17T06:55:18.747Z` and targeted the separate `harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev` Preview hostname. It predates the Production deployment at `2026-12-17T09:03:26.454Z` by over two hours. It is a Preview diagnostic finding, not evidence of a Production failure.
+- A narrow post-deployment query window from `2026-12-17T09:03:26Z` through `2026-12-17T09:13:00Z` returned zero matching Worker event rows. Therefore no application request/health result was observed in that window; this must not be interpreted as a successful health check or as proof there was no traffic outside the captured telemetry.
+- External requests to both the Worker `/health` endpoint and homepage remained inaccessible through the available web verification path. Runtime HTTP health remains **unverified**.
+- The 15-minute scheduled trigger remains configured in Worker architecture. The telemetry sampled before the Production deployment showed scheduled invocations on the prior active script version; the post-deployment observation window ended before a conclusive post-deploy Cron outcome could be established.
+- These telemetry queries were dry/read-only and did not persist query definitions or modify application data.
+
+No Production, main-branch, D1, agent, scheduler, Preview deployment, or customer-facing action was taken.
