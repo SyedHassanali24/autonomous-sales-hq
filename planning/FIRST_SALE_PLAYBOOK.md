@@ -90,6 +90,10 @@ If one is missing, record the actual next step (for example, speak to owner, cus
 
 ## Stage 4 — approve the offer before quoting
 
+Before finalizing the offer, use the internal [Restaurant Digital Starter Scope Template](RESTAURANT_DIGITAL_STARTER_SCOPE_TEMPLATE.md) to record exact deliverables, acceptance criteria, customer responsibilities, exclusions, capacity, payment and support terms. Every unresolved field remains an owner decision; the template is not a customer quote or approved package.
+
+
+
 The Restaurant Digital Starter is currently a draft. The following is an offer hypothesis, not a binding promise:
 
 **Possible core scope:** responsive restaurant website, digital menu, photo/gallery section, location/map information and an enquiry/reservation route.
