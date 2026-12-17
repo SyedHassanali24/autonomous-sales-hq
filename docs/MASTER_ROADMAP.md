@@ -162,3 +162,32 @@ Draft PR #30 maps `manager` to `orbit_queue_audit`. It reads queued/running/fail
 ## Ten seeded role mappings — 16 December 2026
 
 The integration branch now defines one fail-closed task type per seeded role, including ORBIT's read-only queue audit. All ten remain disabled in Production, global pause remains true, and outbound pause remains enabled. This is a code/CI checkpoint only. The Preview D1 ledger reconciliation, separately approved migration 0010, integrated Preview deployment and actual browser QA remain release gates.
+
+## Current integrated and Production readiness snapshot — 17 December 2026
+
+This section supersedes earlier dated Preview-ledger and release-gate status above where they conflict. The older phase history remains as a record of what was true when written.
+
+### Integrated release and Preview
+
+- Current PR #30 head at this snapshot: `9056fdb5db1017315b8b211543f51620bd2f8413`; exact-head CI #669 passed dependency installation, Worker/TypeScript type-check, unit tests and Cloudflare build.
+- The isolated Preview D1 ledger contains `0001`–`0010`; all ten recorded checksums were compared with the current migration-file Git blob SHAs and match. The Preview `proposals.tax_evidence_ref` column exists as `TEXT NOT NULL DEFAULT ''`. The verification queries were read-only and wrote zero rows.
+- Do not repeat Preview ledger reconciliation or migration 0010.
+- The integrated PR #30 Worker has not been deployed to Preview. Its manual owner-gated workflow is on the feature branch, not `main`; the existing Preview #5 is an older build.
+- `main` is unprotected and still has a Production workflow `push` trigger that runs `npx cf deploy --prebuilt`. The manual-only owner-gated Production and Preview workflows are candidate-branch changes, not yet active on `main`. A narrowly scoped safety PR should remove the push trigger and add the Preview workflow in one commit; configure branch protection with required CI check `quality` before its separately approved merge. Keep PR #30 unmerged. Branch-protection settings could not be modified through the current GitHub connection.
+
+### Production sales readiness — aggregate-only read-only audit
+
+- Five business records and five contact records exist; five businesses are at the `researched` stage.
+- Sixteen saved source rows exist and all are `unverified`; the source registry has zero entries.
+- Contact-permission records, discovery records, conversations, proposals and deals: zero.
+- All ten Production agents are `enabled=0` and `status=paused`; no scheduler tasks are present.
+- `agents_globally_paused=true` and `outbound_globally_paused=true`.
+- Agency legal name and website are blank; `identity_verified=0`.
+- Five services are Draft and none active; one service package is Draft and none active.
+- These are aggregate counts and boolean states only. The Production D1 queries were read-only and reported zero rows written. No contact details or message contents were retrieved.
+
+### Commercial exit gates
+
+Resolve the legal/trading identity and tax treatment; define deliverables, exclusions, capacity, final price, payment/cancellation/support terms; obtain source review and evidence; conduct a respectful owner/authorized-manager discovery conversation; record any explicitly granted, channel-specific permission; and only then proceed through internal proposal, customer written acceptance and independently verified cleared payment. Do not treat draft services, unverified sources or public contact information as sales readiness.
+
+All ten Production agents remain disabled and global/outbound pauses remain on. No customer contact, Production deployment/migration, PR merge or agent activation was performed in this snapshot. AFSANA resources remain untouched.
