@@ -873,7 +873,7 @@ api.patch('/crm/businesses/:id', async (c) => {
       error:transitionError,
       message:'Accepted-proposal and won stages are workflow-controlled; use the proposal, acceptance or payment-verification workflow instead of editing them manually.',
     },409);
-    updates.push('pipeline_stage=?'); values.push(body.pipeline_stage);
+    updates.push('pipeline_stage=?'); values.push(body.pipeline_stage as string);
   }
   if (body.priority !== undefined) {
     if (typeof body.priority !== 'string' || !priorities.has(body.priority)) return c.json({ error: 'INVALID_PRIORITY' }, 400);
