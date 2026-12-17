@@ -157,6 +157,9 @@ export default function App() {
   const [member,setMember]=useState<Member|null>(null);
   const [agencyProfile,setAgencyProfile]=useState<AgencyProfile|null>(null);
   const [agencyProfileForm,setAgencyProfileForm]=useState({display_name:'Brandwala Digital Studio',legal_name:'',business_email:'brandwaladigitalstudio@gmail.com',business_phone:'',website_url:''});
+  const [agencyIdentityEvidenceRef,setAgencyIdentityEvidenceRef]=useState('');
+  const [agencyIdentityLegalNameConfirmed,setAgencyIdentityLegalNameConfirmed]=useState(false);
+  const [agencyIdentityAuthorityConfirmed,setAgencyIdentityAuthorityConfirmed]=useState(false);
   const [section,setSection]=useState('Overview');
   const [businesses,setBusinesses]=useState<Business[]>([]);
   const [proposals,setProposals]=useState<Proposal[]>([]);
@@ -794,6 +797,32 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  async function attestAgencyIdentity(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(member?.role!=='owner') return;
+    if(!agencyIdentityLegalNameConfirmed||!agencyIdentityAuthorityConfirmed) {
+      setError('Confirm that the legal name matches the official evidence and that you are authorised to attest for this agency.');
+      return;
+    }
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{profile:AgencyProfile;note:string}>('/agency/profile/verify',{
+        method:'POST',
+        body:JSON.stringify({
+          evidence_ref:agencyIdentityEvidenceRef,
+          legal_name_matches_document:agencyIdentityLegalNameConfirmed,
+          owner_authorized_to_attest:agencyIdentityAuthorityConfirmed,
+        }),
+      });
+      setAgencyProfile(result.profile);
+      setAgencyIdentityEvidenceRef('');
+      setAgencyIdentityLegalNameConfirmed(false);
+      setAgencyIdentityAuthorityConfirmed(false);
+      setSuccess('Owner identity attestation recorded with its evidence reference. This is not third-party certification.');
+    } catch(e) { setError(e instanceof Error?e.message:'Could not record agency identity attestation.'); }
+    finally { setLoading(false); }
+  }
+
   async function saveRegistrySource(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoading(true); setError(''); setSuccess('');
     try {
@@ -1055,7 +1084,7 @@ export default function App() {
         </section>}
 
         {section==='Settings'&&myRole==='owner'&&<section className="panel data-panel">
-          <div className="panel-heading"><div><div className="eyebrow">BUSINESS IDENTITY</div><h2>Agency profile</h2><p className="panel-subtitle">Owner-only profile details used for your agency workspace. Saving does not verify legal status or mailbox ownership.</p></div><span className={'status-chip '+(agencyProfile?.identity_verified?'active':'disabled')}>{agencyProfile?.identity_verified?'VERIFIED':'VERIFICATION PENDING'}</span></div>
+          <div className="panel-heading"><div><div className="eyebrow">BUSINESS IDENTITY</div><h2>Agency profile</h2><p className="panel-subtitle">Owner-only agency profile. Saving edits resets any prior attestation. An evidence-backed Owner attestation records an accountable review; it is not third-party certification or mailbox/phone verification.</p></div><span className={'status-chip '+(agencyProfile?.identity_verified?'active':'disabled')}>{agencyProfile?.identity_verified?'OWNER ATTESTED':'ATTESTATION PENDING'}</span></div>
           <div className="safety-note"><ShieldCheck size={17}/><span><b>Brand:</b> Brandwala Digital Studio · <b>Founder:</b> Syed Hassan Ali · <b>Tagline:</b> Technology that moves your business forward.</span></div>
           <form className="registry-form" onSubmit={saveAgencyProfile}>
             <label>Agency display name<input required minLength={2} maxLength={100} value={agencyProfileForm.display_name} onChange={e=>setAgencyProfileForm({...agencyProfileForm,display_name:e.target.value})}/></label>
@@ -1068,6 +1097,14 @@ export default function App() {
             <p className="form-hint">Enter a legal name only when it matches official registration or tax documents; do not guess. Saving the profile does not verify identity, legal status or mailbox/phone ownership. Leave the website blank until its public domain is confirmed.</p>
             <button className="primary-button" disabled={loading}>Save agency profile</button>
           </form>
+          {agencyProfile?.legal_name && agencyProfile.identity_verified!==1 && <form className="registry-form" onSubmit={attestAgencyIdentity}>
+            <div><div className="eyebrow">OWNER IDENTITY REVIEW</div><h3>Record official evidence review</h3><p className="form-hint">Use a secure HTTPS reference to an official registration or tax document that supports the exact legal name above. The reference and your attestations are saved to the audit log.</p></div>
+            <label>Official registration / tax evidence reference<input type="url" required maxLength={1000} value={agencyIdentityEvidenceRef} onChange={e=>setAgencyIdentityEvidenceRef(e.target.value)} placeholder="https://official-source.example/document"/></label>
+            <label className="identity-check"><input type="checkbox" checked={agencyIdentityLegalNameConfirmed} onChange={e=>setAgencyIdentityLegalNameConfirmed(e.target.checked)}/><span>I opened the evidence and confirm the registered legal name matches the document exactly.</span></label>
+            <label className="identity-check"><input type="checkbox" checked={agencyIdentityAuthorityConfirmed} onChange={e=>setAgencyIdentityAuthorityConfirmed(e.target.checked)}/><span>I am authorised to make this Owner attestation for the agency.</span></label>
+            <button className="primary-button" disabled={loading||!agencyIdentityLegalNameConfirmed||!agencyIdentityAuthorityConfirmed}>Record Owner attestation</button>
+          </form>}
+          {agencyProfile?.identity_verified===1 && <div className="safety-note"><ShieldCheck size={17}/><span>Owner-attested evidence review is recorded. Editing the agency profile resets this status. This does not represent external certification or verify business email/phone ownership.</span></div>}
           <div className="panel-foot">Country: Pakistan · Timezone: Asia/Karachi · Last saved: {agencyProfile?.updated_at||'Not saved'}</div>
         </section>}
 

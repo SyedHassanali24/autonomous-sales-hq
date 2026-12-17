@@ -3,6 +3,7 @@ import { validateSourceApproval } from '../shared/sources';
 import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../shared/saleVerification';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxReview } from '../shared/proposals';
+import { validateAgencyIdentityAttestation } from '../shared/agencyIdentity';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { getScheduledAgentTaskType, isAllowedAgentTask } from '../shared/taskPolicy';
@@ -275,6 +276,55 @@ api.patch('/agency/profile', async (c) => {
     'SELECT id,display_name,legal_name,website_url,business_email,business_phone,country_code,timezone,identity_verified,updated_at FROM agency_profile WHERE id=1',
   ).first();
   return c.json({ profile, note: 'Business identity remains unverified until supporting evidence is checked.' });
+});
+
+api.post('/agency/profile/verify', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error: 'OWNER_REQUIRED' }, 403);
+  const body = await readJsonObject(c.req.raw);
+  const attestation = body && validateAgencyIdentityAttestation(body);
+  if (!attestation) return c.json({
+    error: 'AGENCY_IDENTITY_EVIDENCE_REQUIRED',
+    message: 'Provide an HTTPS reference to the official registration or tax evidence, confirm that the exact legal name matches it, and attest that you are authorised to verify this agency record.',
+  }, 400);
+
+  const current = await c.env.DB.prepare(
+    'SELECT id,legal_name,identity_verified FROM agency_profile WHERE id=1',
+  ).first<{id:number;legal_name:string|null;identity_verified:number}>();
+  if (!current || !current.legal_name?.trim()) {
+    return c.json({ error: 'AGENCY_LEGAL_NAME_REQUIRED', message: 'Save the exact registered legal name before recording an identity attestation.' }, 409);
+  }
+  if (current.identity_verified === 1) {
+    return c.json({ error: 'AGENCY_IDENTITY_ALREADY_ATTESTED' }, 409);
+  }
+
+  const attestationWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE agency_profile SET identity_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND COALESCE(identity_verified,0)=0 AND length(trim(COALESCE(legal_name,'')))>=2",
+    ),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(
+      crypto.randomUUID(),actor.id,'agency_identity_owner_attested','agency_profile','1',
+      JSON.stringify({
+        evidence_ref:attestation.evidence_ref,
+        legal_name_matches_document:true,
+        owner_authorized_to_attest:true,
+        verification_level:'owner_attested_only',
+      }),
+    ),
+  ]);
+  if ((attestationWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'AGENCY_IDENTITY_ATTESTATION_CONFLICT', message: 'The agency profile changed. Refresh it and review the legal name again.' }, 409);
+  }
+
+  const profile = await c.env.DB.prepare(
+    'SELECT id,display_name,legal_name,website_url,business_email,business_phone,country_code,timezone,identity_verified,updated_at FROM agency_profile WHERE id=1',
+  ).first();
+  return c.json({
+    profile,
+    note: 'Owner attestation recorded with its evidence reference. This is not third-party certification or mailbox/phone verification.',
+  });
 });
 
 api.get('/services', async (c) => {
@@ -627,6 +677,13 @@ api.get('/crm/messages/:messageId/echo-draft', async (c) => {
     "SELECT id FROM messages WHERE conversation_id=? AND direction='outbound' LIMIT 1",
   ).bind(message.conversation_id).first<{id:string}>();
   if (priorReply) return c.json({ error: 'CONVERSATION_ALREADY_HAS_OUTBOUND_REPLY', message: 'This conversation already contains an outbound message. Review it manually; ECHO will not create another draft.' }, 409);
+  const agencyIdentity = await c.env.DB.prepare('SELECT identity_verified,legal_name FROM agency_profile WHERE id=1').first<{identity_verified:number;legal_name:string|null}>();
+  if (agencyIdentity?.identity_verified !== 1 || !agencyIdentity.legal_name?.trim()) {
+    return c.json({
+      error: 'AGENCY_IDENTITY_OWNER_ATTESTATION_REQUIRED',
+      message: 'ECHO drafting is held until the Owner records an evidence-backed agency identity attestation.',
+    }, 409);
+  }
   const agencyProfile = await c.env.DB.prepare('SELECT display_name FROM agency_profile WHERE id=1').first<{display_name:string}>();
   const agencyName = agencyProfile?.display_name?.trim() || 'Brandwala Digital Studio';
   const draft = buildEchoDraft({ business_name:agencyName,contact_name:message.contact_name,channel:permissionChannel as 'email'|'whatsapp'|'phone'|'website_chat',customer_message:message.body });
@@ -1191,6 +1248,10 @@ api.get('/proposals/readiness', async (c) => {
 api.post('/proposals', async (c) => {
   const actor = c.get('member');
   if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
+  const agencyIdentity = await c.env.DB.prepare('SELECT identity_verified,legal_name FROM agency_profile WHERE id=1').first<{identity_verified:number;legal_name:string|null}>();
+  if (agencyIdentity?.identity_verified !== 1 || !agencyIdentity.legal_name?.trim()) {
+    return c.json({ error:'AGENCY_IDENTITY_OWNER_ATTESTATION_REQUIRED',message:'Record an evidence-backed Owner identity attestation before preparing proposal drafts.' },409);
+  }
   const body = await readJsonObject(c.req.raw);
   if (!body) return c.json({ error:'INVALID_JSON' },400);
   const input = validateProposalInput(body);
@@ -1232,7 +1293,7 @@ api.post('/proposals', async (c) => {
   const id = crypto.randomUUID();
   const createWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO proposals(id,business_id,status,currency,total_minor,scope_json,discovery_record_id,service_package_id,proposal_title,valid_until,delivery_days_min,delivery_days_max,payment_terms,tax_treatment_note,assumptions_json,exclusions_json,created_by_member_id,customer_request_evidence,internal_only) SELECT ?,d.business_id,'draft',sp.currency,sp.price_minor,?,d.id,sp.id,?,?,sp.delivery_days_min,sp.delivery_days_max,?,?,?,?,?,d.proposal_request_evidence,1 FROM discovery_records d JOIN service_packages sp ON sp.id=? AND sp.status='active' JOIN services s ON s.id=sp.service_id AND s.status='active' WHERE d.id=? AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8 AND sp.price_minor>0 AND sp.currency IN ('PKR','USD') AND NOT EXISTS (SELECT 1 FROM proposals existing WHERE existing.discovery_record_id=d.id AND existing.status NOT IN ('declined','expired','withdrawn'))",
+      "INSERT INTO proposals(id,business_id,status,currency,total_minor,scope_json,discovery_record_id,service_package_id,proposal_title,valid_until,delivery_days_min,delivery_days_max,payment_terms,tax_treatment_note,assumptions_json,exclusions_json,created_by_member_id,customer_request_evidence,internal_only) SELECT ?,d.business_id,'draft',sp.currency,sp.price_minor,?,d.id,sp.id,?,?,sp.delivery_days_min,sp.delivery_days_max,?,?,?,?,?,d.proposal_request_evidence,1 FROM discovery_records d JOIN service_packages sp ON sp.id=? AND sp.status='active' JOIN services s ON s.id=sp.service_id AND s.status='active' WHERE d.id=? AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8 AND sp.price_minor>0 AND sp.currency IN ('PKR','USD') AND EXISTS (SELECT 1 FROM agency_profile WHERE id=1 AND identity_verified=1) AND NOT EXISTS (SELECT 1 FROM proposals existing WHERE existing.discovery_record_id=d.id AND existing.status NOT IN ('declined','expired','withdrawn'))",
     ).bind(
       id,JSON.stringify(scopeSnapshot),input.proposal_title,input.valid_until || null,
       input.payment_terms,input.tax_treatment_note,JSON.stringify(input.assumptions),
@@ -1257,6 +1318,10 @@ api.post('/proposals', async (c) => {
 api.post('/proposals/:id/approve', async (c) => {
   const actor = c.get('member');
   if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
+  const agencyIdentity = await c.env.DB.prepare('SELECT identity_verified,legal_name FROM agency_profile WHERE id=1').first<{identity_verified:number;legal_name:string|null}>();
+  if (agencyIdentity?.identity_verified !== 1 || !agencyIdentity.legal_name?.trim()) {
+    return c.json({ error:'AGENCY_IDENTITY_OWNER_ATTESTATION_REQUIRED',message:'Record an evidence-backed Owner identity attestation before approving proposals.' },409);
+  }
   const id = c.req.param('id');
   const proposal = await c.env.DB.prepare(
     "SELECT p.id,p.business_id,p.status,p.service_package_id,p.discovery_record_id,p.valid_until,p.tax_treatment_note,p.tax_evidence_ref,d.proposal_requested,d.decision_maker_status,sp.status AS package_status,s.status AS service_status FROM proposals p LEFT JOIN discovery_records d ON d.id=p.discovery_record_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id LEFT JOIN services s ON s.id=sp.service_id WHERE p.id=?",
@@ -1286,7 +1351,7 @@ api.post('/proposals/:id/approve', async (c) => {
 
   const approvalWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft' AND (valid_until IS NULL OR valid_until>=date('now')) AND EXISTS (SELECT 1 FROM discovery_records d WHERE d.id=proposals.discovery_record_id AND d.business_id=proposals.business_id AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8) AND EXISTS (SELECT 1 FROM service_packages sp JOIN services s ON s.id=sp.service_id WHERE sp.id=proposals.service_package_id AND sp.status='active' AND s.status='active')",
+      "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft' AND (valid_until IS NULL OR valid_until>=date('now')) AND EXISTS (SELECT 1 FROM discovery_records d WHERE d.id=proposals.discovery_record_id AND d.business_id=proposals.business_id AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8) AND EXISTS (SELECT 1 FROM service_packages sp JOIN services s ON s.id=sp.service_id WHERE sp.id=proposals.service_package_id AND sp.status='active' AND s.status='active') AND EXISTS (SELECT 1 FROM agency_profile WHERE id=1 AND identity_verified=1)",
     ).bind(taxReview.tax_treatment_note,taxReview.tax_evidence_ref,actor.id,approvalNote,id),
     c.env.DB.prepare(
       "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'proposal_approved_internally',? WHERE changes() > 0",
@@ -1583,8 +1648,18 @@ async function loadOrbitQueueAudit(db:D1Database, generatedAt:Date) {
 }
 
 async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
-  const agencyProfile=await db.prepare('SELECT display_name FROM agency_profile WHERE id=1').first<{display_name:string}>();
-  const agencyName=agencyProfile?.display_name?.trim() || 'Brandwala Digital Studio';
+  const agencyProfile=await db.prepare('SELECT display_name,legal_name,identity_verified FROM agency_profile WHERE id=1').first<{display_name:string;legal_name:string|null;identity_verified:number}>();
+  if (agencyProfile?.identity_verified !== 1 || !agencyProfile.legal_name?.trim()) {
+    return {
+      agent:'ECHO',
+      mode:'internal_only',
+      generated_at:generatedAt.toISOString(),
+      total:0,
+      drafts:[],
+      notes:['ECHO is held until the Owner records an evidence-backed agency identity attestation. No message was sent or queued.'],
+    };
+  }
+  const agencyName=agencyProfile.display_name?.trim() || 'Brandwala Digital Studio';
   const eligible=await db.prepare(
     `WITH active_permission AS (
       SELECT cp.id,cp.contact_id,cp.channel,cp.evidence_ref,
