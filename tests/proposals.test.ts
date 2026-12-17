@@ -145,3 +145,27 @@ describe('proposal approval final SQL revalidation',()=>{
   expect(route).toContain("sp.status='active' AND s.status='active'");
  });
 });
+
+describe('proposal list schema compatibility', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+  const start = worker.indexOf("api.get('/proposals'");
+  const end = worker.indexOf("api.get('/proposals/readiness'", start);
+  const listRoute = worker.slice(start, end);
+  const typeStart = app.indexOf('type Proposal = {');
+  const typeEnd = app.indexOf('};', typeStart);
+  const proposalType = app.slice(typeStart, typeEnd);
+
+  it('does not reference the absent proposals.created_at column', () => {
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    expect(listRoute).not.toContain('p.created_at');
+    expect(listRoute).toContain('ORDER BY p.rowid DESC LIMIT 200');
+  });
+
+  it('keeps the client proposal type aligned with fields returned by the list query', () => {
+    expect(typeStart).toBeGreaterThanOrEqual(0);
+    expect(proposalType).not.toContain('created_at');
+    expect(listRoute).toContain('p.tax_evidence_ref');
+  });
+});
