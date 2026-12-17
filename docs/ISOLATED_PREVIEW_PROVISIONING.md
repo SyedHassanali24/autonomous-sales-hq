@@ -70,3 +70,19 @@ If any isolation test fails, stop preview testing and do not loosen Access polic
 ## Exit criteria
 
 Preview is ready for owner review only when all positive and negative tests pass, the preview resource IDs are recorded, the owner-only policy is confirmed, and the production Worker/version/database are unchanged. Preview readiness does not authorize merging PRs, production deployment, sales outreach, or agent activation.
+
+
+## Current resource and migration status — 17 December 2026 (supersedes preparation snapshot)
+
+The earlier 15 December section records the pre-provisioning state. The following is the later verified state:
+
+- Dedicated Preview D1 `autonomous-sales-hq-preview` exists: `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- Separate Harbour Table Preview exists (Preview #5, slug `harbour-table-demo`, Preview ID `c2125407bcb34ffc87372dca4f1154bc`). Its stable URL is `https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`.
+- Preview #5 is an older demo deployment, source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`; it is not the integrated PR #30 candidate.
+- The separate Preview Access application is configured for the Preview destination with an owner-only Allow policy. This is configuration evidence only; real owner sign-in and non-owner denial remain NOT RUN.
+- Preview D1 ledger migrations `0001`–`0010` have been reconciled and verified. The `proposals.tax_evidence_ref` column exists as `TEXT NOT NULL DEFAULT ''`; migration 0010 checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
+- Production D1 and Production Worker were not modified by the Preview ledger/migration work.
+
+The integrated PR #30 Preview workflow remains only on the feature branch, not `main`; no integrated candidate deployment has occurred. It requires owner dispatch on `main`, the exact current PR head, and the three Preview attestations. It deploys no D1 migration. Its health probe is `GET /health`. Do not use the older Preview #5 URL as evidence that the current integration candidate is deployed.
+
+Manual browser/accessibility/network QA remains outstanding. Preview readiness does not authorize merging PR #30, Production deployment, agents, outbound messaging or customer contact.
