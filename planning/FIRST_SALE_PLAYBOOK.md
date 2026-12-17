@@ -192,3 +192,19 @@ A read-only production D1 check on 16 December 2026 found:
 Draft PR #30 adds an owner-only optional legal-name field and BEACON's read-only first-sale setup/milestone panel. Neither is deployed. The legal-name field is blank by default; saving a name does not verify it. These are product changes, not proof of readiness or approval to quote.
 
 No phone/WhatsApp/email contact or CRM update was made as part of the public-listing research. The next valid commercial milestone remains one real, respectful discovery conversation with an owner/authorized manager, followed by a separately recorded channel-specific permission only where the customer explicitly grants it. Do not quote any draft package until the owner approval checklist and tax/identity gates are complete.
+
+## Current first-sale readiness refresh — 17 December 2026
+
+This refresh supersedes the 16 December aggregate snapshot above where it differs. The production D1 checks were read-only and reported zero rows written.
+
+- Five businesses and five contacts are present; all five businesses remain at the `researched` stage.
+- Sixteen saved source records exist, but all sixteen are `unverified`; the source registry has zero entries.
+- No contact-permission records, discovery records, conversations, proposals or deals exist.
+- Agency legal name and website are blank; identity remains unverified.
+- Five services and one package remain Draft; no active/published offer exists.
+- All ten Production roles remain disabled and paused. Global agent pause and outbound pause are both true; no scheduler tasks are present.
+- Existing public-directory research establishes plausible business/location matches only. It does not prove a need, decision-maker, budget, permission or proposal request.
+
+The immediate commercial gates remain: confirm the legal/trading identity and relevant tax treatment; finalize deliverables, exclusions, delivery capacity, price, payment/cancellation/support terms; owner-review and approve any source before marking evidence verified; then conduct one respectful, problem-first conversation with an owner or authorized manager. Record only confirmed facts. Obtain separate permission for a specific follow-up channel and purpose only if explicitly granted. Do not quote the draft PKR 45,000 / 10–14 day placeholder.
+
+No customer contact, CRM mutation, Production database write, deployment or agent activation was performed during this refresh.
