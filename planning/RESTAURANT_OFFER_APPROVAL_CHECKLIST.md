@@ -15,6 +15,10 @@
 
 **Evidence / adviser / date:** 
 
+### What the in-app identity flag means
+
+The Agency Profile verification action records an **Owner attestation**: the owner states that the exact legal name matches the referenced official document and that they are authorised to attest for the agency. The app validates that the evidence reference is HTTPS and stores an audit record; it does **not** independently inspect or certify the document, confirm government registration, or verify control of the agency email, phone or website. Review the official evidence yourself before making the attestation. Do not describe the flag as third-party certification or proof of channel ownership.
+
 ## 2. Deliverables — define the boundary
 
 Proposed base scope to review:
