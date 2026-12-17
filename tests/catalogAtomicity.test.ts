@@ -28,6 +28,9 @@ describe('service and package audit atomicity', () => {
     expect(serviceUpdate).toContain('UPDATE services SET ');
     expect(serviceUpdate).toContain('WHERE changes() > 0');
     expect(serviceUpdate).toContain('updateWrites[0]?.meta?.changes ?? 0');
+    expect(serviceUpdate).toContain("existing.status === 'active' && actor.role !== 'owner'");
+    expect(serviceUpdate).toContain("if (actor.role !== 'owner') whereSql += \" AND status!='active'\"");
+    expect(serviceUpdate).toContain('ACTIVE_SERVICE_OWNER_ONLY');
   });
 
   it('creates a package only while its parent service exists and audits in the same batch', () => {
@@ -43,6 +46,9 @@ describe('service and package audit atomicity', () => {
     expect(packageUpdate).toContain('WHERE changes() > 0');
     expect(packageUpdate).toContain('updateWrites[0]?.meta?.changes ?? 0');
     expect(packageUpdate).toContain('SERVICE_MUST_BE_ACTIVE_FIRST');
+    expect(packageUpdate).toContain("existing.status==='active' && actor.role!=='owner'");
+    expect(packageUpdate).toContain("if (actor.role !== 'owner') whereSql += \" AND status!='active'\"");
+    expect(packageUpdate).toContain('ACTIVE_PACKAGE_OWNER_ONLY');
   });
 
   it('keeps service and package creation in draft state by default', () => {

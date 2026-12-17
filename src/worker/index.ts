@@ -326,8 +326,9 @@ api.patch('/services/:id', async (c) => {
   const id = c.req.param('id');
   const body = await readJsonObject(c.req.raw);
   if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
-  const existing = await c.env.DB.prepare('SELECT id FROM services WHERE id=?').bind(id).first();
+  const existing = await c.env.DB.prepare('SELECT id,status FROM services WHERE id=?').bind(id).first<{id:string;status:string}>();
   if (!existing) return c.json({ error: 'SERVICE_NOT_FOUND' }, 404);
+  if (existing.status === 'active' && actor.role !== 'owner') return c.json({ error: 'ACTIVE_SERVICE_OWNER_ONLY' }, 403);
   const updates: string[] = [];
   const values: (string | number | null)[] = [];
   if (body.name !== undefined) {
@@ -351,14 +352,16 @@ api.patch('/services/:id', async (c) => {
     }
   }
   if (!updates.length) return c.json({ error: 'NO_CHANGES' }, 400);
+  let whereSql = ' WHERE id=?';
+  if (actor.role !== 'owner') whereSql += " AND status!='active'";
   values.push(id);
   const updateWrites = await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE services SET ' + updates.join(',') + ' WHERE id=?').bind(...values),
+    c.env.DB.prepare('UPDATE services SET ' + updates.join(',') + whereSql).bind(...values),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),actor.id,'service_updated','service',id,JSON.stringify({fields:updates.map((x)=>x.split('=')[0])})),
   ]);
-  if ((updateWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SERVICE_NOT_FOUND'},404);
+  if ((updateWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SERVICE_UPDATE_CONFLICT'},409);
   return c.json({ success: true });
 });
 
@@ -1490,9 +1493,10 @@ api.patch('/service-packages/:id', async (c) => {
   if(!permits(actor,['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   const id=c.req.param('id');
   const existing=await c.env.DB.prepare(
-    'SELECT sp.id,sp.service_id,s.status AS service_status FROM service_packages sp JOIN services s ON s.id=sp.service_id WHERE sp.id=?',
-  ).bind(id).first<{id:string;service_id:string;service_status:string}>();
+    'SELECT sp.id,sp.service_id,sp.status,s.status AS service_status FROM service_packages sp JOIN services s ON s.id=sp.service_id WHERE sp.id=?',
+  ).bind(id).first<{id:string;service_id:string;status:string;service_status:string}>();
   if(!existing) return c.json({error:'PACKAGE_NOT_FOUND'},404);
+  if(existing.status==='active' && actor.role!=='owner') return c.json({error:'ACTIVE_PACKAGE_OWNER_ONLY'},403);
   const body=await readJsonObject(c.req.raw);
   if(!body) return c.json({error:'INVALID_JSON'},400);
   const updates:string[]=[];
@@ -1522,6 +1526,7 @@ api.patch('/service-packages/:id', async (c) => {
   if(!updates.length) return c.json({error:'NO_CHANGES'},400);
   updates.push('updated_at=CURRENT_TIMESTAMP'); values.push(id);
   let whereSql = ' WHERE id=?';
+  if (actor.role !== 'owner') whereSql += " AND status!='active'";
   if (body.status === 'active') {
     whereSql += " AND EXISTS (SELECT 1 FROM services WHERE id=? AND status='active')";
     values.push(existing.service_id);
