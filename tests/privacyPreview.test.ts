@@ -1,0 +1,35 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+const worker=readFileSync(new URL('../src/worker/index.ts',import.meta.url),'utf8');
+const app=readFileSync(new URL('../src/client/App.tsx',import.meta.url),'utf8');
+const start=worker.indexOf("api.post('/compliance/privacy/deletion-preview'");
+const end=worker.indexOf("api.get('/compliance/sources'",start);
+const route=worker.slice(start,end);
+describe('read-only customer data deletion preview',()=>{
+  it('is Owner-only and validates a specific CRM business record',()=>{
+    expect(route).toContain("actor.role!=='owner'");
+    expect(route).toContain('BUSINESS_ID_REQUIRED');
+    expect(route).toContain('BUSINESS_NOT_FOUND');
+  });
+  it('returns only linked-record counts and never reads message bodies or contact details',()=>{
+    for(const table of ['contacts','contact_permissions','sources','lead_scores','lead_events','conversations','messages','discovery_records','proposals','deals','campaign_leads']) {
+      expect(route).toContain('COUNT(*)'); expect(route).toContain(table);
+    }
+    expect(route).not.toContain('SELECT m.body');
+    expect(route).not.toContain('business_email'); expect(route).not.toContain('business_phone');
+  });
+  it('is dry-run only and keeps financial records flagged for separate review',()=>{
+    expect(route).toContain('deletion_supported:false');
+    expect(route).toContain('manual_review_required:true');
+    expect(route).toContain('protected_financial_records');
+    expect(route).toContain('Proposal and deal records reference this business');
+    expect(route).toContain('No automatic retention or deletion policy is configured');
+    expect(route).not.toContain('DELETE FROM'); expect(route).not.toContain('UPDATE '); expect(route).not.toContain('INSERT INTO');
+  });
+  it('exposes a clear Owner-only preview UI and states that no data was deleted',()=>{
+    expect(app).toContain('/compliance/privacy/deletion-preview');
+    expect(app).toContain('Retention & deletion review');
+    expect(app).toContain('No data deleted.');
+    expect(app).toContain('MANUAL REVIEW');
+  });
+});

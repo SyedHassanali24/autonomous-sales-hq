@@ -17,6 +17,14 @@ type Business = { id:string; name:string; website_url:string|null; domain:string
 type Service = { id:string; name:string; category:string; status:string; description:string; currency:string; price_min:number|null; price_max:number|null };
 type ServicePackage = { id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; status:string; delivery_days_min:number|null; delivery_days_max:number|null };
 type RegistrySource = { id:string; name:string; base_url:string; source_type:string; terms_url:string|null; access_method:string; status:'under_review'|'approved'|'blocked'; automation_allowed:number; rate_limit_per_minute:number; daily_limit:number; review_notes:string|null };
+type BusinessDeletionPreview = {
+  business:{id:string;name:string};
+  counts:{contacts:number;contact_permissions:number;sources:number;lead_scores:number;lead_events:number;conversations:number;messages:number;discovery_records:number;proposals:number;deals:number;campaign_leads:number};
+  protected_financial_records:number;
+  deletion_supported:false;
+  manual_review_required:true;
+  notes:string[];
+};
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; };
@@ -177,6 +185,8 @@ export default function App() {
   const [packageForm,setPackageForm]=useState({name:'',description:'',price:'',currency:'PKR',scope:'',deliveryMin:'',deliveryMax:''});
   const [team,setTeam]=useState<TeamMember[]>([]);
   const [registrySources,setRegistrySources]=useState<RegistrySource[]>([]);
+  const [privacyBusinessId,setPrivacyBusinessId]=useState('');
+  const [privacyPreview,setPrivacyPreview]=useState<BusinessDeletionPreview|null>(null);
   const [agents,setAgents]=useState<Agent[]>([]);
   const [agentTasks,setAgentTasks]=useState<AgentTask[]>([]);
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
@@ -448,6 +458,20 @@ export default function App() {
     catch(e) { setError(e instanceof Error?e.message:'Could not update lead.'); }
   }
 
+
+  async function previewBusinessDeletion(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(member?.role!=='owner'||!privacyBusinessId) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<BusinessDeletionPreview>('/compliance/privacy/deletion-preview',{
+        method:'POST',
+        body:JSON.stringify({business_id:privacyBusinessId}),
+      });
+      setPrivacyPreview(result);
+    } catch(e) { setError(e instanceof Error?e.message:'Could not preview linked customer records.'); }
+    finally { setLoading(false); }
+  }
 
   async function updateAgent(agent:Agent,enabled:boolean) {
     if(member?.role!=='owner') return;
@@ -1084,6 +1108,19 @@ export default function App() {
             <p className="form-hint">Registration does not approve a source. It starts under review with automation disabled. Approving automation requires a documented API and an HTTPS terms URL.</p>
             <button className="primary-button" disabled={loading}><Plus size={15}/> Register source for review</button>
           </form>}
+          {myRole==='owner'&&<article className="privacy-review-panel">
+            <div className="panel-heading"><div><div className="eyebrow">CUSTOMER DATA GOVERNANCE</div><h2>Retention & deletion review</h2><p className="panel-subtitle">No automatic purge policy is active. Preview linked record counts before designing a lawful retention or anonymisation process.</p></div><span className="status-chip disabled">MANUAL REVIEW</span></div>
+            <form className="registry-form" onSubmit={previewBusinessDeletion}>
+              <label>CRM business record<select required value={privacyBusinessId} onChange={e=>{setPrivacyBusinessId(e.target.value);setPrivacyPreview(null);}}><option value="">Select a business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name} · {b.city||'Location not recorded'}</option>)}</select></label>
+              <button className="secondary-button" disabled={loading||!privacyBusinessId}><ShieldCheck size={15}/> Preview linked records</button>
+            </form>
+            {privacyPreview&&<div className="privacy-preview-result">
+              <b>{privacyPreview.business.name}</b>
+              <div className="registry-meta">{Object.entries(privacyPreview.counts).map(([name,count])=><span key={name}>{name.replaceAll('_',' ')}: {count}</span>)}</div>
+              <div className="safety-note"><ShieldCheck size={17}/><span><b>No data deleted.</b> This read-only preview does not authorise deletion. Protected proposal/deal records: {privacyPreview.protected_financial_records}. Anonymisation, legal retention and message redaction still need separate Owner review.</span></div>
+              {privacyPreview.notes.map(note=><p className="form-hint" key={note}>{note}</p>)}
+            </div>}
+          </article>}
         </section>}
 
         {section==='Settings'&&myRole==='owner'&&<section className="panel data-panel">

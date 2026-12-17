@@ -317,3 +317,7 @@
 .task-output{display:block;max-width:360px;color:#96a6bf!important;font-size:9px!important;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
 
 @media (prefers-reduced-motion: reduce){.office-route-layer{display:none}.office-motion-track span{opacity:.35}}
+
+.privacy-review-panel{margin-top:18px;padding:18px;border:1px solid #303e56;border-radius:12px;background:linear-gradient(145deg,rgba(109,169,255,.045),transparent 65%),#0b1423}
+.privacy-preview-result{display:grid;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid #28364d}
+.privacy-preview-result>b{color:#e6edf8;font-size:13px}

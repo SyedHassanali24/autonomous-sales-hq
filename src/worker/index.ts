@@ -1151,6 +1151,43 @@ api.patch('/crm/contacts/:id/permissions/:permissionId/withdraw', async (c) => {
 });
 
 
+api.post('/compliance/privacy/deletion-preview', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const body=await readJsonObject(c.req.raw);
+  if(!body || !validText(body.business_id,8,100)) return c.json({error:'BUSINESS_ID_REQUIRED'},400);
+  const businessId=body.business_id.trim();
+  const business=await c.env.DB.prepare('SELECT id,name FROM businesses WHERE id=?').bind(businessId).first<{id:string;name:string}>();
+  if(!business) return c.json({error:'BUSINESS_NOT_FOUND'},404);
+  const db=c.env.DB;
+  const [contacts,permissions,sources,leadScores,leadEvents,conversations,messages,discoveries,proposals,deals,campaignLeads]=await Promise.all([
+    db.prepare('SELECT COUNT(*) AS total FROM contacts WHERE business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM contact_permissions cp JOIN contacts ct ON ct.id=cp.contact_id WHERE ct.business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM sources WHERE business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM lead_scores WHERE business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM lead_events WHERE business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM conversations WHERE business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM messages m JOIN conversations cv ON cv.id=m.conversation_id WHERE cv.business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM discovery_records WHERE business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM proposals WHERE business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM deals WHERE business_id=?').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(*) AS total FROM campaign_leads WHERE business_id=?').bind(businessId).first<{total:number}>(),
+  ]);
+  const counts={
+    contacts:contacts?.total||0,contact_permissions:permissions?.total||0,sources:sources?.total||0,
+    lead_scores:leadScores?.total||0,lead_events:leadEvents?.total||0,conversations:conversations?.total||0,
+    messages:messages?.total||0,discovery_records:discoveries?.total||0,proposals:proposals?.total||0,
+    deals:deals?.total||0,campaign_leads:campaignLeads?.total||0,
+  };
+  const notes=[
+    'Dry-run only: no rows were inserted, updated or deleted. Message bodies and contact details are not returned.',
+    'No automatic retention or deletion policy is configured by this preview; a separate Owner-approved retention workflow is still required.',
+  ];
+  if(counts.proposals>0||counts.deals>0) notes.push('Proposal and deal records reference this business without cascading deletion; financial records require a separate retention review.');
+  if(counts.messages>0) notes.push('Conversation messages may contain personal data; any future deletion must define and verify a redaction or retention plan.');
+  return c.json({business,counts,protected_financial_records:counts.proposals+counts.deals,deletion_supported:false,manual_review_required:true,notes});
+});
+
 api.get('/compliance/sources', async (c) => {
   if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const result = await c.env.DB.prepare(
