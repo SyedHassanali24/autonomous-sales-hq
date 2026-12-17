@@ -43,6 +43,16 @@ describe('first-sale verification guard', () => {
     })).toBe(false);
   });
 
+  it('requires an explicit ISO-8601 timezone and rejects ambiguous date strings', () => {
+    for (const paidAt of ['2026-12-17T10:00:00','2026-12-17','12/17/2026 10:00','2026-02-30T10:00:00Z','2026-12-17T10:00:00+15:00']) {
+      expect(isSaleVerificationComplete({
+        acceptanceReference:'signed-scope-2026-01',
+        paymentEvidenceReference:'bank-transfer-reference-123',
+        paidAt,
+      })).toBe(false);
+    }
+  });
+
   it('rejects invalid or future payment dates', () => {
     expect(isSaleVerificationComplete({
       acceptanceReference:'signed-scope-2026-01',
