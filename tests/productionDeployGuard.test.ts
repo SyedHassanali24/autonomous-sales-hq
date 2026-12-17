@@ -40,7 +40,7 @@ describe('production deployment workflow safety', () => {
   });
 
   it('checks out and verifies the exact approved production commit before building', () => {
-    expect(deployWorkflow).toContain('ref: \${{ inputs.source_commit }}');
+    expect(deployWorkflow).toContain('ref: ${{ inputs.source_commit }}');
     expect(deployWorkflow).toContain('git rev-parse HEAD');
     expect(deployWorkflow).toContain('Checked-out source does not match the approved production commit.');
   });
