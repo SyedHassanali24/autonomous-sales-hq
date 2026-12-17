@@ -135,3 +135,21 @@ The next safe commercial action is not a quote, proposal, agent activation or ou
 - These changes are in draft PR #30 only; the UI and report have **not** been deployed to Production or the integrated Preview.
 
 The standard add-business form already allows website URL to remain blank. Do not fabricate a website for a restaurant that has no website; save an empty URL and record any public-site observation separately as evidence.
+
+## Live readiness refresh — read-only Production audit, 17 December 2026
+
+This dated refresh supersedes the 16 December aggregate counts above where they differ. It is not an approval or a customer-facing claim.
+
+- Agency legal name and public website URL are blank; `identity_verified=0`.
+- Five businesses and five contacts are present. All five businesses are at `researched`.
+- Sixteen saved source rows exist; all sixteen remain `unverified`. The owner-reviewed source registry has zero entries.
+- Contact-permission rows: zero. Discovery records: zero. Conversations: zero. Proposals: zero. Deals: zero.
+- Five services are Draft and none are active. One service package is Draft and none are active.
+- All ten seeded agent roles are disabled and paused. `agents_globally_paused=true`; `outbound_globally_paused=true`. No scheduler task rows are present.
+- These checks used aggregate counts and boolean/status fields only. They did not retrieve contact details or message content; Production D1 reported zero rows written.
+
+### Decision remains unchanged
+
+Do not quote the draft PKR 45,000 / 10–14 working-day placeholder. Do not publish a service or package until legal/trading identity, applicable tax treatment, scope, exclusions, delivery capacity, price and payment/cancellation/support terms are owner-approved. The 16 source rows are not verified evidence, and no public contact detail establishes permission. The next real-world sales milestone remains a respectful discovery conversation with an owner/authorized manager, followed by accurate CRM recording and separate channel-specific permission only if explicitly granted.
+
+No CRM state, Production data, agent state or outbound setting was changed by this audit.
