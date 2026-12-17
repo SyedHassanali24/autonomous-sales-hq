@@ -238,13 +238,13 @@ export default function App() {
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         privileged ? api<{sources:RegistrySource[]}>('/compliance/sources') : Promise.resolve({sources:[] as RegistrySource[]}),
-        api<Overview>('/analytics/overview'),
-        api<{agents:Agent[]}>('/agents'),
-        api<{tasks:AgentTask[]}>('/tasks?limit=40'),
-        api<SchedulerStatus>('/scheduler/status'),
+        privileged ? api<Overview>('/analytics/overview') : Promise.resolve(overview),
+        privileged ? api<{agents:Agent[]}>('/agents') : Promise.resolve({agents}),
+        privileged ? api<{tasks:AgentTask[]}>('/tasks?limit=40') : Promise.resolve({tasks:agentTasks}),
+        privileged ? api<SchedulerStatus>('/scheduler/status') : Promise.resolve(schedulerStatus),
         privileged ? api<{proposals:Proposal[]}>('/proposals') : Promise.resolve({proposals:[] as Proposal[]}),
         privileged ? api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness') : Promise.resolve({proposal_requests:[] as ProposalRequest[],active_packages:[] as ProposalPackage[]}),
-        api<BeaconReport>('/agents/beacon/report'),
+        privileged ? api<BeaconReport>('/agents/beacon/report') : Promise.resolve(beaconReport),
         canReadFollowUps ? api<{report:PulseReport}>('/agents/pulse/reminders') : Promise.resolve({report:null as PulseReport|null}),
         canReadConversations ? api<{messages:RelayMessage[]}>('/crm/conversations?limit=50') : Promise.resolve({messages:[] as RelayMessage[]}),
       ]);
@@ -903,6 +903,7 @@ export default function App() {
       <nav>{navigation.map(item=>{
         const Icon=item.icon;
         if(item.name==='Team'&&!canManageTeam) return null;
+        if((item.name==='AI Agents'||item.name==='Analytics')&&!canManage) return null;
         if(item.name==='Settings'&&myRole!=='owner') return null;
         if(item.name==='Demo Lab'&&!canViewDemoLab(myRole)) return null;
         if(item.name==='Conversations'&&!['owner','admin'].includes(myRole)) return null;
@@ -945,7 +946,7 @@ export default function App() {
             <Metric label="TOTAL LEADS" value={String(overview.total_businesses)} note="Businesses in your CRM" icon={Users}/>
             <Metric label="QUALIFIED" value={String(overview.qualified_businesses)} note="Research-qualified records" icon={Search}/>
             <Metric label="OPEN OPPORTUNITIES" value={String(overview.open_opportunities)} note={overview.pending_payment_deals+" accepted deals pending payment"} icon={Handshake}/>
-            <Metric label="VERIFIED REVENUE" value={"PKR "+(overview.verified_revenue.PKR_minor/100).toLocaleString()} note={overview.verified_revenue.PKR_deals+" owner-verified paid deals"} icon={ChartNoAxesCombined}/>
+            {canManage&&<Metric label="VERIFIED REVENUE" value={"PKR "+(overview.verified_revenue.PKR_minor/100).toLocaleString()} note={overview.verified_revenue.PKR_deals+" owner-verified paid deals"} icon={ChartNoAxesCombined}/>} 
           </section>
           <section className="content-grid">
             <article className="panel agents-panel"><div className="panel-heading"><div><div className="eyebrow">YOUR DIGITAL TEAM</div><h2>AI agent roster</h2></div><span className="count-pill">10 ROLES</span></div>
