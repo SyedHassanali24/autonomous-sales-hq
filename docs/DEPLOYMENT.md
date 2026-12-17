@@ -101,3 +101,40 @@ The immediate next real-world step is one respectful discovery conversation with
 The integrated candidate includes migration 0010_proposal_tax_evidence.sql and Worker code that reads/writes proposals.tax_evidence_ref. Read-only Preview checks on 16 December 2026 found the expected schema objects sampled for migrations 0003–0009, but the ledger is incomplete: 0002_migration_tracking is missing, 0003–0009 rows contain the literal pending checksum placeholder, and proposals.tax_evidence_ref is absent. Production has the 0002 row and verified hashes for 0003–0009. All reads wrote zero rows.
 
 Before integrated Preview deployment, obtain explicit owner approval for the Preview-only ledger reconciliation (insert the missing 0002 row and replace pending hashes for 0003–0009), verify those eight rows independently, then obtain separate approval for migration 0010's one-column ALTER and exact ledger entry. Before any write to Preview D1, re-read the exact merged migration file and verify its Git blob SHA immediately before execution; if the file hash changes, stop and recalculate the approved procedure. A separate manual-only Preview workflow is prepared; it requires owner dispatch on main plus three attestations: preview_ledger_reconciled, preview_migration_0010_applied, preview_deploy_approved. It does not run database migrations. Do not deploy the integrated Worker to the old schema or mutate production D1.
+
+
+## Current integrated-release status — 17 December 2026 (supersedes earlier Preview notes)
+
+This section is the current operational record for PR #30. Earlier dated snapshots below are retained as history and must not be treated as current state.
+
+### Preview database
+
+- Preview D1: `autonomous-sales-hq-preview`, UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- The owner-approved Preview ledger reconciliation has been completed and independently verified: migrations `0001`–`0010` are recorded with verified Git blob checksums.
+- `proposals.tax_evidence_ref` exists as `TEXT NOT NULL DEFAULT ''`.
+- Migration `0010_proposal_tax_evidence` checksum: `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
+- Do not repeat the 0002–0009 ledger reconciliation or the 0010 ALTER/ledger insert. Re-read the schema and ledger before any future database operation; Production D1 remains untouched.
+
+### Integrated Preview deployment
+
+- The current PR #30 source contains the manual owner-gated Preview workflow at `.github/workflows/preview-harbour-table.yml`. It dispatches only from `main`, checks the exact open PR #30 head, requires the three Preview attestations, deploys with `cf previews deploy`, and performs no D1 migrations.
+- This workflow is **not present on `main`**, so it cannot yet be dispatched from the default branch. No integrated PR #30 Preview deployment has been run.
+- The existing stable Harbour Table Preview is older Preview #5, source `44565cac56fd22c2099d9d579de54b7ee0fc1977`; it is not the integrated candidate and must not be reported as one.
+- The integrated Preview workflow probes `GET /health` (not `/api/health`). An Access challenge is not a passing authenticated health check.
+
+### Main-branch Production release blocker
+
+A fresh read-only GitHub check on 17 December 2026 found:
+
+- `main` is not protected (`protected: false`); no repository rulesets were returned.
+- `main` still contains `.github/workflows/deploy.yml` with a `push` trigger for `main` and the Production command `npx cf deploy --prebuilt`.
+- The hardened manual-only Production workflow exists on the PR #30 branch, but is not active on `main` until an explicitly approved change is merged.
+- Therefore, do not merge PR #30 or any helper PR, and do not change `main`, until a separate owner-approved deployment-safety change has made the main workflow and branch protections safe. A merge can currently trigger Production deployment.
+
+### Validation snapshot
+
+- PR #30 was open, Draft and unmerged at source head `be701d619b6c47440b44678091e305f5dfbb7ae6`.
+- Exact-head CI run `50008067526` completed successfully before this documentation-only refresh. Re-check CI against the resulting documentation commit before treating the refreshed branch as validated.
+- Browser owner sign-in, non-owner denial, responsive, keyboard, zoom, screen-reader, live network and post-interaction D1 checks remain NOT RUN.
+
+No Production deployment, Production D1 write, agent activation or customer contact is authorized by this status note.
