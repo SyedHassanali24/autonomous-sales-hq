@@ -253,3 +253,12 @@ No additional Production or Preview deployment, D1 mutation, migration, rollback
 - Residual limitation is documented: permission evidence references are owner-entered text and are not independently authenticated; customer statements, proposal requests and agency identity are owner/workspace attestations, not third-party verification.
 - Full findings: [Permission and Source Governance Audit](../planning/PERMISSION_AND_SOURCE_GOVERNANCE_AUDIT_2026-12-17.md). Regression coverage: `tests/echoManualDraftSafety.test.ts`.
 - This is code and documentation on the candidate branch only. No live source/permission/discovery/proposal record, scheduler task, Preview/Production D1, agent, customer communication or deployment was changed.
+
+
+### ECHO consistency fix — exact CI verification
+
+- The manual draft endpoint now requires an open conversation and the latest inbound message, matching the scheduled ECHO digest.
+- Regression assertions in `tests/echoManualDraftSafety.test.ts` cover open status, latest-inbound ordering, exact-channel active permission and read-only/no-send behavior.
+- Code/test commit under verification: `513388db7af09bed9df9b12d3508eea0a1fcb686`.
+- Corrected exact-head CI [#50027038615](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50027038615) passed dependency installation, Worker/TypeScript type-check, unit tests and Cloudflare production build. An earlier test run failed only because the regression test asserted a non-existent literal response fragment; the assertion was corrected and the rerun passed.
+- No messages, CRM records, permissions, Preview or Production resources were changed.
