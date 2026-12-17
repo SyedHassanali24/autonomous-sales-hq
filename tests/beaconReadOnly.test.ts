@@ -18,16 +18,17 @@ describe('BEACON read-only workspace report', () => {
     "api.get('/agents'",
   );
 
-  it('uses authenticated workspace roles and delegates only to the read-only report builder', () => {
-    expect(reportRoute).toContain("permits(member,['owner','admin','operator','viewer'])");
+  it('restricts the report to authenticated Owner/Admin roles and delegates only to the read-only report builder', () => {
+    expect(reportRoute).toContain("permits(member,['owner','admin'])");
+    expect(reportRoute).toContain("return c.json({error:'FORBIDDEN'},403)");
     expect(reportRoute).toContain('buildBeaconReport(c.env.DB)');
-    expect(reportRoute).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
+    expect(reportRoute).not.toMatch(/\\.run\\s*\\(|\\.batch\\s*\\(/);
   });
 
   it('uses database reads only and never mutates workspace records', () => {
     expect(beacon).toContain("mode:'read_only'");
-    expect(beacon).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
-    expect(beacon).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|REPLACE)\s+(?:INTO\s+)?/i);
+    expect(beacon).not.toMatch(/\\.run\\s*\\(|\\.batch\\s*\\(/);
+    expect(beacon).not.toMatch(/\\b(?:INSERT|UPDATE|DELETE|REPLACE)\\s+(?:INTO\\s+)?/i);
   });
 
   it('counts verified revenue only from owner-verified Won deals', () => {
@@ -58,7 +59,7 @@ describe('BEACON first-sale readiness remains factual and read-only', () => {
     expect(analytics).toContain('BEACON · Read-only reporting');
     expect(analytics).toContain('No AI calls, task creation, external research or customer contact.');
     expect(analytics).toContain('Refresh report');
-    expect(analytics).not.toMatch(/run-now|scheduler\/resume|send-message|fetch\s*\(/i);
+    expect(analytics).not.toMatch(/run-now|scheduler\\/resume|send-message|fetch\\s*\\(/i);
     expect(analytics).toContain('FIRST-SALE READINESS');
     expect(analytics).toContain('Legal identity verified');
     expect(analytics).toContain('CONFIRMED DISCOVERIES');
