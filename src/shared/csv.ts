@@ -85,12 +85,15 @@ export function parseBusinessCsv(input: string): ParsedBusinessCsv {
   };
   const indexes = {} as Record<keyof CsvBusinessRow, number>;
   for (const [key, candidates] of Object.entries(aliases) as [keyof CsvBusinessRow, string[]][]) {
-    indexes[key] = headers.findIndex(header => candidates.includes(header));
+    const matches = headers.flatMap((header, index) => candidates.includes(header) ? [index] : []);
+    if (matches.length > 1) throw new Error('CSV_DUPLICATE_HEADER');
+    indexes[key] = matches[0] ?? -1;
   }
   if (indexes.name < 0 || indexes.industry < 0) throw new Error('CSV_REQUIRED_HEADERS_MISSING');
 
   const dataRecords = records.slice(1);
   if (dataRecords.length > MAX_CSV_ROWS) throw new Error('CSV_TOO_MANY_ROWS');
+  if (dataRecords.some(record => record.length > headers.length)) throw new Error('CSV_ROW_HAS_EXTRA_COLUMNS');
 
   const rows = dataRecords.map(record => {
     const value = (key: keyof CsvBusinessRow): string => {

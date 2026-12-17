@@ -31,6 +31,11 @@ describe('manual business CSV parser', () => {
     expect(() => parseBusinessCsv('name,industry\n' + rows)).toThrow('CSV_TOO_MANY_ROWS');
   });
 
+  it('rejects duplicate recognized headers and rows with silently discarded extra columns', () => {
+    expect(() => parseBusinessCsv('name,Name,industry\\nCafe One,Cafe Two,Restaurant')).toThrow('CSV_DUPLICATE_HEADER');
+    expect(() => parseBusinessCsv('name,industry\\nCafe One,Restaurant,unexpected-value')).toThrow('CSV_ROW_HAS_EXTRA_COLUMNS');
+  });
+
   it('keeps incomplete non-empty rows for server-side validation', () => {
     const parsed = parseBusinessCsv('name,industry,city\nCafe One,Restaurant,Karachi\n,Restaurant,Lahore');
     expect(parsed.totalRows).toBe(2);
