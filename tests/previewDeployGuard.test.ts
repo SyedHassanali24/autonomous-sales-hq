@@ -51,6 +51,8 @@ describe('integrated Preview deployment workflow safety', () => {
 
   it('probes the read-only Preview health endpoint and distinguishes Access challenges', () => {
     expect(previewWorkflow).toContain('$PREVIEW_URL/health');
+    expect(previewWorkflow).toContain('Preview /health returned the expected preview-safe payload.');
+    expect(previewWorkflow).not.toContain('Preview /api/health returned');
     expect(previewWorkflow).toContain('.environment == "preview"');
     expect(previewWorkflow).toContain('.outbound == "paused"');
     expect(previewWorkflow).toContain('.agents == "disabled"');

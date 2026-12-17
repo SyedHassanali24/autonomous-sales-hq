@@ -215,7 +215,7 @@ jobs:
                 .agents == "disabled"
               ' "$RUNNER_TEMP/preview-health.json" > /dev/null
               result="passed"
-              echo "Preview /api/health returned the expected preview-safe payload."
+              echo "Preview /health returned the expected preview-safe payload."
               ;;
             301|302|303|307|308|401|403)
               result="access-gated"
