@@ -25,6 +25,13 @@ describe('production deployment workflow safety', () => {
     );
     expect(deployWorkflow).toContain('RELEASE_REFERENCE');
     expect(deployWorkflow).toContain('"$RELEASE_REFERENCE"');
+    expect(deployWorkflow).toContain('RELEASE_PR_NUMBER');
+    expect(deployWorkflow).toContain('SOURCE_COMMIT');
+    expect(deployWorkflow).toContain('/pulls/$RELEASE_PR_NUMBER');
+    expect(deployWorkflow).toContain('.merged == true');
+    expect(deployWorkflow).toContain('.merge_commit_sha == $commit');
+    expect(deployWorkflow).toContain('ref: ${{ inputs.source_commit }}');
+    expect(deployWorkflow).toContain('git rev-parse HEAD');
   });
 
   it('restricts release dispatches and re-runs to the repository owner account', () => {
