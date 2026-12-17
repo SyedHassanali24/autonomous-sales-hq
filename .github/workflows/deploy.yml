@@ -50,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ -z "$(printf '%s' "$RELEASE_REFERENCE" | tr -d '[:space:]')" ] || [ "\${#RELEASE_REFERENCE}" -gt 200 ]; then
+          if [ -z "$(printf '%s' "$RELEASE_REFERENCE" | tr -d '[:space:]')" ] || [ "${#RELEASE_REFERENCE}" -gt 200 ]; then
             echo "::error::A non-empty release reference of at most 200 characters is required."
             exit 1
           fi
