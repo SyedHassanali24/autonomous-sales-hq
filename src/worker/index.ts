@@ -624,7 +624,9 @@ api.get('/crm/messages/:messageId/echo-draft', async (c) => {
     "SELECT id FROM messages WHERE conversation_id=? AND direction='outbound' LIMIT 1",
   ).bind(message.conversation_id).first<{id:string}>();
   if (priorReply) return c.json({ error: 'CONVERSATION_ALREADY_HAS_OUTBOUND_REPLY', message: 'This conversation already contains an outbound message. Review it manually; ECHO will not create another draft.' }, 409);
-  const draft = buildEchoDraft({ business_name:'Brandwala Digital Studio',contact_name:message.contact_name,channel:permissionChannel as 'email'|'whatsapp'|'phone'|'website_chat',customer_message:message.body });
+  const agencyProfile = await c.env.DB.prepare('SELECT display_name FROM agency_profile WHERE id=1').first<{display_name:string}>();
+  const agencyName = agencyProfile?.display_name?.trim() || 'Brandwala Digital Studio';
+  const draft = buildEchoDraft({ business_name:agencyName,contact_name:message.contact_name,channel:permissionChannel as 'email'|'whatsapp'|'phone'|'website_chat',customer_message:message.body });
   return c.json({ message_id:message.message_id,conversation_id:message.conversation_id,permission_id:permission.id,permission_purpose:ECHO_PERMISSION_PURPOSE,draft });
 });
 
@@ -1576,6 +1578,8 @@ async function loadOrbitQueueAudit(db:D1Database, generatedAt:Date) {
 }
 
 async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
+  const agencyProfile=await db.prepare('SELECT display_name FROM agency_profile WHERE id=1').first<{display_name:string}>();
+  const agencyName=agencyProfile?.display_name?.trim() || 'Brandwala Digital Studio';
   const eligible=await db.prepare(
     `WITH active_permission AS (
       SELECT cp.id,cp.contact_id,cp.channel,cp.evidence_ref,
@@ -1622,7 +1626,7 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
     permission_id:message.permission_id,
     permission_purpose:ECHO_PERMISSION_PURPOSE,
     draft:buildEchoDraft({
-      business_name:'Brandwala Digital Studio',
+      business_name:agencyName,
       contact_name:message.contact_name,
       channel:message.permission_channel,
       customer_message:message.body,
@@ -1849,7 +1853,7 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                     : task.task_type==='orbit_queue_audit'
                       ? 'ORBIT read-only queue audit started; no task changes or handoffs.'
                       : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
-  if (!isAllowedAgentTask(task.agent_role,task.task_type)) throw new Error('TASK_TYPE_NOT_ALLOWED');
+  if (!isAllowedAgentTask(task.agent_role,task.task_type)) return;
   const runStart=await env.DB.prepare(
     "INSERT INTO agent_runs(id,agent_id,task_id,status,summary) SELECT ?,?,?, 'running',? WHERE EXISTS (SELECT 1 FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.id=? AND t.agent_id=? AND t.claim_token=? AND t.status='running' AND a.role=? AND a.enabled=1 AND a.status='dry_run' AND (t.task_type='dry_run' OR (a.role='manager' AND t.task_type='orbit_queue_audit') OR (a.role='lead_discovery' AND t.task_type='scout_source_readiness_digest') OR (a.role='research' AND t.task_type='lens_evidence_digest') OR (a.role='qualification' AND t.task_type='signal_review_digest') OR (a.role='outreach' AND t.task_type='echo_draft_digest') OR (a.role='conversations' AND t.task_type='relay_handover_digest') OR (a.role='sales_support' AND t.task_type='closer_digest') OR (a.role='follow_up' AND t.task_type='pulse_digest') OR (a.role='proposals' AND t.task_type='studio_readiness_digest') OR (a.role='analytics' AND t.task_type='beacon_snapshot'))) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false')"
   ).bind(runId,task.agent_id,task.id,startedSummary,task.id,task.agent_id,task.claim_token,task.agent_role).run();

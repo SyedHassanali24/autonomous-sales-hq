@@ -44,3 +44,11 @@ describe('ECHO permission-gated internal draft digest', () => {
     expect(loader).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
   });
 });
+
+describe('ECHO uses the saved agency identity',()=>{
+  it('loads the configured agency display name for manual and scheduled drafts',()=>{
+    expect(worker).toContain("SELECT display_name FROM agency_profile WHERE id=1");
+    expect(worker).toContain("const agencyName=agencyProfile?.display_name?.trim() || 'Brandwala Digital Studio'");
+    expect(worker).toContain("business_name:agencyName");
+  });
+});
