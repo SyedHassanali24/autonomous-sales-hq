@@ -1,0 +1,59 @@
+# Deployment incident — 17 December 2026
+
+**Severity:** Unauthorized Production deployment triggered by an accidental default-branch commit  
+**Status:** Deployment completed; impact checks recorded; no rollback performed  
+**Incident time:** 17 December 2026, 09:02:49–09:03:30 UTC
+
+## What happened
+
+While creating the public restaurant-listing research note, the GitHub create-file operation was sent without an explicit `branch` argument. GitHub therefore committed the new Markdown file to the repository's default `main` branch rather than the intended integration branch.
+
+- Main commit: `fa2facfa111e328976203c6d24caa770e34fff24`
+- Commit message: `research: refresh public restaurant listing cross-check`
+- Comparison against previous main head `e780419e530ad09878576e9df5375d24af93d9bd`: exactly one changed file, the new public research Markdown note. No application source, workflow or Cloudflare configuration file changed in that commit.
+
+Because `main` still has `.github/workflows/deploy.yml` with a `push: branches: [main]` trigger, GitHub started Production workflow run #30. It completed successfully.
+
+- GitHub Actions run: https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50016238494
+- Production deployment ID: `fba86e98-db68-48c0-87ac-4924181d65f0`
+- Worker version: `227e334e-66fb-4663-9066-0f057461dae4` (version number 30)
+- Cloudflare deployment creation: `2026-12-17T09:03:26Z`
+- Cloudflare reported 100% traffic assigned to the new version.
+- The previous Production version was `6a04114c-8a66-40ad-859e-9183004ff323` (version number 29).
+
+This deployment was not authorized by the owner. It was caused by an operator mistake in the branch argument.
+
+## What changed / what is verified
+
+- The commit on `main` changed only the public prospect research Markdown file. No Worker application source, deploy workflow, migration or config file was changed by that Git commit.
+- Deployment logs show `npx cf deploy --prebuilt` uploaded Worker version 30. The log said there were no updated asset files to upload.
+- Cloudflare version read-back shows the Worker still has `fetch` and `scheduled` handlers; the `DB` binding still points at Production D1 UUID `dfbfb388-1e4a-454c-975f-9d66e3dc8428`; static assets still serve directly and the Worker route remains `/api/*`.
+- The previous and new versions have different script etags. The exact JavaScript bundle byte-for-byte equivalence was not established in this audit; do not claim a binary-identical Worker version.
+- Production D1 read-only checks after deployment confirm migration ledger entries `0001`–`0009` remain present; no migration 0010 was applied.
+- The Production deployment workflow contains no D1 migration command. Read-only D1 queries after the deployment report zero rows written.
+- After-deployment safety checks confirm `agents_globally_paused=true`, `outbound_globally_paused=true`, all 10 seeded agents remain disabled/paused, and no scheduler task rows are present.
+
+## What could not be verified
+
+- The production `/health` and homepage endpoints could not be opened from the available web/network tools. Runtime health therefore remains **unverified**, not passed.
+- No end-to-end browser, Access sign-in, checkout/proposal or regression test was run after this deployment.
+- The exact generated Worker bundle was not diffed against version 29.
+
+## Containment / no further changes
+
+- No additional Production deployment or rollback was attempted. A rollback would itself create another Production Worker version and requires separate owner authorization; no such authorization was given.
+- No Production D1 write or migration was performed.
+- No agent was activated, no outbound message was sent, and no customer was contacted.
+- PR #30 remains Draft, open and unmerged. The integrated Preview workflow has not been dispatched.
+- `main` remains unprotected and the automatic Production push trigger remains active; this incident demonstrates that the existing control is unsafe.
+- The research note is a Markdown-only public-directory assessment. Its findings remain unverified source candidates and were not added to CRM source approvals or contact permissions.
+
+## Required prevention
+
+1. Keep PR #30 unmerged.
+2. A separately approved safety change must remove the Production workflow's automatic push trigger and add the manual owner-gated Preview workflow in the same commit.
+3. Configure branch protection and require the CI `quality` check.
+4. Enforce an explicit branch argument in all future GitHub file writes. Before any write, re-fetch the target branch head and verify the intended branch.
+5. After prevention controls are in place, obtain separate owner approval before any future Production deployment or rollback.
+
+This is an incident record, not authorization for a rollback, Production release, PR merge, database mutation, agent activation or customer contact.
