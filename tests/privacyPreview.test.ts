@@ -25,7 +25,7 @@ describe('read-only customer data deletion preview',()=>{
     expect(route).toContain('Proposal and deal records reference this business');
     expect(route).toContain('No automatic retention or deletion policy is configured');
     expect(route).toContain('COUNT(DISTINCT lib.id)');
-    expect(route).toContain('JOIN lead_import_batches lib ON b.import_batch_id=lib.id');
+    expect(route).toContain('FROM lead_import_batches lib JOIN businesses b ON b.import_batch_id=lib.id');
     expect(route).toContain('suppression list is workspace-wide and fingerprint-based');
     expect(route).not.toContain('DELETE FROM'); expect(route).not.toContain('UPDATE '); expect(route).not.toContain('INSERT INTO');
   });
