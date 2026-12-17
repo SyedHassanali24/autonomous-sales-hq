@@ -887,8 +887,11 @@ api.patch('/crm/businesses/:id', async (c) => {
   updates.push('updated_at=CURRENT_TIMESTAMP');
   values.push(id);
   const nextStage = typeof body.pipeline_stage === 'string' ? body.pipeline_stage : current.pipeline_stage;
+  const expectedCurrentStage = String(current.pipeline_stage ?? '');
+  const stageCompareAndSet = body.pipeline_stage !== undefined ? ' AND pipeline_stage=?' : '';
+  const updateBindings = body.pipeline_stage !== undefined ? [...values,expectedCurrentStage] : values;
   const updateStatements = [
-    c.env.DB.prepare('UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?').bind(...values),
+    c.env.DB.prepare('UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?' + stageCompareAndSet).bind(...updateBindings),
   ];
   if (nextStage !== current.pipeline_stage) {
     updateStatements.push(c.env.DB.prepare(
@@ -899,7 +902,13 @@ api.patch('/crm/businesses/:id', async (c) => {
     "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
   ).bind(crypto.randomUUID(),actor.id,'business_updated','business',id,JSON.stringify({fields:Object.keys(body)})));
   const updateWrites = await c.env.DB.batch(updateStatements);
-  if ((updateWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
+  if ((updateWrites[0]?.meta?.changes ?? 0) === 0) {
+    if (body.pipeline_stage !== undefined) return c.json({
+      error:'PIPELINE_STAGE_CONFLICT',
+      message:'The business stage changed while this update was being prepared. Refresh the record and use the evidence-backed proposal or payment workflow.',
+    },409);
+    return c.json({error:'BUSINESS_NOT_FOUND'},404);
+  }
   return c.json({ success: true });
 });
 

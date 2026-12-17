@@ -12,7 +12,10 @@ describe('business profile update audit atomicity', () => {
     expect(updateRoute).toContain('CUSTOMER_ACCEPTANCE_REQUIRED');
     expect(updateRoute).toContain('PIPELINE_STAGE_LOCKED');
     expect(updateRoute).toContain('const updateStatements = [');
-    expect(updateRoute).toContain("UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?");
+    expect(updateRoute).toContain("UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?' + stageCompareAndSet");
+    expect(updateRoute).toContain('const expectedCurrentStage = String(current.pipeline_stage ?? \'\')');
+    expect(updateRoute).toContain('...values,expectedCurrentStage');
+    expect(updateRoute).toContain('PIPELINE_STAGE_CONFLICT');
     expect(updateRoute).toContain('const updateWrites = await c.env.DB.batch(updateStatements)');
     expect(updateRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
   });
