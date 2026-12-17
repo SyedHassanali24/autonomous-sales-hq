@@ -72,7 +72,7 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain('tax_evidence_ref');
     expect(deployWorkflow).toContain('type == "TEXT"');
     expect(deployWorkflow).toContain('not_null == 1');
-    expect(deployWorkflow).toContain('default_value == "''"');
+    expect(deployWorkflow).toContain("default_value == \"''\"");
     expect(deployWorkflow.indexOf('Read-only verify Production D1')).toBeLessThan(
       deployWorkflow.indexOf('Validate deployment (dry run)'),
     );
