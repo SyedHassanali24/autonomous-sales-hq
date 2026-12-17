@@ -81,3 +81,18 @@ All checks in this section were read-only Cloudflare Observability queries using
 - These telemetry queries were dry/read-only and did not persist query definitions or modify application data.
 
 No Production, main-branch, D1, agent, scheduler, Preview deployment, or customer-facing action was taken.
+
+
+## Host-attributed telemetry and post-deployment Cron verification — 17 December 2026, 09:28 UTC
+
+This section supersedes the earlier narrow-window note that no post-deployment scheduled invocation had yet been observed. All Cloudflare Observability query runs used `dry: true`; the saved Observability Queries list remained empty after the checks.
+
+- Review window: `2026-12-16T09:28:00Z` through `2026-12-17T09:28:00Z`.
+- All **8 HTTP 500** fetch records in this service's sampled telemetry were attributed to `harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`, the older Harbour Table Preview hostname. Their latest event was `2026-12-17T06:55:18.751Z`; the other sampled events were earlier. The source log message identified `GET /api/proposals`. All 8 therefore predate Production version 30's deployment at `09:03:26.454Z` and are not Production-host 500s.
+- The **95 HTTP 200** fetch records in the same window were also attributed to that Harbour Table Preview hostname.
+- A separate filter for the Production Worker hostname `autonomous-sales-hq.eastwala12.workers.dev` returned **zero fetch records** in this 24-hour window. This means no Production-host HTTP request was captured in the sampled telemetry; it is neither a success nor a failure result for the live `/health` endpoint.
+- A query restricted to Production version 30 (`227e334e-66fb-4663-9066-0f057461dae4`) and its scheduled handler found one post-deploy invocation at `2026-12-17T09:15:37.734Z`, cron `*/15 * * * *`, outcome `ok`. This confirms one scheduled invocation completed, not that HTTP routes or end-to-end business flows are healthy.
+- Cloudflare's detected-issues summary for service `autonomous-sales-hq` reported zero active issues and zero active occurrences at the time of the check. This automated signal does not replace an HTTP health probe or application regression test.
+- The telemetry checks did not read customer message bodies or contact details in the final report, and did not modify Worker configuration, Production/Preview D1, agents, scheduler rows or customer data. No saved observability queries were present after the dry-run checks.
+
+Direct external access to the Production `/health` URL remains unavailable through the current verification path. Runtime HTTP health is still **unverified**.
