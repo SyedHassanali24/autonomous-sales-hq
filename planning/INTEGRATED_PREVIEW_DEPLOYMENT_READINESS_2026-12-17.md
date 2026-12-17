@@ -11,12 +11,12 @@ This is a read-only verification record except for this documentation update on 
 - Repository: SyedHassanali24/autonomous-sales-hq
 - PR: https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30
 - Branch: `integration/sales-hq-owner-review-candidate`
-- Current verified PR head: `37c0d799c60aa11e450e031c1078180ae532e860`.
-- PR #30 remains Draft, open and unmerged; 393 commits and 106 changed files.
-- Exact-head CI run #707: https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50030756676
-- GitHub reports the run completed successfully. Its single `quality` job passed checkout, Node setup, dependency installation, Worker type-check/binding generation, **57 test files / 344 tests**, and Cloudflare production build.
-- The latest commit adds `tests/manualRunPauseRace.test.ts`. Its three source-level regression assertions cover the conditional manual task insert, the post-insert scheduler/agent pause recheck, and the HTTP 409 conflict response rather than a misleading 500. These are code-shape assertions, not a live D1 concurrency test or scheduler run.
-- The synthetic ten-agent walkthrough also passed in CI #707. No real customer data was read by that fixture, and no task was enqueued.
+- Current verified PR head: `2669266618485799db1aa7b054064556e01c6029`.
+- PR #30 remains Draft, open and unmerged; 107 changed files.
+- Latest code/test CI: [run #709](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50031064483) passed on code candidate `5579b48405df404c586b72f9bf82f0f66a028bc5`: checkout, Node setup, dependency installation, Worker type-check/binding generation, **57 test files / 344 tests**, and Cloudflare production build.
+- A commit comparison confirms the current head `2669266618485799db1aa7b054064556e01c6029` adds only 26 lines to this deployment-readiness Markdown file; it changes no source code, tests, or workflows. Therefore CI #709 validates the current code/test tree, while the latest audit-only text commit itself was not re-run.
+- The tested code head includes `tests/manualRunPauseRace.test.ts`. Its three source-level regression assertions cover the conditional manual task insert, the post-insert scheduler/agent pause recheck, and the HTTP 409 conflict response rather than a misleading 500. These are code-shape assertions, not a live D1 concurrency test or scheduler run.
+- The synthetic ten-agent walkthrough also passed in CI #709. No real customer data was read by that fixture, and no task was enqueued.
 - PR review-thread and review-submission queries returned no entries. This is not a substitute for a full code review.
 
 ## Preview D1 — read-only confirmation
@@ -71,7 +71,7 @@ GitHub's `main` workflow directory currently contains only `ci.yml` and `deploy.
 
 Therefore the integrated Preview workflow is not currently available for an owner-gated dispatch on `main`. A routine merge/push before resolving the existing Production push trigger could cause an unintended Production deployment. No direct Cloudflare API deployment or workflow bypass is appropriate.
 
-GitHub's repository rulesets endpoint returned an empty list. The branch-protection endpoint returned HTTP 403 (the linked integration lacks access to that endpoint), so branch protection status could not be independently verified here. Do not assume a protection rule is enabled.
+GitHub's repository rulesets endpoint returned an empty list. A fresh branch-object GET reports `protected=false` and `protection.enabled=false` for both `main` and the integration candidate; `main` is still at `fa2facfa111e328976203c6d24caa770e34fff24`. The separate branch-protection subresource returns HTTP 403 to this integration, but the branch-object response is sufficient to confirm no branch protection is currently enabled on either branch.
 
 ## Runtime health and browser QA
 
