@@ -1,5 +1,10 @@
 # Cloudflare deployment
 
+> **Current repository safety status — verified 17 December 2026:** This document also describes the hardened release workflow in the PR #30 candidate branch. Do not assume those safeguards are active on the default `main` branch yet. Read-only GitHub checks confirm that `main` is currently unprotected and its deployed `.github/workflows/deploy.yml` still triggers on pushes to `main` and runs `npx cf deploy --prebuilt`. The manual owner-gated Production workflow and manual owner-gated integrated Preview workflow exist only on PR #30's feature branch. **Do not merge PR #30 or any helper PR, and do not push changes to `main`, until a separately approved change has made the default-branch workflow and branch protections safe.** Branch-protection write access was not available to this audit connection.
+
+> The existing integrated Preview D1 ledger `0001`–`0010` is verified complete, and migration 0010 must not be re-applied. The integrated PR #30 Worker is not yet deployed to Preview. No Production migration/deployment, PR merge, agent activation or customer contact is authorized by this status note.
+
+
 ## Current production state — verified 2026-12-15
 
 - Worker: `autonomous-sales-hq`.
