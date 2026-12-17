@@ -2259,7 +2259,19 @@ api.post('/agents/:id/run-now', async (c) => {
     ).bind(crypto.randomUUID(),actor.id,'agent_task_queued','agent',id,JSON.stringify({task_id:taskId,idempotency_key:idempotencyKey,task_type:taskType})),
   ]);
   const task=await c.env.DB.prepare('SELECT id,status,run_after FROM tasks WHERE idempotency_key=?').bind(idempotencyKey).first<{id:string;status:string;run_after:string}>();
-  if (!task) return c.json({error:'AGENT_TASK_NOT_CREATED'},500);
+  if (!task) {
+    // STOP ALL or an individual pause may win after the optimistic pre-check.
+    // Re-read both safety controls so a rejected enqueue is reported as a conflict,
+    // not as an internal server error.
+    const [currentAgent,currentPause]=await Promise.all([
+      c.env.DB.prepare('SELECT enabled,status FROM agents WHERE id=?').bind(id).first<{enabled:number;status:string}>(),
+      settingValue(c.env.DB,'agents_globally_paused'),
+    ]);
+    if (currentPause!==false || currentAgent?.enabled!==1 || currentAgent.status!=='dry_run') {
+      return c.json({error:'SCHEDULER_OR_AGENT_PAUSED',message:'The scheduler or agent was paused before the task could be queued.'},409);
+    }
+    return c.json({error:'AGENT_TASK_NOT_CREATED'},500);
+  }
   if (task.status==='cancelled') return c.json({error:'SCHEDULER_OR_AGENT_PAUSED',message:'The scheduler or agent was paused before the task could be queued.'},409);
   const note=taskType==='beacon_snapshot'
     ? 'A read-only BEACON snapshot task was queued. It reads workspace metrics only; it does not call AI or contact customers.'
