@@ -176,19 +176,19 @@ describe('proposal list projection against migration-defined schema', () => {
   const start = worker.indexOf("api.get('/proposals'");
   const end = worker.indexOf("api.get('/proposals/readiness'", start);
   const route = worker.slice(start, end);
-  const projection = route.match(/\\bSELECT\\s+([\\s\\S]*?)\\bFROM proposals\\s+p\\b/i)?.[1] || '';
+  const projection = route.match(/\bSELECT\s+([\s\S]*?)\bFROM proposals\s+p\b/i)?.[1] || '';
   const migrationFiles = readdirSync(new URL('../database/migrations/', import.meta.url))
-    .filter((name) => /^\\d+.*\\.sql$/.test(name))
+    .filter((name) => /^\d+.*\.sql$/.test(name))
     .sort();
   const migrations = migrationFiles
     .map((name) => readFileSync(new URL(`../database/migrations/${name}`, import.meta.url), 'utf8'))
-    .join('\\n');
-  const baseTable = migrations.match(/CREATE TABLE(?: IF NOT EXISTS)?\\s+proposals\\s*\\(([\\s\\S]*?)\\);/i)?.[1] || '';
+    .join('\n');
+  const baseTable = migrations.match(/CREATE TABLE(?: IF NOT EXISTS)?\s+proposals\s*\(([\s\S]*?)\);/i)?.[1] || '';
   const proposalColumns = new Set<string>([
-    ...Array.from(baseTable.matchAll(/^\\s*([a-z_][a-z0-9_]*)\\s+[a-z][a-z0-9_]*/gim), (match) => match[1]),
-    ...Array.from(migrations.matchAll(/ALTER TABLE\\s+proposals\\s+ADD COLUMN\\s+([a-z_][a-z0-9_]*)/gi), (match) => match[1]),
+    ...Array.from(baseTable.matchAll(/^\s*([a-z_][a-z0-9_]*)\s+[a-z][a-z0-9_]*/gim), (match) => match[1]),
+    ...Array.from(migrations.matchAll(/ALTER TABLE\s+proposals\s+ADD COLUMN\s+([a-z_][a-z0-9_]*)/gi), (match) => match[1]),
   ]);
-  const selectedColumns = Array.from(projection.matchAll(/\\bp\\.([a-z_][a-z0-9_]*)\\b/gi), (match) => match[1]);
+  const selectedColumns = Array.from(projection.matchAll(/\bp\.([a-z_][a-z0-9_]*)\b/gi), (match) => match[1]);
 
   it('derives its proposal fields from the complete ordered migration history', () => {
     expect(migrationFiles.length).toBeGreaterThan(0);
@@ -199,7 +199,7 @@ describe('proposal list projection against migration-defined schema', () => {
   });
 
   it('requires the tax evidence reference to be introduced by a migration before the route selects it', () => {
-    expect(migrations).toMatch(/ALTER TABLE\\s+proposals\\s+ADD COLUMN\\s+tax_evidence_ref\\s+TEXT\\s+NOT NULL\\s+DEFAULT\\s+''/i);
+    expect(migrations).toMatch(/ALTER TABLE\s+proposals\s+ADD COLUMN\s+tax_evidence_ref\s+TEXT\s+NOT NULL\s+DEFAULT\s+''/i);
     expect(proposalColumns.has('tax_evidence_ref')).toBe(true);
     expect(selectedColumns).toContain('tax_evidence_ref');
   });
