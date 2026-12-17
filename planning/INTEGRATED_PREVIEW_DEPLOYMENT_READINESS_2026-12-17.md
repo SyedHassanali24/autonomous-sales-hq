@@ -104,3 +104,29 @@ The candidate now re-reads the current global pause and agent enabled/status val
 Regression coverage: `tests/manualRunPauseRace.test.ts` (3 tests). Exact-head CI [#707](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50030756676) passed: dependency install, Worker/TypeScript type-check, **57 test files / 344 tests**, and Cloudflare build.
 
 This correction is candidate-branch code only. It did not enqueue a task or modify D1. Production and Preview agent rosters remain disabled/paused; no deployment or customer contact occurred.
+
+## Live Cloudflare deployment cross-check — 17 December 2026
+
+A fresh read-only Cloudflare Workers API check was made after CI #709:
+
+### Production Worker
+
+- Worker: `autonomous-sales-hq`
+- Latest deployment still serving traffic: `fba86e98-db68-48c0-87ac-4924181d65f0`
+- Active Worker version: `227e334e-66fb-4663-9066-0f057461dae4`
+- Traffic allocation: 100%
+- Deployment timestamp: `2026-12-17T09:03:26.454159Z`
+- Production script settings still bind the Production D1 database and static assets. The read returned no deployment mutation and no configuration change.
+
+### Integrated Preview
+
+- Preview: `harbour-table-demo`
+- Stable URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev
+- Latest Preview deployment remains #5: `b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`
+- Its source annotation remains `44565cac56fd22c2099d9d579de54b7ee0fc1977`, not the current PR #30 candidate.
+- Preview deployment metadata continues to show `APP_ENV=preview`, the dedicated Preview D1, and the owner-only Access audience.
+- The Preview resource's deployed timestamp remains `2026-12-16T06:42:22.618482Z`.
+
+This confirms that the integrated candidate has not silently reached either Production or the existing Preview. The Worker deployment list, Worker settings, Preview resource and Preview deployment list were all retrieved using GET only. No D1 writes, Worker deployments, Preview builds or setting changes were performed.
+
+Runtime HTTP health is still not established: previous direct health probes failed before receiving an HTTP response because of DNS/tool access errors. Cloudflare deployment metadata is not a substitute for an HTTP or authenticated browser health check.
