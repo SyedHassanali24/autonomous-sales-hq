@@ -91,7 +91,9 @@ describe('integrated Preview deployment workflow safety', () => {
   it('requires Cloudflare to confirm the exact deployed Preview identity before accepting health results', () => {
     expect(previewWorkflow).toContain('workers/workers/autonomous-sales-hq/previews/$PREVIEW_ID/deployments/$DEPLOYMENT_ID');
     expect(previewWorkflow).toContain('.result.annotations["workers/commit_sha"] == $commit');
-    expect(previewWorkflow).toContain('((.result.env.DB.id // .result.env.DB.database_id) == $d1)');
+    expect(previewWorkflow).toContain('(.result.env.DB.database_id // .result.env.DB.id) == $d1');
+    expect(previewWorkflow).toContain('.result.env.DB.type == "d1"');
+    expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.type == "plain_text"');
     expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.text == $audience');
     expect(previewWorkflow).toContain('((.result.urls // []) | index($deployment_url)) != null');
     expect(previewWorkflow).toContain('["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB"]');
