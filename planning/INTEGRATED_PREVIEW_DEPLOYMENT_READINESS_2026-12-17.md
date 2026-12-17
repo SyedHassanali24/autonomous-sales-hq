@@ -11,10 +11,10 @@ This is a read-only verification record except for this documentation update on 
 - Repository: SyedHassanali24/autonomous-sales-hq
 - PR: https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30
 - Branch: `integration/sales-hq-owner-review-candidate`
-- Current verified PR head: `2669266618485799db1aa7b054064556e01c6029`.
+- Latest code/test commit validated by CI #709: `5579b48405df404c586b72f9bf82f0f66a028bc5`.
 - PR #30 remains Draft, open and unmerged; 107 changed files.
-- Latest code/test CI: [run #709](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50031064483) passed on code candidate `5579b48405df404c586b72f9bf82f0f66a028bc5`: checkout, Node setup, dependency installation, Worker type-check/binding generation, **57 test files / 344 tests**, and Cloudflare production build.
-- A commit comparison confirms the current head `2669266618485799db1aa7b054064556e01c6029` adds only 26 lines to this deployment-readiness Markdown file; it changes no source code, tests, or workflows. Therefore CI #709 validates the current code/test tree, while the latest audit-only text commit itself was not re-run.
+- Latest code/test CI: [run #709](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50031064483) passed on that code candidate: checkout, Node setup, dependency installation, Worker type-check/binding generation, **57 test files / 344 tests**, and Cloudflare production build.
+- GitHub commit comparison confirms that all commits after the CI-validated code/test candidate modify only this deployment-readiness Markdown file (33 additions / 7 deletions in the cumulative comparison). No application source, tests, or workflow files changed after CI #709. The application code is therefore still the CI-validated code; the latest audit-only text itself was not re-run.
 - The tested code head includes `tests/manualRunPauseRace.test.ts`. Its three source-level regression assertions cover the conditional manual task insert, the post-insert scheduler/agent pause recheck, and the HTTP 409 conflict response rather than a misleading 500. These are code-shape assertions, not a live D1 concurrency test or scheduler run.
 - The synthetic ten-agent walkthrough also passed in CI #709. No real customer data was read by that fixture, and no task was enqueued.
 - PR review-thread and review-submission queries returned no entries. This is not a substitute for a full code review.
