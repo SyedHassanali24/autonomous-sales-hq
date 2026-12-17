@@ -49,6 +49,35 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain('Checked-out source does not match the approved production commit.');
   });
 
+  it('verifies the live Production D1 ledger and required schema read-only before dry-run or deploy', () => {
+    expect(deployWorkflow).toContain('Read-only verify Production D1 migration ledger and required column');
+    expect(deployWorkflow).toContain('dfbfb388-1e4a-454c-975f-9d66e3dc8428');
+    expect(deployWorkflow).toContain('/d1/database/$PRODUCTION_DATABASE_ID/query');
+    expect(deployWorkflow).toContain('SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id');
+    for (const migration of [
+      '0001_initial',
+      '0002_migration_tracking',
+      '0003_access_membership',
+      '0004_source_registry',
+      '0005_sale_verification_and_packages',
+      '0006_scheduler_leases_and_retries',
+      '0007_manual_csv_import_provenance',
+      '0008_discovery_records',
+      '0009_owner_reviewed_proposals',
+      '0010_proposal_tax_evidence',
+    ]) {
+      expect(deployWorkflow).toContain(migration);
+    }
+    expect(deployWorkflow).toContain("pragma_table_info('proposals')");
+    expect(deployWorkflow).toContain('tax_evidence_ref');
+    expect(deployWorkflow).toContain('type == "TEXT"');
+    expect(deployWorkflow).toContain('not_null == 1');
+    expect(deployWorkflow).toContain('default_value == "''"');
+    expect(deployWorkflow.indexOf('Read-only verify Production D1')).toBeLessThan(
+      deployWorkflow.indexOf('Validate deployment (dry run)'),
+    );
+  });
+
   it('keeps production deployment behind a dry run and does not auto-apply D1 migrations', () => {
     expect(deployWorkflow).toContain('npx cf deploy --prebuilt --dry-run');
     expect(deployWorkflow).toContain('npx cf deploy --prebuilt');
