@@ -41,7 +41,7 @@ describe('production deployment workflow safety', () => {
 
   it('enforces a non-empty release reference with a 200-character maximum', () => {
     expect(deployWorkflow).toContain("if [ -z \"$(printf '%s' \"$RELEASE_REFERENCE\" | tr -d '[:space:]')\" ] || [ \"${#RELEASE_REFERENCE}\" -gt 200 ]; then");
-    expect(deployWorkflow).toContain('Release reference');
+    expect(deployWorkflow).toContain('A non-empty release reference of at most 200 characters is required.');
   });
   it('checks out and verifies the exact approved production commit before building', () => {
     expect(deployWorkflow).toContain('ref: ${{ inputs.source_commit }}');
