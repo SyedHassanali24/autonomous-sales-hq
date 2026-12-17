@@ -57,4 +57,31 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('.outbound == "paused"');
     expect(previewWorkflow).toContain('.agents == "disabled"');
   });
+
+  it('checks the live Preview D1 ledger and tax evidence column read-only before deploying', () => {
+    expect(previewWorkflow).toContain('Read-only verify Preview D1 migration ledger and required column');
+    expect(previewWorkflow).toContain('/d1/database/$PREVIEW_DATABASE_ID/query');
+    expect(previewWorkflow).toContain('SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id');
+    for (const migration of [
+      '0001_initial',
+      '0002_migration_tracking',
+      '0003_access_membership',
+      '0004_source_registry',
+      '0005_sale_verification_and_packages',
+      '0006_scheduler_leases_and_retries',
+      '0007_manual_csv_import_provenance',
+      '0008_discovery_records',
+      '0009_owner_reviewed_proposals',
+      '0010_proposal_tax_evidence',
+    ]) {
+      expect(previewWorkflow).toContain(migration);
+    }
+    expect(previewWorkflow).toContain("pragma_table_info('proposals')");
+    expect(previewWorkflow).toContain('tax_evidence_ref');
+    expect(previewWorkflow).toContain('type == "TEXT"');
+    expect(previewWorkflow).toContain('not_null == 1');
+    expect(previewWorkflow).toContain('default_value == "''"');
+    expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
+  });
+
 });
