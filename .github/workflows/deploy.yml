@@ -44,10 +44,10 @@ jobs:
     steps:
       - name: Verify approved merged PR and exact production commit
         env:
-          RELEASE_REFERENCE: \${{ inputs.release_reference }}
-          RELEASE_PR_NUMBER: \${{ inputs.release_pr_number }}
-          SOURCE_COMMIT: \${{ inputs.source_commit }}
-          GH_TOKEN: \${{ github.token }}
+          RELEASE_REFERENCE: ${{ inputs.release_reference }}
+          RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ -z "$(printf '%s' "$RELEASE_REFERENCE" | tr -d '[:space:]')" ] || [ "\${#RELEASE_REFERENCE}" -gt 200 ]; then
@@ -80,11 +80,11 @@ jobs:
       - name: Checkout exact approved production commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ inputs.source_commit }}
+          ref: ${{ inputs.source_commit }}
 
       - name: Verify checked-out commit
         env:
-          SOURCE_COMMIT: \${{ inputs.source_commit }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
@@ -107,7 +107,7 @@ jobs:
         run: npm run build
       - name: Verify deployment secret exists
         env:
-          CF_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if [ -z "$CF_TOKEN" ]; then
             echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret. See docs/DEPLOYMENT.md."
@@ -116,8 +116,8 @@ jobs:
       - name: Validate deployment (dry run)
         run: npx cf deploy --prebuilt --dry-run
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - name: Deploy Worker
         run: npx cf deploy --prebuilt
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
