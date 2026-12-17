@@ -5,7 +5,7 @@
 > The dated preparation steps and earlier snapshots below are retained as historical context. The authoritative current state and remaining blockers are recorded in **Current resource and migration status — 17 December 2026** at the end of this document. Any future database action requires a fresh read-only preflight and its own explicit approval.
 
 
-Status: preparation only. This document does not create or change Cloudflare resources.
+Historical preparation status (15 December 2026; superseded by the current status above): preparation only. This document does not create or change Cloudflare resources.
 
 ## Safety boundary
 
