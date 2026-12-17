@@ -1,7 +1,6 @@
 name: Deploy to Cloudflare
 
 on:
-  # Production releases are deliberately manual. Never deploy on a routine push.
   workflow_dispatch:
     inputs:
       release_reference:
@@ -37,28 +36,63 @@ concurrency:
 
 jobs:
   deploy:
-    # Only the owner account may dispatch or re-run a release; require main and both attestations.
     if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.owner_approved == true && inputs.production_schema_verified == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       CF_SEND_TELEMETRY: "false"
     steps:
-      - name: Verify release reference
+      - name: Verify approved merged PR and exact production commit
         env:
-          RELEASE_REFERENCE: ${{ inputs.release_reference }}
+          RELEASE_REFERENCE: \${{ inputs.release_reference }}
+          RELEASE_PR_NUMBER: \${{ inputs.release_pr_number }}
+          SOURCE_COMMIT: \${{ inputs.source_commit }}
+          GH_TOKEN: \${{ github.token }}
         run: |
-          if [ -z "$(printf '%s' "$RELEASE_REFERENCE" | tr -d '[:space:]')" ]; then
-            echo "::error::An approved release PR or change reference is required."
+          set -euo pipefail
+          if [ -z "$(printf '%s' "$RELEASE_REFERENCE" | tr -d '[:space:]')" ] || [ "\${#RELEASE_REFERENCE}" -gt 200 ]; then
+            echo "::error::A non-empty release reference of at most 200 characters is required."
             exit 1
           fi
-          if [ "${#RELEASE_REFERENCE}" -gt 200 ]; then
-            echo "::error::Release reference must be 200 characters or fewer."
+          if ! [[ "$RELEASE_PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::release_pr_number must be a positive PR number."
             exit 1
           fi
+          if ! [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::source_commit must be a full 40-character Git SHA."
+            exit 1
+          fi
+          pr_json="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$RELEASE_PR_NUMBER")"
+          jq -e --arg commit "$SOURCE_COMMIT" '
+            .state == "closed" and
+            .merged == true and
+            .base.ref == "main" and
+            .merge_commit_sha == $commit and
+            (.base.repo.full_name == .head.repo.full_name)
+          ' <<< "$pr_json" > /dev/null
+          printf 'Verified merged PR #%s at exact commit %s\n' "$RELEASE_PR_NUMBER" "$SOURCE_COMMIT"
           printf 'Approved release reference: %s\n' "$RELEASE_REFERENCE"
-      - name: Checkout
+
+      - name: Checkout exact approved production commit
         uses: actions/checkout@v4
+        with:
+          ref: \${{ inputs.source_commit }}
+
+      - name: Verify checked-out commit
+        env:
+          SOURCE_COMMIT: \${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$SOURCE_COMMIT" ]; then
+            echo "::error::Checked-out source does not match the approved production commit."
+            exit 1
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -73,7 +107,7 @@ jobs:
         run: npm run build
       - name: Verify deployment secret exists
         env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if [ -z "$CF_TOKEN" ]; then
             echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret. See docs/DEPLOYMENT.md."
@@ -82,8 +116,8 @@ jobs:
       - name: Validate deployment (dry run)
         run: npx cf deploy --prebuilt --dry-run
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
       - name: Deploy Worker
         run: npx cf deploy --prebuilt
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
