@@ -39,6 +39,10 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain('^ [0-9a-f]{40}$'.replace(' ', ''));
   });
 
+  it('enforces a non-empty release reference with a 200-character maximum', () => {
+    expect(deployWorkflow).toContain("if [ -z \"$(printf '%s' \"$RELEASE_REFERENCE\" | tr -d '[:space:]')\" ] || [ \"${#RELEASE_REFERENCE}\" -gt 200 ]; then");
+    expect(deployWorkflow).toContain('Release reference');
+  });
   it('checks out and verifies the exact approved production commit before building', () => {
     expect(deployWorkflow).toContain('ref: ${{ inputs.source_commit }}');
     expect(deployWorkflow).toContain('git rev-parse HEAD');
