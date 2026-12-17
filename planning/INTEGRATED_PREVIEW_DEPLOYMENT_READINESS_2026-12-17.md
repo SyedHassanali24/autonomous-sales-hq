@@ -211,3 +211,27 @@ The candidate Preview workflow was cross-checked against Cloudflare's current of
 - Regression tests also assert that the CLI JSON fields consumed by the workflow match the documented result names.
 
 This validates the documented command and response contract statically. The Preview command has **not** been run against Cloudflare in this audit, and no deployment has been created. The updated workflow/tests are candidate-branch-only and require their new exact-head CI run before they can be considered validated.
+
+
+## Final Preview deployment binding hardening and exact-head CI — 17 December 2026
+
+### Corrective change
+
+The Cloudflare API contract review resulted in a narrow candidate-only update to `.github/workflows/preview-harbour-table.yml`:
+
+- Require `APP_ENV` and `ACCESS_AUDIENCE` to be `plain_text` bindings with the expected values.
+- Require `DB` to be a `d1` binding and compare canonical `database_id` first, retaining deprecated `id` only as a compatibility fallback.
+- Require `ASSETS` to be an `assets` binding.
+- Keep the exact four-name binding allowlist and the exact deployment URL check.
+
+The corresponding `tests/previewDeployGuard.test.ts` checks the canonical D1 expression, binding types, and documented CLI result keys.
+
+### CI history and final result
+
+- CI #719 and #720 initially failed because the test suite still expected the old D1 `id`-first expression. These were regression-test expectation failures; the deployment command was not executed.
+- CI #721 ran against a docs commit that still included the stale expectation and failed for the same test mismatch.
+- The test expectation was corrected. CI [#722](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50037511815) then passed on exact code/test commit `9fdc30972781c08d227e578d9ed80b332d3068a7`: Worker type-check, **57 test files / 350 tests**, and Cloudflare build all passed.
+
+This records both the transient failed attempts and their superseding successful result; the earlier failures are not hidden.
+
+No Preview CLI deployment was run. The updated workflow remains on the integration branch and cannot be dispatched until its controlled workflow-only default-branch handoff is separately authorized and safely completed.
