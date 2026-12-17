@@ -132,7 +132,7 @@ The workflow now requires:
 4. A live PR #30 API check confirming the supplied source SHA is still the open PR head.
 5. Checkout and build of that exact PR commit (not `main`).
 6. Post-deploy Cloudflare API checks for commit SHA, Preview D1, `APP_ENV`, Access audience, deployment URL and the exact Preview bindings.
-7. A safe GET probe of `/api/health`; an Access challenge is reported separately and still requires owner-authenticated browser verification.
+7. A safe GET probe of `/health`; an Access challenge is reported separately and still requires owner-authenticated browser verification.
 
 This workflow performs no D1 migrations and runs only `cf previews deploy`. It contains no Production deploy command.
 
@@ -146,3 +146,38 @@ A separate owner-controlled change must make this workflow available on `main`. 
 - Complete keyboard, 200% zoom and screen-reader checks.
 - Inspect browser network activity and verify there are no unexpected external calls or writes.
 - Re-audit Preview D1 after interactive tests; keep all test data synthetic.
+
+
+## Refreshed integrated-release status — 17 December 2026
+
+This status supersedes earlier dated candidate-head, migration-pending and health-route statements in this document. Historical Preview #5 records remain useful only for identifying that older deployment.
+
+### Current source and CI
+
+- PR #30: open, Draft and unmerged.
+- Integration branch: `integration/sales-hq-owner-review-candidate`.
+- Verified source head before this documentation refresh: `be701d619b6c47440b44678091e305f5dfbb7ae6`.
+- Exact-head CI run `50008067526` passed before this documentation-only refresh. The final updated branch requires a new exact-head CI result.
+
+### Preview D1 state
+
+- Database: `autonomous-sales-hq-preview`, UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- Ledger migrations `0001`–`0010` are reconciled and verified.
+- `proposals.tax_evidence_ref` is present as `TEXT NOT NULL DEFAULT ''`.
+- Migration 0010 Git blob checksum: `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
+- Do not repeat any ledger or schema writes. Production D1 remains untouched.
+
+### Integrated Preview workflow and blocker
+
+- The owner-gated workflow is present on the PR #30 branch but absent from `main`; it cannot yet be dispatched from the default branch.
+- It requires dispatch on `main` by `SyedHassanali24`, the exact current open PR #30 head, and the three Preview attestations.
+- It runs validation/build, uses only `cf previews deploy`, verifies Preview identity/bindings and checks `GET /health`. It performs no D1 migrations. An Access challenge is recorded separately and does not replace authenticated owner verification.
+- No integrated Preview deployment has been run. Preview #5 remains on older source `44565cac56fd22c2099d9d579de54b7ee0fc1977`.
+
+### Main-branch safety blocker
+
+Read-only GitHub inspection on 17 December 2026 confirmed `main` is unprotected and has no repository rulesets. Its current Production workflow still contains `push: branches: [main]` and runs `npx cf deploy --prebuilt`. The hardened manual-only workflow is on the PR branch, not on `main`. Therefore a merge can trigger Production deployment. Do not merge PR #30 or any helper PR until a separately approved change has made the default-branch Production workflow and branch protections safe.
+
+### Remaining release checks
+
+Owner sign-in, non-owner denial, mobile/tablet/desktop, keyboard, 200% zoom, screen-reader, browser network inspection, post-interaction Preview D1 audit and dashboard regression remain NOT RUN. No Production deployment, agent activation, outbound messaging or customer contact has occurred.
