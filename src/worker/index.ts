@@ -1687,6 +1687,7 @@ api.patch('/service-packages/:id', async (c) => {
 });
 
 api.get('/analytics/overview', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   const [businesses,qualified,open,wonPkr,wonUsd,pendingDeals,activeServices] = await Promise.all([
     c.env.DB.prepare('SELECT COUNT(*) AS total FROM businesses').first<{total:number}>(),
     c.env.DB.prepare("SELECT COUNT(*) AS total FROM businesses WHERE pipeline_stage='qualified'").first<{total:number}>(),
@@ -2149,11 +2150,12 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
 
 api.get('/agents/beacon/report', async (c) => {
   const member=c.get('member');
-  if(!permits(member,['owner','admin','operator','viewer'])) return c.json({error:'FORBIDDEN'},403);
+  if(!permits(member,['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   return c.json(await buildBeaconReport(c.env.DB));
 });
 
 api.get('/agents', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   const owner = c.get('member').role === 'owner';
   const result=await c.env.DB.prepare("SELECT id,name,role,description,enabled,status,CASE WHEN ?=1 THEN timezone ELSE 'Asia/Karachi' END AS timezone,CASE WHEN ?=1 THEN schedule_json ELSE '{}' END AS schedule_json,CASE WHEN ?=1 THEN quota_json ELSE '{}' END AS quota_json FROM agents ORDER BY name").bind(owner?1:0,owner?1:0,owner?1:0).all<AgentRow>();
   return c.json({agents:result.results||[]});
@@ -2192,6 +2194,7 @@ api.patch('/agents/:id', async (c) => {
 });
 
 api.get('/tasks', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   const requestedLimit=Number(c.req.query('limit')||50);
   const limit=Number.isFinite(requestedLimit)?Math.max(1,Math.min(100,Math.floor(requestedLimit))):50;
   // output_json is inspected only inside the Worker; only safe metadata and a typed summary leave this route.
@@ -2200,6 +2203,7 @@ api.get('/tasks', async (c) => {
   return c.json({tasks});
 });
 api.get('/scheduler/status', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   const paused=await settingValue(c.env.DB,'agents_globally_paused');
   const [agents,queued,running,succeeded,failed]=await Promise.all([
     c.env.DB.prepare('SELECT COUNT(*) AS total FROM agents WHERE enabled=1').first<{total:number}>(),
