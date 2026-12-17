@@ -1659,7 +1659,7 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
       notes:['ECHO is held until the Owner records an evidence-backed agency identity attestation. No message was sent or queued.'],
     };
   }
-  const agencyName=agencyProfile.display_name?.trim() || 'Brandwala Digital Studio';
+  const agencyName=agencyProfile?.display_name?.trim() || 'Brandwala Digital Studio';
   const eligible=await db.prepare(
     `WITH active_permission AS (
       SELECT cp.id,cp.contact_id,cp.channel,cp.evidence_ref,
