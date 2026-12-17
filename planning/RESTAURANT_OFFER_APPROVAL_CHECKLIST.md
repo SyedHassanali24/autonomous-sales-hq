@@ -98,10 +98,11 @@ Before activating any service or publishing a price, obtain written adviser conf
 
 **No election, registration, tax rate, exemption or invoice treatment has been selected for Brandwala.** Keep the tax decision pending until the adviser has reviewed the exact scope and the owner has recorded the decision and evidence.
 
-**Sources checked:**
-- [SRB — Acts, Rules & Amendments](https://www.srb.gos.pk/srb/acts-rules-amendments/) (SRB lists the consolidated Act and Rules as amended up to 1 July 2026).
-- [Sindh Sales Tax on Services Rules, 2011 — current Rule 42I compilation](https://law.ahmerjamilkhan.org/Sindh-Sales-Tax-on-Services-Rules/) (shows CPC-code scope, 15% standard rate, 3% Form S option and timing).
-- [SRB — Sindh Sales Tax on Services Act, 2011, 2025–26 compilation](https://www.srb.gos.pk/srb/wp-content/uploads/2026/01/Sindh-Sales-Tax-Act-2011-25-26-2.pdf) (includes the definition and service schedule; check subsequent Finance Act/notifications before relying on a quoted rate).
+**Sources checked (17 December 2026):**
+- [SRB — Acts, Rules & Amendments](https://www.srb.gos.pk/srb/acts-rules-amendments/) — SRB lists the consolidated Act and Rules as amended up to 1 July 2026.
+- [SRB — Sindh Sales Tax on Services Rules, 2011 (2025–26 rules PDF)](https://www.srb.gos.pk/srb/wp-content/uploads/2025/11/Sindh-Sales-Tax-Rules-2011-25-26-1.pdf) — Rule 42I and Form S specify CPC Codes 7331, 8313, 8314, 8315, 8316 and 843, a 15% standard rate, the 3% election option and the election timing. Its footnotes show the CPC wording was inserted by Notification SRB-3-4/41/2025 dated 16 July 2025.
+- [SRB Notification SRB-3-4/27/2026, dated 30 June 2026](https://tnc.com.pk/media/upload/amendments/downloads/2026-06-30/2026_No.SRB-3-4-27-2026_Dated_30-06-2026.pdf) — effective 1 July 2026; it changes Rules 12, 31, 42A, 42B, 42C, 42CC and 42L, and does not list Rule 42I among the amendments.
+- [SRB — Sindh Sales Tax on Services Act, 2011, 2025–26 compilation](https://www.srb.gos.pk/srb/wp-content/uploads/2026/01/Sindh-Sales-Tax-Act-2011-25-26-2.pdf) — statutory definition and tariff schedule; confirm all later notifications and the final classification with an adviser before using any rate.
 
 ## 7. Final owner decision
 
