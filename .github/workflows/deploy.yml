@@ -5,7 +5,15 @@ on:
   workflow_dispatch:
     inputs:
       release_reference:
-        description: "Approved release PR or change reference"
+        description: "Approved production release reference"
+        required: true
+        type: string
+      release_pr_number:
+        description: "Merged PR number containing the approved production release"
+        required: true
+        type: number
+      source_commit:
+        description: "Exact merge commit SHA on main to deploy"
         required: true
         type: string
       owner_approved:
@@ -21,6 +29,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: autonomous-sales-hq-production-deploy
