@@ -1300,7 +1300,7 @@ api.patch('/compliance/sources/:id', async (c) => {
 api.get('/proposals', async (c) => {
   if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const result = await c.env.DB.prepare(
-    'SELECT p.id,p.business_id,b.name AS business_name,p.status,p.currency,p.total_minor,p.scope_json,p.proposal_title,p.valid_until,p.delivery_days_min,p.delivery_days_max,p.payment_terms,p.tax_treatment_note,p.tax_evidence_ref,p.assumptions_json,p.exclusions_json,p.customer_request_evidence,p.internal_only,p.approval_note,p.approved_at,p.created_at,sp.name AS package_name FROM proposals p JOIN businesses b ON b.id=p.business_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id ORDER BY p.created_at DESC LIMIT 200',
+    'SELECT p.id,p.business_id,b.name AS business_name,p.status,p.currency,p.total_minor,p.scope_json,p.proposal_title,p.valid_until,p.delivery_days_min,p.delivery_days_max,p.payment_terms,p.tax_treatment_note,p.tax_evidence_ref,p.assumptions_json,p.exclusions_json,p.customer_request_evidence,p.internal_only,p.approval_note,p.approved_at,sp.name AS package_name FROM proposals p JOIN businesses b ON b.id=p.business_id LEFT JOIN service_packages sp ON sp.id=p.service_package_id ORDER BY p.rowid DESC LIMIT 200',
   ).all();
   return c.json({ proposals:result.results || [] });
 });
