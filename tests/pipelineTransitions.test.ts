@@ -80,7 +80,8 @@ describe('evidence-backed pipeline stage transitions',()=>{
     expect(payment).toContain("WHERE id=? AND status='pending_payment' AND verification_status='unverified'");
     expect(payment).toContain("UPDATE businesses SET pipeline_stage='won',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0");
     expect(payment).toContain("'sale_payment_verified',? WHERE changes()>0");
-    expect(payment).toContain("'sale_payment_verified','deal',?,? WHERE changes()>0");
+    expect(payment).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()>0");
+    expect(payment).toContain(".bind(crypto.randomUUID(),actor.id,'sale_payment_verified','deal',dealId");
     expect(payment).toContain("if ((paymentWrites[0]?.meta?.changes ?? 0) === 0)");
   });
 
