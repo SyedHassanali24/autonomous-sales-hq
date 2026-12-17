@@ -1,5 +1,10 @@
 # Preview D1 — migration 0010 owner-approval runbook
 
+> **Current status — verified 17 December 2026: COMPLETED AND VERIFIED for isolated Preview only.** The Preview ledger contains migrations `0001`–`0010`; all ten stored checksums match the current migration-file Git blob SHAs. The `proposals.tax_evidence_ref` column exists as `TEXT NOT NULL DEFAULT ''`. Fresh verification queries were read-only and reported zero rows written. Production D1 was not changed.
+
+> **Do not execute the historical SQL below again.** In particular, do not repeat the 0002 ledger insert, 0003–0009 checksum updates, 0010 ALTER, or 0010 ledger insert. The SQL and approval checklist are retained for audit/history only. The current integrated PR #30 Worker is still **not deployed** to Preview; its manual owner-gated workflow is absent from `main`. This completed migration record does not authorize PR merge, Production deployment, agent activation, or customer contact.
+
+
 **Status:** PREPARED ONLY — NOT APPROVED, NOT EXECUTED  
 **Date checked:** 16 December 2026  
 **Applies only to:** the isolated Cloudflare D1 database named `autonomous-sales-hq-preview`  
