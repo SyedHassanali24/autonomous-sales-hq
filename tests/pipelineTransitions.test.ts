@@ -62,4 +62,26 @@ describe('evidence-backed pipeline stage transitions',()=>{
     expect(create).toContain("const stage = 'new'");
     expect(create).toContain('INITIAL_PIPELINE_STAGE_MUST_BE_NEW');
   });
+  it('rechecks terminal business stages inside the written-acceptance insert',()=>{
+    const start=worker.indexOf("api.post('/crm/businesses/:id/deals'");
+    const end=worker.indexOf("api.post('/crm/deals/:id/verify-payment'",start);
+    const acceptance=worker.slice(start,end);
+    expect(acceptance).toContain("b.pipeline_stage NOT IN ('won','lost','suppressed')");
+    expect(acceptance).toContain("p.status='approved'");
+    expect(acceptance).toContain("p.valid_until >= date('now')");
+    expect(acceptance).toContain("NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id AND d.status IN ('pending_payment','won'))");
+    expect(acceptance).toContain("UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0");
+  });
+
+  it('keeps payment verification conditional and guards every follow-up write',()=>{
+    const start=worker.indexOf("api.post('/crm/deals/:id/verify-payment'");
+    const end=worker.indexOf("api.get('/services/:id/packages'",start);
+    const payment=worker.slice(start,end);
+    expect(payment).toContain("WHERE id=? AND status='pending_payment' AND verification_status='unverified'");
+    expect(payment).toContain("UPDATE businesses SET pipeline_stage='won',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0");
+    expect(payment).toContain("'sale_payment_verified',? WHERE changes()>0");
+    expect(payment).toContain("'sale_payment_verified','deal',?,? WHERE changes()>0");
+    expect(payment).toContain("if ((paymentWrites[0]?.meta?.changes ?? 0) === 0)");
+  });
+
 });
