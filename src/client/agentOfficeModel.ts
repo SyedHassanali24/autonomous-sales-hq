@@ -12,6 +12,7 @@ export type AgentOfficeTask = {
   task_type: string;
   status: string;
   run_after?: string;
+  completed_at?: string | null;
 };
 
 export function isAgentOfficeSnapshotFresh(
@@ -62,8 +63,8 @@ export function buildOfficeTravelPath(station:OfficeRect, hub:OfficeRect):string
   return `M ${sx.toFixed(1)} ${y1.toFixed(1)} C ${sx.toFixed(1)} ${(y1+direction*bend).toFixed(1)}, ${x2.toFixed(1)} ${(y2-direction*bend).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 export type AgentOfficeState = {
-  kind: 'working' | 'heartbeat' | 'queued' | 'paused' | 'blocked' | 'standby' | 'stale';
-  label: 'WORKING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'BLOCKED' | 'STANDBY' | 'SYNC STALE';
+  kind: 'working' | 'returning' | 'heartbeat' | 'queued' | 'paused' | 'blocked' | 'standby' | 'stale';
+  label: 'WORKING' | 'RETURNING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'BLOCKED' | 'STANDBY' | 'SYNC STALE';
   moving: boolean;
   task: AgentOfficeTask | null;
   reason: 'global_pause' | 'agent_disabled' | 'task_role_mismatch' | 'stale_snapshot' | null;
@@ -79,6 +80,8 @@ export function getAgentOfficeStatus(
   tasks: AgentOfficeTask[],
   globallyPaused: boolean,
   snapshotFresh = true,
+  nowMs = Date.now(),
+  returnWindowMs = 12_000,
 ): AgentOfficeState {
   if (!snapshotFresh) {
     return { kind: 'stale', label: 'SYNC STALE', moving: false, task: null, reason: 'stale_snapshot' };
@@ -102,8 +105,12 @@ export function getAgentOfficeStatus(
     return { kind: 'heartbeat', label: 'HEARTBEAT', moving: false, task: runningTask, reason: null };
   }
 
+  const expectedTask = ROLE_TASKS[agent.role.trim().toLowerCase()];
+
   if (runningTask) {
-    const expectedTask = ROLE_TASKS[agent.role.trim().toLowerCase()];
+    if (runningTask.task_type === 'dry_run') {
+      return { kind: 'heartbeat', label: 'HEARTBEAT', moving: false, task: runningTask, reason: null };
+    }
     if (expectedTask === runningTask.task_type) {
       return { kind: 'working', label: 'WORKING', moving: true, task: runningTask, reason: null };
     }
@@ -111,11 +118,18 @@ export function getAgentOfficeStatus(
   }
 
   if (queuedTask) {
-    const expectedTask = ROLE_TASKS[agent.role.trim().toLowerCase()];
     if (queuedTask.task_type === 'dry_run' || expectedTask === queuedTask.task_type) {
       return { kind: 'queued', label: 'QUEUED', moving: false, task: queuedTask, reason: null };
     }
     return { kind: 'blocked', label: 'BLOCKED', moving: false, task: queuedTask, reason: 'task_role_mismatch' };
+  }
+
+  const completedAt = latestTask?.status === 'succeeded' && latestTask.task_type === expectedTask && latestTask.completed_at
+    ? Date.parse(latestTask.completed_at)
+    : Number.NaN;
+  const completionAge = nowMs - completedAt;
+  if (Number.isFinite(completedAt) && completionAge >= 0 && completionAge <= returnWindowMs) {
+    return { kind: 'returning', label: 'RETURNING', moving: true, task: latestTask, reason: null };
   }
 
   return { kind: 'standby', label: 'STANDBY', moving: false, task, reason: null };

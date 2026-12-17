@@ -266,6 +266,9 @@
 .office-agent-copy span{color:#8795ac;font-size:8px;text-transform:uppercase;letter-spacing:.55px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .office-state{flex:0 0 auto;border:1px solid #344158;border-radius:999px;padding:4px 6px;color:#a7b4c8;font-size:7px;font-weight:800;letter-spacing:.55px}
 .office-state--working{border-color:rgba(85,201,165,.32);color:#7fd8b7;background:rgba(85,201,165,.07)}
+.office-state--returning{border-color:rgba(109,169,255,.32);color:#8db9f3;background:rgba(109,169,255,.07)}
+.office-station--returning .office-avatar i{background:#6da9ff;box-shadow:0 0 0 3px rgba(109,169,255,.12)}
+.office-station--returning .office-motion-track span{opacity:.75}
 .office-state--queued{border-color:rgba(231,189,100,.3);color:#e7bd64;background:rgba(231,189,100,.06)}
 .office-state--heartbeat{border-color:#344158;color:#9ba8bd;background:rgba(120,135,158,.07)}
 .office-state--blocked{border-color:rgba(224,108,117,.38);color:#e3a2a4;background:rgba(224,108,117,.08)}

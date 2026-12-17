@@ -61,7 +61,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
   const hubRef=useRef<HTMLDivElement>(null);
   const stationRefs=useRef(new Map<string,HTMLElement>());
   const [floorSize,setFloorSize]=useState({width:0,height:0});
-  const [travelPaths,setTravelPaths]=useState<{id:string;name:string;accent:string;path:string}[]>([]);
+  const [travelPaths,setTravelPaths]=useState<{id:string;name:string;accent:string;path:string;phase:'outbound'|'return'}[]>([]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setSyncNow(Date.now()), 5000);
@@ -73,7 +73,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
   const leftAgents = orderedAgents.slice(0, Math.ceil(orderedAgents.length / 2));
   const rightAgents = orderedAgents.slice(Math.ceil(orderedAgents.length / 2));
 
-  const states = orderedAgents.map((agent) => getAgentOfficeStatus(agent, tasks, globallyPaused, syncFresh));
+  const states = orderedAgents.map((agent) => getAgentOfficeStatus(agent, tasks, globallyPaused, syncFresh, syncNow));
   const agentIdentity=orderedAgents.map(agent=>agent.id).join('|');
 
   useEffect(()=>{
@@ -84,10 +84,11 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
       const floorRect=floor.getBoundingClientRect(), hubRect=hub.getBoundingClientRect();
       const next=orderedAgents.flatMap((agent,index)=>{
         const station=stationRefs.current.get(agent.id);
-        if(!station||!getAgentOfficeStatus(agent,tasks,globallyPaused,syncFresh).moving) return [];
+        const state=getAgentOfficeStatus(agent,tasks,globallyPaused,syncFresh,syncNow);
+        if(!station||!state.moving) return [];
         const rect=station.getBoundingClientRect();
         const path=buildOfficeTravelPath({x:rect.left-floorRect.left,y:rect.top-floorRect.top,width:rect.width,height:rect.height},{x:hubRect.left-floorRect.left,y:hubRect.top-floorRect.top,width:hubRect.width,height:hubRect.height});
-        return [{id:agent.id,name:agent.name,accent:agentAccent(agent.name,index),path}];
+        return [{id:agent.id,name:agent.name,accent:agentAccent(agent.name,index),path,phase:state.kind==='returning'?'return' as const:'outbound' as const}];
       });
       setFloorSize({width:floorRect.width,height:floorRect.height});
       setTravelPaths(next);
@@ -98,8 +99,9 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
     observer?.observe(floor); observer?.observe(hub); stationRefs.current.forEach(node=>observer?.observe(node));
     window.addEventListener('resize',scheduleMeasure);
     return ()=>{if(frame) cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('resize',scheduleMeasure);};
-  },[agentIdentity,tasks,globallyPaused,agents,syncFresh]);
+  },[agentIdentity,tasks,globallyPaused,agents,syncFresh,syncNow]);
   const working = states.filter((state) => state.kind === 'working').length;
+  const returning = states.filter((state) => state.kind === 'returning').length;
   const queued = states.filter((state) => state.kind === 'queued').length;
   const paused = states.filter((state) => state.kind === 'paused').length;
   const heartbeats = states.filter((state) => state.kind === 'heartbeat').length;
@@ -107,7 +109,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
   const stale = states.filter((state) => state.kind === 'stale').length;
 
   function renderAgent(agent: AgentOfficeAgent, index: number, side: 'left' | 'right') {
-    const state = getAgentOfficeStatus(agent, tasks, globallyPaused, syncFresh);
+    const state = getAgentOfficeStatus(agent, tasks, globallyPaused, syncFresh, syncNow);
     const accent = agentAccent(agent.name, index);
     const style = { '--office-accent': accent } as CSSProperties;
 
@@ -136,9 +138,11 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           <span>
             {state.kind === 'working'
               ? 'Moving to shared work table'
-              : state.kind === 'heartbeat'
-                ? 'Dry-run heartbeat only'
-                : state.kind === 'queued'
+              : state.kind === 'returning'
+                ? 'Task completed · returning to desk'
+                : state.kind === 'heartbeat'
+                  ? 'Dry-run heartbeat only'
+                  : state.kind === 'queued'
                 ? 'Waiting in task queue'
                 : state.kind === 'paused'
                   ? state.reason === 'global_pause' ? 'Global safety pause' : 'Role is disabled'
@@ -172,12 +176,21 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
 
       <div className="office-floor" ref={floorRef} role="group" aria-label="Shared agent office floor">
         <svg className="office-route-layer" width={floorSize.width} height={floorSize.height} viewBox={`0 0 ${floorSize.width} ${floorSize.height}`} aria-hidden="true">
-          {syncFresh && !globallyPaused && travelPaths.map(route=><g key={route.id}>
+          {syncFresh && !globallyPaused && travelPaths.map(route=><g key={route.id+'-'+route.phase}>
             <path d={route.path} fill="none" stroke={route.accent} strokeWidth="2" strokeDasharray="5 7" strokeOpacity="0.42" />
             <g className="office-route-traveller">
               <circle r="13" fill={route.accent} fillOpacity="0.20" stroke={route.accent} strokeWidth="1.5" />
               <text textAnchor="middle" dominantBaseline="central" fill={route.accent} fontSize="8" fontWeight="800">{initials(route.name)}</text>
-              <animateMotion path={route.path} dur="2.8s" repeatCount="indefinite" rotate="auto" />
+              <animateMotion
+                path={route.path}
+                dur={route.phase==='return'?'1.8s':'2.8s'}
+                repeatCount="1"
+                fill="freeze"
+                rotate="auto"
+                keyPoints={route.phase==='return'?'1;0':undefined}
+                keyTimes={route.phase==='return'?'0;1':undefined}
+                calcMode="linear"
+              />
             </g>
           </g>)}
         </svg>
@@ -207,8 +220,10 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
             <span className="office-floor-note-dot" />
             {!syncFresh
               ? 'Snapshot is stale; every agent marker and route is frozen until fresh data arrives.'
+              : returning > 0
+              ? 'A recently completed role-specific task is returning to its assigned desk.'
               : working > 0
-              ? 'A role-specific internal task is in progress.'
+                ? 'A role-specific internal task is in progress.'
               : globallyPaused
                 ? 'All agent movement is stopped while the safety pause is active.'
                 : blocked > 0
@@ -232,8 +247,8 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         <span><i className="office-legend-dot standby" /> Standby</span>
       </div>
       <p className="office-footnote">
-        Read-only visualization. Movement appears only for a persisted running, role-matched internal task.
-        Dry-run heartbeats remain stationary; paused roles and stale snapshots are never animated, and no customer-facing activity is implied.
+        Read-only visualization. Running role-matched tasks travel once from desk to the shared table; recent successful completions return once to their assigned desk.
+        Dry-run heartbeats remain stationary; failed tasks, paused roles and stale snapshots are never animated, and no customer-facing activity is implied.
       </p>
     </article>
   );

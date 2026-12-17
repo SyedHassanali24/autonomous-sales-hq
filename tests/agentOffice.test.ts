@@ -85,6 +85,44 @@ describe('Live Agent Office role-aware status model', () => {
     expect(result).toMatchObject({ kind: 'queued', label: 'QUEUED', moving: false });
   });
 
+  it('returns a recently successful role-matched task to its assigned desk', () => {
+    const completedAt='2026-12-17T06:00:05.000Z';
+    const result=getAgentOfficeStatus(
+      makeAgent('analytics'),
+      [{...makeTask('agent-1','succeeded','beacon_snapshot'),completed_at:completedAt}],
+      false,
+      true,
+      Date.parse('2026-12-17T06:00:10.000Z'),
+    );
+    expect(result).toMatchObject({kind:'returning',label:'RETURNING',moving:true,reason:null});
+  });
+
+  it('does not return failed, mismatched, or dry-run tasks', () => {
+    const now=Date.parse('2026-12-17T06:00:10.000Z');
+    const recent={...makeTask('agent-1','succeeded','beacon_snapshot'),completed_at:'2026-12-17T06:00:05.000Z'};
+    expect(getAgentOfficeStatus(makeAgent('analytics'),[{...recent,status:'failed'}],false,true,now).kind).toBe('standby');
+    expect(getAgentOfficeStatus(makeAgent('manager'),[recent],false,true,now).kind).toBe('standby');
+    expect(getAgentOfficeStatus(makeAgent('analytics'),[{...recent,task_type:'dry_run'}],false,true,now).kind).toBe('standby');
+  });
+
+  it('expires the return animation after the short completion window', () => {
+    const result=getAgentOfficeStatus(
+      makeAgent('analytics'),
+      [{...makeTask('agent-1','succeeded','beacon_snapshot'),completed_at:'2026-12-17T06:00:05.000Z'}],
+      false,
+      true,
+      Date.parse('2026-12-17T06:00:18.000Z'),
+    );
+    expect(result).toMatchObject({kind:'standby',moving:false});
+  });
+
+  it('keeps completed task return motion stopped while paused or stale', () => {
+    const task={...makeTask('agent-1','succeeded','beacon_snapshot'),completed_at:'2026-12-17T06:00:05.000Z'};
+    const now=Date.parse('2026-12-17T06:00:10.000Z');
+    expect(getAgentOfficeStatus(makeAgent('analytics'),[task],true,true,now).kind).toBe('paused');
+    expect(getAgentOfficeStatus(makeAgent('analytics'),[task],false,false,now).kind).toBe('stale');
+  });
+
   it('shows standby when no task is active', () => {
     const result = getAgentOfficeStatus(makeAgent('manager'), [], false);
     expect(result).toMatchObject({ kind: 'standby', label: 'STANDBY', moving: false, task: null });
@@ -135,6 +173,9 @@ describe('Live Agent Office accessibility structure', () => {
     expect(markup).toContain('className="office-route-layer"');
     expect(markup).toContain('new ResizeObserver');
     expect(markup).toContain('<animateMotion');
+    expect(markup).toContain('repeatCount="1"');
+    expect(markup).toContain("keyPoints={route.phase==='return'?'1;0':undefined}");
+    expect(markup).toContain("dur={route.phase==='return'?'1.8s':'2.8s'}");
     expect(markup).toContain('syncFresh && !globallyPaused && travelPaths.map');
     expect(markup).toContain('Snapshot is stale; every agent marker and route is frozen until fresh data arrives.');
   });
