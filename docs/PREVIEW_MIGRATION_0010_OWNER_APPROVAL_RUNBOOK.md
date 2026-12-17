@@ -192,3 +192,21 @@ The migration files on integrated candidate commit `12c400d3d116dd90ddebcc7f9d3e
 | 0010_proposal_tax_evidence | `6c66ece7007e3283ccb6b5cadc6769c74d69cc67` | Match |
 
 This check validates repository artifacts only. It did not connect to Cloudflare D1, inspect or change the live Preview ledger, run SQL, deploy a Worker, or authorize either database approval step. Re-fetch and compare the exact migration blobs again immediately before any separately approved Preview write.
+
+
+## Execution status update — 17 December 2026 (supersedes the 16 December preflight)
+
+The dated 16 December preflight and decision above are historical snapshots; they are no longer the current database state.
+
+The owner-approved Preview-only ledger reconciliation and migration 0010 were subsequently completed and independently verified:
+
+- Target: Preview D1 `autonomous-sales-hq-preview`, UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- Ledger: migrations `0001`–`0010` are present with verified Git blob checksums.
+- Schema: `proposals.tax_evidence_ref` exists as `TEXT NOT NULL DEFAULT ''`.
+- Migration row: `0010_proposal_tax_evidence`.
+- Exact migration Git blob SHA: `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
+- Production D1 was not written or migrated.
+
+**Do not execute the SQL writes in the historical procedure again.** In particular, do not repeat the 0002 insert, 0003–0009 checksum updates, 0010 ALTER or 0010 ledger insert. For any later inspection, use read-only schema and ledger queries first. If current state differs from this record, stop and reconcile the evidence before proposing any write.
+
+This completion does not mean the integrated PR #30 Worker has been deployed. Its manual owner-gated Preview workflow is still absent from `main`; integrated Preview deployment and interactive browser QA remain pending. It does not authorize Production migration/deployment, PR merge, agent activation, Cron activation, outbound messaging, CRM mutation or customer contact.
