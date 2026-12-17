@@ -96,3 +96,18 @@ This section supersedes the earlier narrow-window note that no post-deployment s
 - The telemetry checks did not read customer message bodies or contact details in the final report, and did not modify Worker configuration, Production/Preview D1, agents, scheduler rows or customer data. No saved observability queries were present after the dry-run checks.
 
 Direct external access to the Production `/health` URL remains unavailable through the current verification path. Runtime HTTP health is still **unverified**.
+
+
+## Production proposals route/schema compatibility finding — 17 December 2026, 10:35 UTC
+
+This is a read-only source/schema comparison. It distinguishes the Production Worker from the separately named Harbour Table Preview hostname; the Worker script name alone is shared and is not sufficient to attribute a request to Production.
+
+- Cloudflare read-back identifies Production deployment `fba86e98-db68-48c0-87ac-4924181d65f0`, version `227e334e-66fb-4663-9066-0f057461dae4` (version 30), receiving 100% of Production traffic.
+- A read-only download/inspection of the active Production Worker bundle confirms its proposals list SQL contains `ORDER BY p.created_at DESC`; it does not contain the candidate's `ORDER BY p.rowid DESC` and does not reference `p.tax_evidence_ref`.
+- Production D1 UUID `dfbfb388-1e4a-454c-975f-9d66e3dc8428` has migrations `0001`–`0009`. Its `proposals` table has neither `created_at` nor `tax_evidence_ref`.
+- This is a confirmed deployed-code/schema mismatch: the active Production `GET /api/proposals` SQL orders by a column absent from the Production table. If an authenticated owner/admin request reaches this route, the query is expected to fail; no Production route failure is claimed as observed in the current telemetry window.
+- A fresh 24-hour hostname-attributed telemetry query found the sampled `GET /api/proposals` failures on `https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev` only (7 HTTP 500 and 7 status-0 records). The Production hostname filter returned zero sampled fetch records in the same window. Thus the observed failures belong to the older Preview hostname, while the Production source/schema mismatch is a separate latent issue. Status 0 is a telemetry status value, not an HTTP response code.
+- PR #30 candidate code removes the absent `created_at` sort and uses `rowid`, but it selects `p.tax_evidence_ref`. That column is added by migration `0010_proposal_tax_evidence`; Production remains at migration 0009 and does not have it. Migration 0010 was verified on isolated Preview only. The candidate must not be deployed to Production without a separately authorized Production migration and deployment process.
+- No Production D1 write, Production deployment/rollback, Preview deployment, agent activation, task enqueue, customer contact, or application-source change was made during this verification. The only repository change is this audit note on the existing candidate branch.
+
+**Decision:** keep PR #30 Draft/unmerged and keep Production untouched. Preserve the corrected `rowid` query in the candidate, retain Preview-only migration scope, and resolve default-branch owner-gated workflow availability before any integrated Preview dispatch. The Production schema migration and deployment remain outside the existing Preview approval.
