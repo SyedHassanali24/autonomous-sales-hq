@@ -199,3 +199,15 @@ Only when the owner explicitly approves that workflow-only PR merge:
 - Keep the Production workflow undispatched; no Production schema or Worker action is part of this handoff.
 
 **Authorization boundary:** prior approval for the Preview migration/deployment intent does not authorize creating or merging this workflow-only PR, changing `main`, or dispatching a workflow from `main`. A separate explicit owner instruction is required for those repository changes.
+
+
+## Cloudflare Preview CLI/API contract verification — 17 December 2026
+
+The candidate Preview workflow was cross-checked against Cloudflare's current official CLI and API documentation:
+
+- Cloudflare documents `cf previews deploy --preview-name <name>` for CI, confirms that it builds with `isPreview=true`, and documents the JSON fields `preview_id`, `preview_urls`, `deployment_id`, and `deployment_urls`. The workflow uses the explicit stable name `harbour-table-demo` and parses those fields. See [Cloudflare CLI deploy a preview](https://developers.cloudflare.com/cf/projects/) and [cf previews deploy command reference](https://developers.cloudflare.com/api/tooling/previews/deploy/).
+- Cloudflare's Preview Deployment GET response exposes the deployment ID, routable `urls`, an `env` binding map, and a `bindings` array. D1 bindings have type `d1` and canonical `database_id`; `id` is marked deprecated. See [Get Preview Deployment API](https://developers.cloudflare.com/api/workers/previews/deployments/methods/get/).
+- The Preview workflow's binding assertion was hardened to check `APP_ENV` and `ACCESS_AUDIENCE` as `plain_text`, `DB` as `d1`, `ASSETS` as `assets`, and to prefer `DB.database_id` before the deprecated `DB.id`. The exact binding-name allowlist is still enforced.
+- Regression tests also assert that the CLI JSON fields consumed by the workflow match the documented result names.
+
+This validates the documented command and response contract statically. The Preview command has **not** been run against Cloudflare in this audit, and no deployment has been created. The updated workflow/tests are candidate-branch-only and require their new exact-head CI run before they can be considered validated.
