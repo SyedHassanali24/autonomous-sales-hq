@@ -139,8 +139,8 @@ A fresh read-only GitHub check on 17 December 2026 found:
 
 ### Validation snapshot
 
-- PR #30 was open, Draft and unmerged at source head `be701d619b6c47440b44678091e305f5dfbb7ae6`.
-- Exact-head CI run `50008067526` completed successfully before this documentation-only refresh. Re-check CI against the resulting documentation commit before treating the refreshed branch as validated.
+- PR #30 was open, Draft and unmerged at source head `e6900b3e3c1a2cb70b4a1caec411c70280d30e57` (verified 17 December 2026).
+- Exact-head CI run `50043122619` completed successfully on `e6900b3e3c1a2cb70b4a1caec411c70280d30e57` (CI run #737).
 - Browser owner sign-in, non-owner denial, responsive, keyboard, zoom, screen-reader, live network and post-interaction D1 checks remain NOT RUN.
 
 No Production deployment, Production D1 write, agent activation or customer contact is authorized by this status note.
