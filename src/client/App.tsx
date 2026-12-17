@@ -101,9 +101,13 @@ function proposalSnapshot(scopeJson:string):{scope?:string[];exclusions?:string[
   } catch { return {}; }
 }
 
-function newDiscoveryForm() {
+function karachiToday():string {
   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
-  const date=parts.find(part=>part.type==='year')!.value+'-'+parts.find(part=>part.type==='month')!.value+'-'+parts.find(part=>part.type==='day')!.value;
+  return parts.find(part=>part.type==='year')!.value+'-'+parts.find(part=>part.type==='month')!.value+'-'+parts.find(part=>part.type==='day')!.value;
+}
+
+function newDiscoveryForm() {
+  const date=karachiToday();
   return {
     interaction_date:date,
     interaction_type:'in_person',
@@ -828,6 +832,7 @@ export default function App() {
   const myRole=member?.role||'viewer';
   const canManage= myRole==='owner'||myRole==='admin';
   const canManageTeam=myRole==='owner';
+  const discoveryToday=karachiToday();
   const openLeads=businesses.filter(b=>!['won','lost','suppressed'].includes(b.pipeline_stage)).length;
   const filtered=businesses.filter(b=>{
     const q=search.trim().toLowerCase();
@@ -1221,7 +1226,7 @@ export default function App() {
           {['owner','admin','operator'].includes(member?.role||'')&&<form className="detail-form discovery-form" onSubmit={saveDiscovery}>
             <b>Record a completed conversation or visit</b>
             <div className="form-row">
-              <label>Interaction date<input type="date" required value={discoveryForm.interaction_date} onChange={e=>setDiscoveryForm({...discoveryForm,interaction_date:e.target.value})}/></label>
+              <label>Interaction date<input type="date" required max={discoveryToday} value={discoveryForm.interaction_date} onChange={e=>setDiscoveryForm({...discoveryForm,interaction_date:e.target.value,follow_up_on:e.target.value&&discoveryForm.follow_up_on<e.target.value?'':discoveryForm.follow_up_on})}/></label>
               <label>Interaction type<select value={discoveryForm.interaction_type} onChange={e=>setDiscoveryForm({...discoveryForm,interaction_type:e.target.value})}><option value="in_person">In-person meeting</option><option value="inbound">Inbound enquiry</option><option value="referral">Referral introduction</option><option value="video_meeting">Video meeting</option><option value="phone_call">Phone conversation</option></select></label>
             </div>
             <div className="form-row">
@@ -1238,7 +1243,7 @@ export default function App() {
             <label className="discovery-check"><input type="checkbox" checked={discoveryForm.proposal_requested} onChange={e=>setDiscoveryForm({...discoveryForm,proposal_requested:e.target.checked,proposal_request_evidence:e.target.checked?discoveryForm.proposal_request_evidence:''})}/> Customer explicitly asked to receive a proposal</label>
             {discoveryForm.proposal_requested&&<label>Proposal request evidence <textarea rows={2} required minLength={8} maxLength={500} value={discoveryForm.proposal_request_evidence} onChange={e=>setDiscoveryForm({...discoveryForm,proposal_request_evidence:e.target.value})} placeholder="Record what they asked for, when and in which context."/></label>}
             <label>Next step <textarea rows={2} required minLength={3} maxLength={500} value={discoveryForm.next_step} onChange={e=>setDiscoveryForm({...discoveryForm,next_step:e.target.value})} placeholder="What action is agreed, and who owns it?"/></label>
-            <label>Follow-up date<input type="date" value={discoveryForm.follow_up_on} onChange={e=>setDiscoveryForm({...discoveryForm,follow_up_on:e.target.value})}/></label>
+            <label>Follow-up date<input type="date" min={discoveryForm.interaction_date||undefined} value={discoveryForm.follow_up_on} onChange={e=>setDiscoveryForm({...discoveryForm,follow_up_on:e.target.value})}/></label>
             <p className="form-hint">Saving records the meeting only. It does not create a proposal, grant general marketing consent, send email/WhatsApp or activate an agent. Record separate channel-specific permission before any electronic follow-up.</p>
             <button className="secondary-button" disabled={loading}>Save customer discovery</button>
           </form>}

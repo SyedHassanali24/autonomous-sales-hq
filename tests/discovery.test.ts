@@ -28,6 +28,16 @@ describe('customer discovery validation', () => {
     expect(validateDiscoveryInput({ ...validInput, interaction_type: 'cold_email' })).toBeNull();
   });
 
+  it('rejects future interaction dates using the supplied Karachi date', () => {
+    expect(validateDiscoveryInput({ ...validInput, interaction_date: '2026-12-18' }, '2026-12-17')).toBeNull();
+    expect(validateDiscoveryInput({ ...validInput, interaction_date: '2026-12-17', follow_up_on: '2026-12-17' }, '2026-12-17')).toEqual({ ...validInput, interaction_date: '2026-12-17', follow_up_on: '2026-12-17' });
+  });
+
+  it('rejects a follow-up date earlier than the recorded interaction', () => {
+    expect(validateDiscoveryInput({ ...validInput, follow_up_on: '2026-12-14' }, '2026-12-17')).toBeNull();
+    expect(validateDiscoveryInput({ ...validInput, follow_up_on: '2026-12-15' }, '2026-12-17')).toEqual({ ...validInput, follow_up_on: '2026-12-15' });
+  });
+
   it('requires a meaningful confirmed need and next step', () => {
     expect(validateDiscoveryInput({ ...validInput, confirmed_need: 'no' })).toBeNull();
     expect(validateDiscoveryInput({ ...validInput, next_step: '' })).toBeNull();
@@ -51,9 +61,15 @@ describe('customer discovery validation', () => {
 
 describe('customer discovery audit atomicity', () => {
   const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
   const start = worker.indexOf("api.post('/crm/businesses/:id/discoveries'");
   const end = worker.indexOf("api.patch('/crm/businesses/:id'", start);
   const discoveryRoute = worker.slice(start, end);
+
+  it('constrains discovery date inputs in Karachi time', () => {
+    expect(app).toContain('max={discoveryToday}');
+    expect(app).toContain('min={discoveryForm.interaction_date||undefined}');
+  });
 
   it('writes the discovery record, event and audit entry in one conditional D1 batch', () => {
     expect(discoveryRoute).toContain('const discoveryWrites = await c.env.DB.batch([');
