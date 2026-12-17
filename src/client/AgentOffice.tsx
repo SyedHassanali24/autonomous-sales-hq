@@ -73,7 +73,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
   const leftAgents = orderedAgents.slice(0, Math.ceil(orderedAgents.length / 2));
   const rightAgents = orderedAgents.slice(Math.ceil(orderedAgents.length / 2));
 
-  const states = orderedAgents.map((agent) => getAgentOfficeStatus(agent, tasks, globallyPaused));
+  const states = orderedAgents.map((agent) => getAgentOfficeStatus(agent, tasks, globallyPaused, syncFresh));
   const agentIdentity=orderedAgents.map(agent=>agent.id).join('|');
 
   useEffect(()=>{
@@ -84,7 +84,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
       const floorRect=floor.getBoundingClientRect(), hubRect=hub.getBoundingClientRect();
       const next=orderedAgents.flatMap((agent,index)=>{
         const station=stationRefs.current.get(agent.id);
-        if(!station||!getAgentOfficeStatus(agent,tasks,globallyPaused).moving) return [];
+        if(!station||!getAgentOfficeStatus(agent,tasks,globallyPaused,syncFresh).moving) return [];
         const rect=station.getBoundingClientRect();
         const path=buildOfficeTravelPath({x:rect.left-floorRect.left,y:rect.top-floorRect.top,width:rect.width,height:rect.height},{x:hubRect.left-floorRect.left,y:hubRect.top-floorRect.top,width:hubRect.width,height:hubRect.height});
         return [{id:agent.id,name:agent.name,accent:agentAccent(agent.name,index),path}];
@@ -98,15 +98,16 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
     observer?.observe(floor); observer?.observe(hub); stationRefs.current.forEach(node=>observer?.observe(node));
     window.addEventListener('resize',scheduleMeasure);
     return ()=>{if(frame) cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('resize',scheduleMeasure);};
-  },[agentIdentity,tasks,globallyPaused,agents]);
+  },[agentIdentity,tasks,globallyPaused,agents,syncFresh]);
   const working = states.filter((state) => state.kind === 'working').length;
   const queued = states.filter((state) => state.kind === 'queued').length;
   const paused = states.filter((state) => state.kind === 'paused').length;
   const heartbeats = states.filter((state) => state.kind === 'heartbeat').length;
   const blocked = states.filter((state) => state.kind === 'blocked').length;
+  const stale = states.filter((state) => state.kind === 'stale').length;
 
   function renderAgent(agent: AgentOfficeAgent, index: number, side: 'left' | 'right') {
-    const state = getAgentOfficeStatus(agent, tasks, globallyPaused);
+    const state = getAgentOfficeStatus(agent, tasks, globallyPaused, syncFresh);
     const accent = agentAccent(agent.name, index);
     const style = { '--office-accent': accent } as CSSProperties;
 
@@ -143,7 +144,9 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
                   ? state.reason === 'global_pause' ? 'Global safety pause' : 'Role is disabled'
                   : state.kind === 'blocked'
                     ? 'Role/task mismatch · stationary'
-                    : 'At assigned desk'}
+                    : state.kind === 'stale'
+                      ? 'Snapshot expired · marker frozen'
+                      : 'At assigned desk'}
           </span>
           {state.task && <small>{state.task.task_type.replaceAll('_', ' ')}</small>}
         </div>
@@ -169,7 +172,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
 
       <div className="office-floor" ref={floorRef} role="group" aria-label="Shared agent office floor">
         <svg className="office-route-layer" width={floorSize.width} height={floorSize.height} viewBox={`0 0 ${floorSize.width} ${floorSize.height}`} aria-hidden="true">
-          {travelPaths.map(route=><g key={route.id}>
+          {syncFresh && !globallyPaused && travelPaths.map(route=><g key={route.id}>
             <path d={route.path} fill="none" stroke={route.accent} strokeWidth="2" strokeDasharray="5 7" strokeOpacity="0.42" />
             <g className="office-route-traveller">
               <circle r="13" fill={route.accent} fillOpacity="0.20" stroke={route.accent} strokeWidth="1.5" />
@@ -194,6 +197,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
               <div><b>{paused}</b><span>PAUSED</span></div>
               <div><b>{heartbeats}</b><span>HEARTBEATS</span></div>
               <div><b>{blocked}</b><span>BLOCKED</span></div>
+              <div><b>{stale}</b><span>STALE</span></div>
             </div>
             <div className={`office-hub-state ${globallyPaused ? 'is-paused' : ''}`}>
               {globallyPaused ? 'GLOBAL PAUSE IS ON' : 'SCHEDULER MONITORING'}
@@ -201,7 +205,9 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           </div>
           <div className="office-floor-note">
             <span className="office-floor-note-dot" />
-            {working > 0
+            {!syncFresh
+              ? 'Snapshot is stale; every agent marker and route is frozen until fresh data arrives.'
+              : working > 0
               ? 'A role-specific internal task is in progress.'
               : globallyPaused
                 ? 'All agent movement is stopped while the safety pause is active.'
@@ -222,11 +228,12 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         <span><i className="office-legend-dot queued" /> Queued</span>
         <span><i className="office-legend-dot paused" /> Paused</span>
         <span><i className="office-legend-dot blocked" /> Blocked</span>
+        <span><i className="office-legend-dot stale" /> Sync stale</span>
         <span><i className="office-legend-dot standby" /> Standby</span>
       </div>
       <p className="office-footnote">
         Read-only visualization. Movement appears only for a persisted running, role-matched internal task.
-        Dry-run heartbeats remain stationary; paused roles are never animated and no customer-facing activity is implied.
+        Dry-run heartbeats remain stationary; paused roles and stale snapshots are never animated, and no customer-facing activity is implied.
       </p>
     </article>
   );

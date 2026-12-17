@@ -62,11 +62,11 @@ export function buildOfficeTravelPath(station:OfficeRect, hub:OfficeRect):string
   return `M ${sx.toFixed(1)} ${y1.toFixed(1)} C ${sx.toFixed(1)} ${(y1+direction*bend).toFixed(1)}, ${x2.toFixed(1)} ${(y2-direction*bend).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
 }
 export type AgentOfficeState = {
-  kind: 'working' | 'heartbeat' | 'queued' | 'paused' | 'blocked' | 'standby';
-  label: 'WORKING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'BLOCKED' | 'STANDBY';
+  kind: 'working' | 'heartbeat' | 'queued' | 'paused' | 'blocked' | 'standby' | 'stale';
+  label: 'WORKING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'BLOCKED' | 'STANDBY' | 'SYNC STALE';
   moving: boolean;
   task: AgentOfficeTask | null;
-  reason: 'global_pause' | 'agent_disabled' | 'task_role_mismatch' | null;
+  reason: 'global_pause' | 'agent_disabled' | 'task_role_mismatch' | 'stale_snapshot' | null;
 };
 
 /**
@@ -78,7 +78,12 @@ export function getAgentOfficeStatus(
   agent: AgentOfficeAgent,
   tasks: AgentOfficeTask[],
   globallyPaused: boolean,
+  snapshotFresh = true,
 ): AgentOfficeState {
+  if (!snapshotFresh) {
+    return { kind: 'stale', label: 'SYNC STALE', moving: false, task: null, reason: 'stale_snapshot' };
+  }
+
   const ownTasks = tasks.filter((task) => task.agent_id === agent.id);
   const runningTask = ownTasks.find((task) => task.status === 'running') ?? null;
   const queuedTask = ownTasks.find((task) => task.status === 'queued') ?? null;

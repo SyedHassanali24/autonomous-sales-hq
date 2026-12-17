@@ -25,6 +25,11 @@ const makeTask = (agentId: string, status: string, taskType = 'dry_run'): AgentO
 });
 
 describe('Live Agent Office role-aware status model', () => {
+  it('freezes persisted running work when the snapshot is stale', () => {
+    const result = getAgentOfficeStatus(makeAgent('analytics'), [makeTask('agent-1', 'running', 'beacon_snapshot')], false, false);
+    expect(result).toMatchObject({ kind: 'stale', label: 'SYNC STALE', moving: false, task: null, reason: 'stale_snapshot' });
+  });
+
   it('keeps disabled agents paused and stationary', () => {
     const result = getAgentOfficeStatus({ ...makeAgent('analytics'), enabled: 0, status: 'paused' }, [makeTask('agent-1', 'running', 'beacon_snapshot')], false);
     expect(result).toMatchObject({ kind: 'paused', label: 'PAUSED', moving: false, reason: 'agent_disabled' });
@@ -130,6 +135,8 @@ describe('Live Agent Office accessibility structure', () => {
     expect(markup).toContain('className="office-route-layer"');
     expect(markup).toContain('new ResizeObserver');
     expect(markup).toContain('<animateMotion');
+    expect(markup).toContain('syncFresh && !globallyPaused && travelPaths.map');
+    expect(markup).toContain('Snapshot is stale; every agent marker and route is frozen until fresh data arrives.');
   });
 
   it('announces sync freshness without repeatedly announcing the whole floor', () => {
