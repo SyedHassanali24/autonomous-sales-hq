@@ -59,7 +59,7 @@ A conversation is **not** a proposal request unless the customer/authorized deci
 
 ### Permission before follow-up
 
-Ask separately whether the customer agrees to follow-up, and record the exact channel (for example, WhatsApp or email), purpose, date/time and evidence in the CRM. Permission for one channel or purpose does not authorize another. If permission is declined or unclear, do not send a follow-up message. A public business contact detail alone is not permission.
+Ask separately whether the customer agrees to follow-up, and record the exact channel (for example, WhatsApp or email), purpose, date/time and evidence in the CRM. Permission for one channel or purpose does not authorize another. If permission is declined or unclear, do not send a follow-up message. A public business contact detail alone is not permission. For the existing 16 source rows, use the [Source Evidence Review Runbook](SOURCE_EVIDENCE_REVIEW_RUNBOOK_2026-12-17.md) before changing any source status. It separates individual claim review from source-provider registry approval and identifies two CSV-import provenance rows that must not be treated as independent business evidence.
 
 ### Save the discovery record
 
