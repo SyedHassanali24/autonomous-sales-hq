@@ -1181,7 +1181,7 @@ api.post('/compliance/privacy/deletion-preview', async (c) => {
     db.prepare('SELECT COUNT(*) AS total FROM proposals WHERE business_id=?').bind(businessId).first<{total:number}>(),
     db.prepare('SELECT COUNT(*) AS total FROM deals WHERE business_id=?').bind(businessId).first<{total:number}>(),
     db.prepare('SELECT COUNT(*) AS total FROM campaign_leads WHERE business_id=?').bind(businessId).first<{total:number}>(),
-    db.prepare('SELECT COUNT(DISTINCT import_batch_id) AS total FROM businesses WHERE id=? AND import_batch_id IS NOT NULL').bind(businessId).first<{total:number}>(),
+    db.prepare('SELECT COUNT(DISTINCT lib.id) AS total FROM lead_import_batches lib JOIN businesses b ON b.import_batch_id=lib.id WHERE b.id=?').bind(businessId).first<{total:number}>(),
   ]);
   const counts={
     contacts:contacts?.total||0,contact_permissions:permissions?.total||0,sources:sources?.total||0,
