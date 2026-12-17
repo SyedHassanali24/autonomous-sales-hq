@@ -18,6 +18,8 @@ Complete these before promising a deliverable or sending a quote:
 2. Confirm ownership and access for the agency email, phone/WhatsApp and public website/domain. Do not publish unverified details as verified.
 3. Have the service-tax classification and invoice treatment checked for the actual service mix. Until then, do not state a tax rate, tax exemption or tax-inclusive amount.
 4. Finalize the Restaurant Digital Starter scope, price, delivery window, revision limit, support period, customer inputs, payment milestones, exclusions and cancellation/refund terms.
+
+For the tax discussion, use the [Owner Approval Checklist — preliminary SRB Rule 42I research](RESTAURANT_OFFER_APPROVAL_CHECKLIST.md#6a-preliminary-sindh-revenue-board-classification-research). It is only a research aid: the 15% standard rate / possible 3% Form S option applies only if the actual service and CPC classification qualify. The normal FY 2026–27 election window has passed; the first-time-activity timing needs written adviser/SRB confirmation. Do not quote a rate, apply for an election or commence a taxable service on the basis of this note alone.
 5. Confirm available delivery capacity and who will do design, development, testing, client review and handover.
 
 **Owner decision gate:** activate the relevant service and publish the package only after the above are approved. Until then, the CRM and proposal desk must continue to show the package as draft.
