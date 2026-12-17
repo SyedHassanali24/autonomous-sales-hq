@@ -32,7 +32,7 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).not.toMatch(/cf\s+deploy\s+--prebuilt(\s|$)/m);
   });
   it('requires the exact current PR #30 source commit and checks it before checkout', () => {
-    expect(triggerBlock).toMatch(/source_commit:[\s\\S]*?required:\s*true[\s\\S]*?type:\s*string/);
+    expect(triggerBlock).toMatch(/source_commit:[\s\S]*?required:\s*true[\s\S]*?type:\s*string/);
     expect(previewWorkflow).toContain('pull-requests: read');
     expect(previewWorkflow).toContain('/pulls/30');
     expect(previewWorkflow).toContain('.head.sha == $commit');
