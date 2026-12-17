@@ -8,6 +8,10 @@ on:
         description: "Approved integrated Preview release reference"
         required: true
         type: string
+      source_commit:
+        description: "Exact current PR #30 head SHA to build and deploy to Preview"
+        required: true
+        type: string
       preview_ledger_reconciled:
         description: "I verified Preview migration ledger checksums 0002–0009 against the approved migration artifacts."
         required: true
@@ -26,6 +30,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: autonomous-sales-hq-harbour-table-preview
@@ -40,10 +45,13 @@ jobs:
     env:
       CF_SEND_TELEMETRY: "false"
     steps:
-      - name: Verify release reference
+      - name: Verify release reference and exact PR #30 candidate
         env:
           RELEASE_REFERENCE: ${{ inputs.release_reference }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           if [ -z "$(printf '%s' "$RELEASE_REFERENCE" | tr -d '[:space:]')" ]; then
             echo "::error::An approved integrated Preview release reference is required."
             exit 1
@@ -52,15 +60,52 @@ jobs:
             echo "::error::Release reference must be 200 characters or fewer."
             exit 1
           fi
-          printf 'Approved integrated Preview reference: %s\n' "$RELEASE_REFERENCE"
-      - name: Checkout
+          if ! [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::source_commit must be a full 40-character Git SHA."
+            exit 1
+          fi
+
+          pr_json="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/30")"
+
+          jq -e --arg commit "$SOURCE_COMMIT" '
+            .state == "open" and
+            .merged == false and
+            .base.ref == "main" and
+            .head.ref == "integration/sales-hq-owner-review-candidate" and
+            .head.sha == $commit and
+            (.head.repo.full_name // "") == .base.repo.full_name
+          ' <<< "$pr_json" > /dev/null
+          printf 'Verified PR #30 candidate: %s\n' "$SOURCE_COMMIT"
+          printf 'Approved release reference: %s\n' "$RELEASE_REFERENCE"
+
+      - name: Checkout exact integrated PR candidate
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_commit }}
+
+      - name: Verify checkout matches approved candidate
+        env:
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$SOURCE_COMMIT" ]; then
+            echo "::error::Checked-out source does not match the approved PR candidate."
+            exit 1
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22.23.0
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
       - name: Verify Cloudflare token exists
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -69,13 +114,137 @@ jobs:
             echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret."
             exit 1
           fi
+
+      - name: Verify Preview-only build configuration
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const source = readFileSync('cloudflare.config.ts', 'utf8');
+          const required = [
+            "const PREVIEW_DATABASE_ID = '5498bec6-1d49-4ce7-89c5-f61761670ad2'",
+            "const PREVIEW_ACCESS_AUDIENCE = '3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b'",
+            "triggers: isPreview ? [] : [triggers.scheduled",
+            "id: isPreview ? PREVIEW_DATABASE_ID : PRODUCTION_DATABASE_ID",
+            "APP_ENV: bindings.text(isPreview ? 'preview' : 'production')",
+            "ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_ACCESS_AUDIENCE : PRODUCTION_ACCESS_AUDIENCE)"
+          ];
+          const missing = required.filter((item) => !source.includes(item));
+          if (missing.length) {
+            console.error('Preview isolation configuration is incomplete:', missing);
+            process.exit(1);
+          }
+          console.log('Preview D1, Access audience, APP_ENV and no-Cron source configuration verified.');
+          NODE
+
       - name: Type-check and generate Cloudflare binding types
         run: npm run typecheck
+
       - name: Run unit tests
         run: npm test
+
       - name: Build Cloudflare output
         run: npm run build
+
       - name: Deploy isolated Worker Preview only
-        run: npx cf previews deploy --preview-name harbour-table-demo
+        id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx cf previews deploy --preview-name harbour-table-demo > "$RUNNER_TEMP/preview-deploy.json"
+          cat "$RUNNER_TEMP/preview-deploy.json"
+          jq -e '.preview_name == "harbour-table-demo"' "$RUNNER_TEMP/preview-deploy.json" > /dev/null
+          preview_id="$(jq -er '.preview_id' "$RUNNER_TEMP/preview-deploy.json")"
+          preview_url="$(jq -er '.preview_urls[0]' "$RUNNER_TEMP/preview-deploy.json")"
+          deployment_id="$(jq -er '.deployment_id' "$RUNNER_TEMP/preview-deploy.json")"
+          deployment_url="$(jq -er '.deployment_urls[0]' "$RUNNER_TEMP/preview-deploy.json")"
+          {
+            echo "preview_id=$preview_id"
+            echo "preview_url=$preview_url"
+            echo "deployment_id=$deployment_id"
+            echo "deployment_url=$deployment_url"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify deployed Preview identity and bindings through Cloudflare API
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: eb104cb2498331e8ace489bbf746dc15
+          PREVIEW_ID: ${{ steps.deploy.outputs.preview_id }}
+          DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment_url }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/workers/autonomous-sales-hq/previews/$PREVIEW_ID/deployments/$DEPLOYMENT_ID")"
+          jq -e \
+            --arg commit "$SOURCE_COMMIT" \
+            --arg deployment "$DEPLOYMENT_ID" \
+            --arg deployment_url "$DEPLOYMENT_URL" \
+            --arg d1 "5498bec6-1d49-4ce7-89c5-f61761670ad2" \
+            --arg audience "3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b" '
+              .success == true and
+              .result.id == $deployment and
+              .result.annotations["workers/commit_sha"] == $commit and
+              .result.env.APP_ENV.text == "preview" and
+              ((.result.env.DB.id // .result.env.DB.database_id) == $d1) and
+              .result.env.ACCESS_AUDIENCE.text == $audience and
+              ((.result.urls // []) | index($deployment_url)) != null and
+              ([.result.env | keys[]] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB"]
+            ' <<< "$response" > /dev/null
+          echo "Cloudflare confirms the exact source commit, Preview D1, APP_ENV, Access audience and expected bindings."
+
+      - name: Probe unauthenticated Preview health endpoint
+        id: health
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --max-time 20 \
+            --output "$RUNNER_TEMP/preview-health.json" \
+            --write-out '%{http_code}' \
+            "$PREVIEW_URL/api/health")"
+          case "$status" in
+            200)
+              jq -e '
+                .app == "Autonomous Sales HQ" and
+                .environment == "preview" and
+                .outbound == "paused" and
+                .agents == "disabled"
+              ' "$RUNNER_TEMP/preview-health.json" > /dev/null
+              result="passed"
+              echo "Preview /api/health returned the expected preview-safe payload."
+              ;;
+            301|302|303|307|308|401|403)
+              result="access-gated"
+              echo "::notice::Preview health probe reached an Access challenge/deny. Complete the owner-authenticated browser health check."
+              ;;
+            *)
+              echo "::error::Unexpected Preview health status: $status"
+              cat "$RUNNER_TEMP/preview-health.json"
+              exit 1
+              ;;
+          esac
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          echo "http_status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Record Preview deployment verification
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment_url }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          HEALTH_RESULT: ${{ steps.health.outputs.result }}
+          HEALTH_STATUS: ${{ steps.health.outputs.http_status }}
+        run: |
+          {
+            echo "## Integrated Preview deployment"
+            echo
+            echo "- Source commit: `$SOURCE_COMMIT`"
+            echo "- Stable Preview URL: $PREVIEW_URL"
+            echo "- Unique deployment URL: $DEPLOYMENT_URL"
+            echo "- Health probe: $HEALTH_RESULT (HTTP $HEALTH_STATUS)"
+            echo "- Preview D1 and Access bindings: verified through Cloudflare API"
+            echo "- Production, agents and outbound customer contact: not changed"
+          } >> "$GITHUB_STEP_SUMMARY"

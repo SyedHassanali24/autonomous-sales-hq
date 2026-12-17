@@ -90,28 +90,59 @@ Cloudflare API readback of the named native Preview confirms:
 This still does not verify actual browser sign-in, non-owner denial, viewport behavior, keyboard/screen-reader behavior or browser network activity. Keep those manual rows NOT RUN until evidence exists.
 
 
-## Current integrated candidate — Preview schema and deployment gate, 16 December 2026
+## Current verified integrated candidate — 17 December 2026
 
-The current integrated candidate is draft PR #30 on integration/sales-hq-owner-review-candidate. The latest application/test head 32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c passed CI #479 with 31 test files / 175 tests, Worker type-check and Cloudflare build. The manual owner-gated Preview workflow and tests passed CI #471/#472. First-visit field card and playbook link passed CI #483/#484. Current docs head 4a3844673c1b9a0a412eafd4d2329369782efced passed CI #484 with 31 test files / 175 tests.
+PR #30 remains open, draft and unmerged on `integration/sales-hq-owner-review-candidate`.
+Current head: `1b76d9c231039e68ada83cac810338766ecf986e`.
+Exact-head CI run [#50004839225](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50004839225) completed successfully.
 
-### Preview D1 read-only findings
+### Preview D1 — independently verified
 
-Preview D1 UUID: 5498bec6-1d49-4ce7-89c5-f61761670ad2.
+- Target: `autonomous-sales-hq-preview`, UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- Migration ledger contains all 10 rows, 0001–0010, with verified Git blob checksums.
+- `proposals.tax_evidence_ref` exists as `TEXT NOT NULL DEFAULT ''`.
+- Migration 0010 checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
+- No Production D1 write or migration was performed.
 
-- Schema objects sampled for migrations 0003–0009 exist.
-- schema_migrations has 0001_initial but is missing 0002_migration_tracking.
-- Rows 0003–0009 exist with literal pending checksums.
-- proposals.tax_evidence_ref and migration 0010 ledger row are absent.
-- Production D1 separately contains the 0002 row and actual migration hashes for 0003–0009. These match current Git blob SHAs.
-- All preflight queries were read-only; zero rows were written.
+### Current Cloudflare Preview — not yet integrated
 
-### Required owner-gated sequence
+The latest named Preview deployment is still Preview #5, source commit
+`44565cac56fd22c2099d9d579de54b7ee0fc1977`, not the current PR #30 head.
+Its stable URL remains
+`https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`.
 
-1. Obtain explicit approval to reconcile the Preview ledger: insert the missing 0002 row using its verified Git blob SHA; conditionally update the seven 0003–0009 pending hashes to their verified Git blob SHAs. Verify all eight rows independently.
-2. Obtain separate explicit approval to apply migration 0010's one-column tax_evidence_ref alteration and exact checksum ledger row. Re-read the migration file SHA immediately before the operation.
-3. Verify the column and 0010 ledger row read-only.
-4. Obtain separate explicit approval for integrated Preview deployment.
-5. Dispatch the new .github/workflows/preview-harbour-table.yml manually from main, as the owner account, with release reference and all three attestations true: preview_ledger_reconciled, preview_migration_0010_applied, preview_deploy_approved. The workflow has no push trigger and performs no D1 migrations.
-6. Complete real browser QA: owner login, non-owner denial, end-to-end flows, responsive, keyboard, zoom, screen-reader and network checks.
+Cloudflare API read-back confirms Preview #5 uses:
+- `APP_ENV=preview`;
+- dedicated Preview D1 UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`;
+- the dedicated Preview Access audience;
+- `/api/*` Worker-first asset routing.
 
-No step in this sequence is authorized by a generic continue. No Preview or production D1 write, migration, integrated Preview deployment, PR merge, or production deployment has occurred. Live Agent Office UI remains deferred and all agent/outbound controls remain paused.
+The separate Access application is configured for the `preview_worker` destination with one Allow policy limited to the workspace owner identity. This confirms configuration, not an interactive owner login or non-owner denial. Browser QA remains NOT RUN. The Preview health URL could not be reached from this execution environment; no runtime health result is claimed.
+
+The parent Worker script still has its Production D1 binding and 15-minute schedule. Those are Production script settings and must not be confused with Preview #5's Preview D1 binding. The integrated Preview source configuration sets `triggers: isPreview ? []`; the deployment verification workflow now checks this source invariant before deploying.
+
+### Deployment workflow correction and current blocker
+
+The owner-gated workflow is present on the PR #30 feature branch but absent from `main`. GitHub therefore cannot dispatch it from the default branch yet. No deployment has been run.
+
+The workflow now requires:
+1. A release reference and exact `source_commit`.
+2. The three explicit attestations: Preview ledger reconciled, migration 0010 applied, and Preview deployment approved.
+3. Dispatch by the owner account from `main`.
+4. A live PR #30 API check confirming the supplied source SHA is still the open PR head.
+5. Checkout and build of that exact PR commit (not `main`).
+6. Post-deploy Cloudflare API checks for commit SHA, Preview D1, `APP_ENV`, Access audience, deployment URL and the exact Preview bindings.
+7. A safe GET probe of `/api/health`; an Access challenge is reported separately and still requires owner-authenticated browser verification.
+
+This workflow performs no D1 migrations and runs only `cf previews deploy`. It contains no Production deploy command.
+
+A separate owner-controlled change must make this workflow available on `main`. PR #30 must remain unmerged. No Production deployment, Production database mutation, agent activation, scheduled Preview job, or customer contact is authorized or performed.
+
+### Remaining QA after deployment
+
+- Verify the exact deployed source SHA and Preview D1/API bindings.
+- Complete owner sign-in and non-owner denial tests.
+- Verify desktop, tablet and mobile layouts.
+- Complete keyboard, 200% zoom and screen-reader checks.
+- Inspect browser network activity and verify there are no unexpected external calls or writes.
+- Re-audit Preview D1 after interactive tests; keep all test data synthetic.
