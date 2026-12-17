@@ -18,22 +18,23 @@
 - The latest main commit's CI and Deploy to Cloudflare workflows both completed successfully on 2026-12-15.
 - All agents remain disabled and global outbound remains paused.
 
-This confirms that the dashboard foundation is deployed and protected. It does **not** mean the first-sale workflow is complete or that automated outreach is enabled.
+This confirms that the dashboard foundation is deployed behind its Access policy. It does **not** mean the GitHub `main` branch is protected, the first-sale workflow is complete, or automated outreach is enabled.
 
-## GitHub deployment workflow
+## GitHub deployment workflow — PR #30 candidate only (not active on `main`)
 
-1. Open the repository's GitHub Actions tab.
-2. Select `Deploy to Cloudflare`.
-3. Use **Run workflow** and select the `main` branch only.
-4. Supply the required `release_reference` (approved PR or change reference).
-5. Set `owner_approved` to true only after the owner has explicitly authorized this exact production release.
-6. Set `production_schema_verified` to true only after checking that the live production D1 schema and application migration ledger match the Worker version being released. For a release with no schema changes, verify and record that no unapplied migration is required.
-7. Confirm type-check, tests, build, dry run and deployment all pass.
-8. Verify the production Worker URL, owner-only sign-in and relevant read-only health checks after deployment.
+The following steps describe only the hardened candidate workflow on PR #30. They are **not usable on `main` yet** because the default branch still has the older push-triggered Production workflow and does not define these inputs.
 
-Deployment is manual by design. Routine pushes to `main` do not publish production. A dispatch from a feature branch is skipped. The job also skips unless the dispatch is from the repository owner GitHub account (`SyedHassanali24`), the original run actor and triggering actor are both that account, and both owner and production-schema attestations are true. This blocks another repository collaborator from dispatching or re-running the production release workflow. It also rejects a blank or overlong release reference.
+1. After an approved safety change is merged to `main`, open the repository's GitHub Actions tab.
+2. Select `Deploy to Cloudflare` and use **Run workflow** on `main` only.
+3. Supply the required `release_reference` (approved PR or change reference).
+4. Set `owner_approved` to true only after the owner has explicitly authorized this exact Production release.
+5. Set `production_schema_verified` to true only after checking that the live Production D1 schema and application migration ledger match the Worker version being released.
+6. Confirm type-check, tests, build, dry run and deployment all pass.
+7. Verify the Production Worker URL, owner-only sign-in and relevant read-only health checks after deployment.
 
-The actor guard checks the GitHub login string, not the human's identity, device security or approval intent. Protect the owner GitHub account with strong authentication and keep repository Actions permissions restricted. The inputs remain explicit operator attestations, not automated D1 verification: the workflow does not query D1 or independently prove that the linked release reference is approved. The actual owner approval and D1 preflight must be completed before dispatch; the checkbox inputs do not replace those controls. Do not use this production workflow to create previews; previews require a separately named Worker and isolated D1 database.
+In the PR #30 candidate, deployment is manual-only. Routine pushes do not publish Production; dispatch from a feature branch is skipped. The job also skips unless the dispatch and re-run actors are both `SyedHassanali24` and both owner/schema attestations are true. It rejects blank or overlong release references. These safeguards are candidate-branch code, not the current `main` configuration.
+
+The actor guard checks a GitHub login string, not the human's identity, device security or approval intent. Protect the owner GitHub account with strong authentication and restrict repository Actions permissions. The input attestations are not automated D1 verification: the workflow does not query D1 or independently prove that the linked release is approved. Complete the actual owner approval and D1 preflight before dispatch. Do not use this Production workflow to create Previews; those require a separately named Worker and isolated D1 database.
 
 ## Database migration release procedure
 
