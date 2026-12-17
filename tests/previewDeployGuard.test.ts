@@ -31,4 +31,30 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).not.toMatch(/d1\s+migrations\s+apply/i);
     expect(previewWorkflow).not.toMatch(/cf\s+deploy\s+--prebuilt(\s|$)/m);
   });
+  it('requires the exact current PR #30 source commit and checks it before checkout', () => {
+    expect(triggerBlock).toMatch(/source_commit:[\\s\\S]*?required:\\s*true[\\s\\S]*?type:\\s*string/);
+    expect(previewWorkflow).toContain('pull-requests: read');
+    expect(previewWorkflow).toContain('/pulls/30');
+    expect(previewWorkflow).toContain('.head.sha == $commit');
+    expect(previewWorkflow).toContain('ref: ${{ inputs.source_commit }}');
+    expect(previewWorkflow).toContain('git rev-parse HEAD');
+  });
+
+  it('verifies Preview deployment commit, D1, APP_ENV, Access audience and binding allowlist', () => {
+    expect(previewWorkflow).toContain('/deployments/$DEPLOYMENT_ID');
+    expect(previewWorkflow).toContain('workers/commit_sha');
+    expect(previewWorkflow).toContain('5498bec6-1d49-4ce7-89c5-f61761670ad2');
+    expect(previewWorkflow).toContain('3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b');
+    expect(previewWorkflow).toContain('APP_ENV.text == "preview"');
+    expect(previewWorkflow).toContain('["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB"]');
+  });
+
+  it('probes the read-only Preview health endpoint and distinguishes Access challenges', () => {
+    expect(previewWorkflow).toContain('$PREVIEW_URL/api/health');
+    expect(previewWorkflow).toContain('.environment == "preview"');
+    expect(previewWorkflow).toContain('.outbound == "paused"');
+    expect(previewWorkflow).toContain('.agents == "disabled"');
+    expect(previewWorkflow).toContain('result="access-gated"');
+  });
+
 });
