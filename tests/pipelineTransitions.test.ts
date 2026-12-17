@@ -36,7 +36,7 @@ describe('evidence-backed pipeline stage transitions',()=>{
 
   it('keeps special stages tied to their evidence-backed server workflows and disables manual UI options',()=>{
     const acceptanceStart=worker.indexOf("api.post('/crm/businesses/:id/deals'");
-    const paymentStart=worker.indexOf("api.post('/deals/:id/verify-payment'");
+    const paymentStart=worker.indexOf("api.post('/crm/deals/:id/verify-payment'");
     const acceptance=worker.slice(acceptanceStart,paymentStart);
     const paymentEnd=worker.indexOf("api.get('/services/:id/packages'",paymentStart);
     const payment=worker.slice(paymentStart,paymentEnd);
