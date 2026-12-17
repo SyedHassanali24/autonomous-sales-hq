@@ -35,6 +35,28 @@ describe('read-only customer data deletion preview',()=>{
     expect(route).toContain('substring matching can produce false positives');
     expect(route).not.toContain('DELETE FROM'); expect(route).not.toContain('UPDATE '); expect(route).not.toContain('INSERT INTO');
   });
+  it('checks Owner authorization and business existence before running count queries',()=>{
+    const ownerCheck=route.indexOf("actor.role!=='owner'");
+    const bodyRead=route.indexOf('readJsonObject');
+    const businessLookup=route.indexOf('SELECT id,name FROM businesses WHERE id=?');
+    const countsStart=route.indexOf('Promise.all');
+    expect(ownerCheck).toBeGreaterThanOrEqual(0);
+    expect(ownerCheck).toBeLessThan(bodyRead);
+    expect(bodyRead).toBeLessThan(businessLookup);
+    expect(businessLookup).toBeLessThan(countsStart);
+    expect(route).toContain("if(!business) return c.json({error:'BUSINESS_NOT_FOUND'},404)");
+  });
+  it('uses parameter binding for every business-specific count and never interpolates identifiers into SQL',()=>{
+    const countQueries=route.split('db.prepare(').slice(1);
+    expect(countQueries).toHaveLength(16);
+    for(const query of countQueries) {
+      expect(query).toContain('.bind(');
+      expect(query).toContain('.first<');
+      expect(query).not.toMatch(/\$\{businessId\}/);
+    }
+    expect(route).toContain("entity_type='business' AND entity_id=?");
+    expect(route).toContain('WHERE b.id=?');
+  });
   it('exposes a clear Owner-only preview UI and states that no data was deleted',()=>{
     expect(app).toContain('/compliance/privacy/deletion-preview');
     expect(app).toContain('Retention & deletion review');
