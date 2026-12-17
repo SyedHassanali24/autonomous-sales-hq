@@ -205,7 +205,7 @@ jobs:
           status="$(curl --silent --show-error --max-time 20 \
             --output "$RUNNER_TEMP/preview-health.json" \
             --write-out '%{http_code}' \
-            "$PREVIEW_URL/api/health")"
+            "$PREVIEW_URL/health")"
           case "$status" in
             200)
               jq -e '
