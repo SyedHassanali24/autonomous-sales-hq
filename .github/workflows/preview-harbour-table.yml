@@ -188,9 +188,13 @@ jobs:
               .success == true and
               .result.id == $deployment and
               .result.annotations["workers/commit_sha"] == $commit and
+              .result.env.APP_ENV.type == "plain_text" and
               .result.env.APP_ENV.text == "preview" and
-              ((.result.env.DB.id // .result.env.DB.database_id) == $d1) and
+              .result.env.DB.type == "d1" and
+              ((.result.env.DB.database_id // .result.env.DB.id) == $d1) and
+              .result.env.ACCESS_AUDIENCE.type == "plain_text" and
               .result.env.ACCESS_AUDIENCE.text == $audience and
+              .result.env.ASSETS.type == "assets" and
               ((.result.urls // []) | index($deployment_url)) != null and
               ([.result.env | keys[]] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB"]
             ' <<< "$response" > /dev/null
