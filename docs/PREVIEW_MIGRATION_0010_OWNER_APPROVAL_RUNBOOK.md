@@ -5,7 +5,7 @@
 > **Do not execute the historical SQL below again.** In particular, do not repeat the 0002 ledger insert, 0003–0009 checksum updates, 0010 ALTER, or 0010 ledger insert. The SQL and approval checklist are retained for audit/history only. The current integrated PR #30 Worker is still **not deployed** to Preview; its manual owner-gated workflow is absent from `main`. This completed migration record does not authorize PR merge, Production deployment, agent activation, or customer contact.
 
 
-**Status:** PREPARED ONLY — NOT APPROVED, NOT EXECUTED  
+**Historical status (16 December 2026; superseded by the current verified status above):** PREPARED ONLY — NOT APPROVED, NOT EXECUTED  
 **Date checked:** 16 December 2026  
 **Applies only to:** the isolated Cloudflare D1 database named `autonomous-sales-hq-preview`  
 **Preview D1 UUID:** `5498bec6-1d49-4ce7-89c5-f61761670ad2`  
