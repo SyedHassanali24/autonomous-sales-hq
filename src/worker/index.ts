@@ -4,7 +4,7 @@ import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxReview } from '../shared/proposals';
 import { validateAgencyIdentityAttestation } from '../shared/agencyIdentity';
-import { validateManualPipelineTransition } from '../shared/pipeline';
+import { validateInitialPipelineStage, validateManualPipelineTransition } from '../shared/pipeline';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
 import { hasCompleteLeadEvidence } from '../shared/scoring';
 import { getScheduledAgentTaskType, isAllowedAgentTask } from '../shared/taskPolicy';
@@ -623,7 +623,11 @@ api.post('/crm/businesses', async (c) => {
     "SELECT id FROM businesses WHERE (domain IS NOT NULL AND ? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?) LIMIT 1",
   ).bind(website.domain, website.domain, normalized, city, country).first<{id:string}>();
   if (duplicate) return c.json({ error: 'POSSIBLE_DUPLICATE', existing_id: duplicate.id }, 409);
-  const stage = typeof body.pipeline_stage === 'string' && stages.has(body.pipeline_stage) ? body.pipeline_stage : 'new';
+  if (!validateInitialPipelineStage(body.pipeline_stage)) return c.json({
+    error:'INITIAL_PIPELINE_STAGE_MUST_BE_NEW',
+    message:'Every new business starts in New. Proposal and Won are assigned only by their evidence-backed workflows.',
+  },400);
+  const stage = 'new';
   const priority = typeof body.priority === 'string' && priorities.has(body.priority) ? body.priority : 'low';
   const id = crypto.randomUUID();
   let businessWrites;

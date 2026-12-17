@@ -1,12 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { validateManualPipelineTransition } from '../src/shared/pipeline';
+import { validateInitialPipelineStage, validateManualPipelineTransition } from '../src/shared/pipeline';
 
 const stages=new Set(['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed']);
 const worker=readFileSync(new URL('../src/worker/index.ts',import.meta.url),'utf8');
 const app=readFileSync(new URL('../src/client/App.tsx',import.meta.url),'utf8');
 
 describe('evidence-backed pipeline stage transitions',()=>{
+  it('starts new business records in New and refuses client-supplied lifecycle stages',()=>{
+    expect(validateInitialPipelineStage(undefined)).toBe(true);
+    expect(validateInitialPipelineStage(null)).toBe(true);
+    expect(validateInitialPipelineStage('new')).toBe(true);
+    for(const stage of ['researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed']) {
+      expect(validateInitialPipelineStage(stage)).toBe(false);
+    }
+  });
+
   it('allows ordinary manual progress and a no-op on the same stage',()=>{
     expect(validateManualPipelineTransition('new','researched',stages)).toBeNull();
     expect(validateManualPipelineTransition('interested','interested',stages)).toBeNull();
@@ -46,5 +55,11 @@ describe('evidence-backed pipeline stage transitions',()=>{
     expect(payment).toContain('owner_confirmed_payment_cleared');
     expect(app).toContain("disabled={['proposal','won'].includes(s)&&s!==b.pipeline_stage}");
     expect(app).toContain("['proposal','won'].includes(b.pipeline_stage)");
+    const createStart=worker.indexOf("api.post('/crm/businesses'");
+    const createEnd=worker.indexOf("api.get('/crm/messages/:messageId/echo-draft'",createStart);
+    const create=worker.slice(createStart,createEnd);
+    expect(create).toContain('validateInitialPipelineStage(body.pipeline_stage)');
+    expect(create).toContain("const stage = 'new'");
+    expect(create).toContain('INITIAL_PIPELINE_STAGE_MUST_BE_NEW');
   });
 });

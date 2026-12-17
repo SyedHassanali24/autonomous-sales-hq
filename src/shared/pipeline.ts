@@ -20,3 +20,8 @@ export function validateManualPipelineTransition(
   if (nextStage === 'won') return 'PAYMENT_VERIFICATION_REQUIRED';
   return null;
 }
+
+/** A new CRM record always begins in New; lifecycle stages require later evidence. */
+export function validateInitialPipelineStage(value: unknown): boolean {
+  return value === undefined || value === null || value === 'new';
+}
