@@ -22,9 +22,27 @@ function parseRecords(input: string): string[][] {
   let record: string[] = [];
   let cell = '';
   let quoted = false;
+  let quoteClosed = false;
 
   for (let index = 0; index < input.length; index++) {
     const char = input[index];
+    if (quoteClosed) {
+      if (char === ',') {
+        record.push(cell);
+        cell = '';
+        quoteClosed = false;
+      } else if (char === '\n' || (char === '\r' && input[index + 1] === '\n')) {
+        record.push(cell);
+        if (record.some(value => value.trim() !== '')) records.push(record);
+        record = [];
+        cell = '';
+        quoteClosed = false;
+        if (char === '\r') index++;
+      } else {
+        throw new Error('CSV_INVALID_QUOTE');
+      }
+      continue;
+    }
     if (quoted) {
       if (char === '"') {
         if (input[index + 1] === '"') {
@@ -32,6 +50,7 @@ function parseRecords(input: string): string[][] {
           index++;
         } else {
           quoted = false;
+          quoteClosed = true;
         }
       } else {
         cell += char;
