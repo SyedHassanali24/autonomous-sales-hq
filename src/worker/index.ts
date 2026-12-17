@@ -2192,7 +2192,8 @@ api.patch('/agents/:id', async (c) => {
 });
 
 api.get('/tasks', async (c) => {
-  const limit=Math.max(1,Math.min(100,Number(c.req.query('limit')||50)));
+  const requestedLimit=Number(c.req.query('limit')||50);
+  const limit=Number.isFinite(requestedLimit)?Math.max(1,Math.min(100,Math.floor(requestedLimit))):50;
   // output_json is inspected only inside the Worker; only safe metadata and a typed summary leave this route.
   const result=await c.env.DB.prepare("SELECT t.id,t.agent_id,a.name AS agent_name,t.task_type,t.status,t.priority,t.output_json,t.run_after,t.attempts,t.max_attempts,t.last_error_code,t.completed_at FROM tasks t JOIN agents a ON a.id=t.agent_id ORDER BY CASE WHEN t.status='running' THEN 0 WHEN t.status='queued' THEN 1 ELSE 2 END, CASE WHEN t.status IN ('running','queued') THEN t.run_after END ASC, COALESCE(t.completed_at,t.run_after) DESC LIMIT ?").bind(limit).all<{id:string;agent_id:string;agent_name:string;task_type:string;status:string;priority:number;output_json:string|null;run_after:string;attempts:number;max_attempts:number;last_error_code:string|null;completed_at:string|null}>();
   const tasks=(result.results||[]).map(task=>({id:task.id,agent_id:task.agent_id,agent_name:task.agent_name,task_type:task.task_type,status:task.status,priority:task.priority,result_summary:summarizeAgentTask(task),run_after:task.run_after,attempts:task.attempts,max_attempts:task.max_attempts,completed_at:task.completed_at}));
