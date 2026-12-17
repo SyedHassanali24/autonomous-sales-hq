@@ -2,70 +2,84 @@
 
 ## Executive status
 
-The integrated Sales HQ candidate is code- and schema-ready for the isolated Preview path, but it is **not deployed**. The remaining release blocker is GitHub workflow availability and the unsafe current main deployment trigger, not the Preview D1 schema.
+The integrated Sales HQ candidate is code- and schema-ready for the isolated Preview path, but it is **not deployed**. The remaining release blocker is GitHub workflow availability and the unsafe current `main` deployment trigger, not the Preview D1 schema.
 
-This is a read-only verification record. No Preview or Production database writes, deployments, agent activation, task enqueue, customer contact, PR merge, or main branch changes were performed.
+This is a read-only verification record except for this documentation update on the existing integration branch. No Preview or Production database writes, deployments, agent activation, task enqueue, customer contact, PR merge, or `main` branch changes were performed.
 
-## Exact code candidate
+## Exact code candidate — refreshed verification
 
 - Repository: SyedHassanali24/autonomous-sales-hq
 - PR: https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30
-- Branch: integration/sales-hq-owner-review-candidate
-- Verified head: 6d351f08dbb989ba2eb1a1dd58ea720279307fdf
-- PR remains Draft, open and unmerged.
-- Exact-head CI: https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50028948651
-- CI passed dependency installation, Worker/TypeScript type-check, all 56 test files / 341 tests, and Cloudflare build. The synthetic ten-agent test tests/syntheticAgentWalkthrough.test.ts passed as part of that run.
+- Branch: `integration/sales-hq-owner-review-candidate`
+- Current verified PR head: `b3fdcede5c55412065facb20f3405964dcfbabcc`.
+- PR #30 remains Draft, open and unmerged; 393 commits and 106 changed files.
+- Exact-head CI run #704: https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50029923079
+- GitHub reports the run completed successfully. Its single `quality` job passed checkout, Node setup, dependency installation, Worker type-check/binding generation, unit tests, and Cloudflare production build.
+- PR review-thread and review-submission queries returned no entries. This is not a substitute for a full code review.
+- The previous exact-head run #703 included the synthetic ten-agent walkthrough. The current #704 run revalidated the latest documentation-only head and full CI.
 
 ## Preview D1 — read-only confirmation
 
-Target: autonomous-sales-hq-preview
-UUID: 5498bec6-1d49-4ce7-89c5-f61761670ad2
+Target: `autonomous-sales-hq-preview`
+UUID: `5498bec6-1d49-4ce7-89c5-f61761670ad2`
 
 Cloudflare D1 Studio read-only checks confirmed:
 
-- Migration ledger contains exactly the expected migrations 0001 through 0010; the 0010 checksum is 6c66ece7007e3283ccb6b5cadc6769c74d69cc67.
-- proposals.tax_evidence_ref exists as TEXT NOT NULL DEFAULT ''.
-- All ten agent role records have enabled=0 and status='paused'.
-- The tasks table has no persisted task rows.
+- Migration ledger contains exactly the expected migrations 0001 through 0010; the 0010 checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
+- `proposals.tax_evidence_ref` exists as `TEXT NOT NULL DEFAULT ''`.
+- All ten agent role records have `enabled=0` and `status='paused'`.
+- The `tasks` table has no persisted task rows.
 - The active/enabled agent count is zero.
-- D1 reported rowsWritten=0 for the queries.
+- D1 reported `rowsWritten=0` for the queries.
 
-No migration or data update was run during this audit. Do not repeat the already-completed migration or ledger reconciliation.
+No migration or data update was run during this audit. Do not repeat the already-completed Preview migration or ledger reconciliation.
 
 ## Cloudflare Preview resource and Access policy — read-only confirmation
 
-- Preview slug/name: harbour-table-demo
-- Preview ID: c2125407bcb34ffc87372dca4f1154bc
+- Preview slug/name: `harbour-table-demo`
+- Preview ID: `c2125407bcb34ffc87372dca4f1154bc`
 - Stable URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev
-- Latest existing deployment: Preview #5, deployment b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297, created/deployed 2026-12-16T06:42:22.618482Z.
-- Its source commit is 44565cac56fd22c2099d9d579de54b7ee0fc1977; this is an older demo and **not** the integrated PR #30 candidate.
-- Its deployment metadata shows APP_ENV=preview, D1 UUID 5498bec6-1d49-4ce7-89c5-f61761670ad2, and the dedicated Preview Access audience.
-- The Access application matched that audience and targets the preview Worker. It has one Allow policy named 'Allow only workspace owner', with one explicit owner identity include and no exclude/require entries. This verifies policy configuration, not actual interactive sign-in or non-owner denial.
+- Latest existing deployment: Preview #5, deployment `b3bbbdeb-ecfe-40f2-b7bc-aa59272e2297`, created/deployed `2026-12-16T06:42:22.618482Z`.
+- Its source commit is `44565cac56fd22c2099d9d579de54b7ee0fc1977`; this is an older demo and **not** the integrated PR #30 candidate.
+- Its deployment metadata shows `APP_ENV=preview`, D1 UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`, and the dedicated Preview Access audience.
+- The Access application matched that audience and targets the Preview Worker. It has one Allow policy named `Allow only workspace owner`, with one explicit owner identity include and no exclude/require entries. This verifies policy configuration, not actual interactive sign-in or non-owner denial.
 
 All Cloudflare checks in this section used GET/read-only operations.
 
-## Integrated deployment workflow — blocker
+## Integrated deployment workflows — exact current comparison
 
-Candidate branch contains .github/workflows/preview-harbour-table.yml (blob 8a9a7d6ed7fc9a499d606cf13f4654add8613dc0). Its guard is deliberately strict:
+### Current default branch (`main`)
 
-- Manual workflow_dispatch only; no push or pull-request deployment trigger.
-- Requires a release reference, exact current PR #30 head SHA, and all three Preview attestations: ledger reconciled, migration 0010 applied, and Preview deploy approved.
-- Runs only when both actor and triggering actor are SyedHassanali24 and the selected workflow ref is main.
-- Checks PR #30 is open, unmerged, based on main, and points to the exact supplied candidate SHA before checkout.
-- Verifies the deployed source SHA, Preview D1 UUID, Preview Access audience, APP_ENV=preview, and exact binding allowlist.
-- Deploys only the named Preview and never applies D1 migrations.
-- Probes /health and accepts only the expected preview-safe health response or a recognized Access challenge.
+Read directly from GitHub:
 
-However, the workflow file is absent from main (read returned GitHub 404 for that path). The current main version of .github/workflows/deploy.yml still has a push: branches: [main] trigger and invokes npx cf deploy --prebuilt. The candidate branch version is manual-only, but that version is not yet on main.
+- `.github/workflows/deploy.yml`, blob `aa8582bf6480fdb1a7382fbdc9e52482e69c512b`.
+- The workflow has both `push: branches: [main]` and `workflow_dispatch`.
+- Its deploy job has no owner-actor condition and no explicit owner/schema attestations. A push to `main` invokes dependency install, type-check, tests, build, a dry-run deploy, then `npx cf deploy --prebuilt` to Production.
+- This is an active release risk: an ordinary merge/push to `main` can trigger Production deployment.
 
-Therefore the owner-gated Preview workflow cannot currently be dispatched on its required main ref. Merging a workflow-only helper change without first addressing the existing push-triggered Production workflow could trigger an unintended Production deployment. No helper PR, merge, or main change is authorized/performed here.
+### Candidate branch
+
+- `.github/workflows/deploy.yml`, blob `cc8ba7666bf00f5c532b5023638daadf1988620e`, is manual-only. Its job runs only on `main`, when both actor and triggering actor are `SyedHassanali24`, and both explicit owner and Production-schema attestations are true.
+- `.github/workflows/preview-harbour-table.yml`, blob `8a9a7d6ed7fc9a499d606cf13f4654add8613dc0`, is manual-only and owner-gated. It requires the exact current PR #30 head SHA plus three distinct Preview attestations: ledger reconciled, migration 0010 applied, and Preview deployment approved.
+- The Preview workflow validates that PR #30 is open, unmerged, based on `main`, and points at the exact supplied SHA before checkout. It verifies the deployed source SHA, Preview D1 UUID, Preview Access audience, `APP_ENV=preview`, and exact binding allowlist.
+- It deploys only the isolated Preview, applies no D1 migrations, and probes `/health` for the expected paused/disabled Preview response or a recognized Access challenge.
+
+### Why Preview cannot be dispatched yet
+
+GitHub's `main` workflow directory currently contains only `ci.yml` and `deploy.yml`. The owner-gated `preview-harbour-table.yml` is present only on the candidate branch, not on the default branch required by its own job guard. The candidate's safer `deploy.yml` is also not on `main`.
+
+Therefore the integrated Preview workflow is not currently available for an owner-gated dispatch on `main`. A routine merge/push before resolving the existing Production push trigger could cause an unintended Production deployment. No direct Cloudflare API deployment or workflow bypass is appropriate.
+
+GitHub's repository rulesets endpoint returned an empty list. The branch-protection endpoint returned HTTP 403 (the linked integration lacks access to that endpoint), so branch protection status could not be independently verified here. Do not assume a protection rule is enabled.
 
 ## Runtime health and browser QA
 
-An unauthenticated GET /health was attempted for the existing Preview URL using the available web and container network paths. Both tools failed DNS resolution/access before receiving an HTTP response. This is an environment/tooling limitation; it does not establish that the remote Preview is down or healthy.
+An unauthenticated GET `/health` was attempted for the existing Preview URL using the available web and container network paths. Both tools failed DNS resolution/access before receiving an HTTP response. This is an environment/tooling limitation; it does not establish that the remote Preview is down or healthy.
 
 Still outstanding:
-- Deploy the exact integrated PR #30 head to the isolated Preview through the owner-gated workflow once it is safely available on main.
+
+- Safely make the owner-gated Preview workflow available on the default branch without exposing a push-to-Production deployment path.
+- Dispatch the approved exact PR #30 candidate to isolated Preview only after the three Preview attestations.
 - Verify the returned Preview URL and deployment identity in Cloudflare.
 - Perform an owner-authenticated browser sign-in and an actual non-owner denial test.
 - Run responsive, keyboard, zoom, screen-reader and network QA.
@@ -73,6 +87,8 @@ Still outstanding:
 
 ## Decision
 
-**Integrated Preview is not yet deployed.** Code CI, Preview schema, and owner-only Access configuration have passed read-only checks. The operational blocker is the absent owner-gated workflow on main combined with the still-active push-to-Production workflow on main.
+**Integrated Preview is not yet deployed.** Candidate CI, Preview schema and owner-only Access configuration have passed their available checks. The operational blocker is the absent owner-gated workflow on `main`, combined with the still-active push-to-Production workflow on `main`.
 
-Do not bypass this gate with a direct Cloudflare deployment API call. Do not merge PR #30, modify main, deploy Production, activate agents, enqueue live tasks, or contact customers as part of this audit.
+The next safe release-engineering step must be separately owner-authorized and isolate default-branch workflow safety from the integrated feature merge. No helper PR, `main` change, PR #30 merge, Production deploy, database write/migration, agent activation, live task enqueue or customer contact is authorized by a generic “continue”.
+
+Do not bypass this gate with a direct Cloudflare deployment API call. Do not merge PR #30, modify `main`, deploy Production, activate agents, enqueue live tasks, or contact customers as part of this audit.
