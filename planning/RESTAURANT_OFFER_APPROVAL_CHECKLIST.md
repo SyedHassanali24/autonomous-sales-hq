@@ -82,6 +82,27 @@ The current 10–14 working-day entry is not approved. Before publishing:
 - [ ] Confirm available start date and delivery capacity.
 - [ ] Publish a realistic working-day range with a clear start trigger.
 
+## 6A. Preliminary Sindh Revenue Board classification research — 17 December 2026
+
+**Status: research aid for an SRB-qualified tax adviser; not a tax opinion, classification decision or approval to quote.** The SRB website lists the Sindh Sales Tax on Services Act and Rules consolidated through 1 July 2026. The current Rule 42I text classifies software/IT-based system development consultant services under CPC Codes **7331, 8313, 8314, 8315, 8316 and 843**, related to tariff heading 9815.6000 as at 30 June 2025.
+
+For that defined category, Rule 42I states a **15% standard rate** and allows an eligible provider to elect the **3% reduced rate** by electronically submitting Form S to the SRB portal within 21 days from the start of a financial year. A provider beginning this economic activity for the first time may submit the election at least 14 days before commencing it. The election continues until withdrawn with the prescribed advance notice. The statutory definition of the software/IT consultant category includes software, network or IT-system development and maintenance; analysis, design and programming; adaptation, upgrades, customization, enhancement, integration and implementation; web-hosting/cloud; IT advice/consultancy; and database design/management/security.
+
+**Do not assume that the entire Brandwala service menu qualifies for Rule 42I.** Website/e-commerce development and a technically implemented chatbot may need a deliverables-based review against the CPC definitions. Graphic design, SEO, digital advertising, campaign management and other non-development work can fall under different service headings. Mixed packages may require separate service lines and separate tax treatment rather than applying the 3% option to the whole invoice.
+
+Before activating any service or publishing a price, obtain written adviser confirmation of:
+- the correct tariff/CPC classification for each actual deliverable and customer contract;
+- whether the agency must register with SRB before supplying the service and which service activities must be listed;
+- eligibility for the 3% Rule 42I election, the first-activity timing and whether the election is appropriate;
+- treatment of mixed/composite contracts, customer location/place of provision, withholding or collection-agent rules, and the correct invoice/return treatment.
+
+**No election, registration, tax rate, exemption or invoice treatment has been selected for Brandwala.** Keep the tax decision pending until the adviser has reviewed the exact scope and the owner has recorded the decision and evidence.
+
+**Sources checked:**
+- [SRB — Acts, Rules & Amendments](https://www.srb.gos.pk/srb/acts-rules-amendments/) (SRB lists the consolidated Act and Rules as amended up to 1 July 2026).
+- [Sindh Sales Tax on Services Rules, 2011 — current Rule 42I compilation](https://law.ahmerjamilkhan.org/Sindh-Sales-Tax-on-Services-Rules/) (shows CPC-code scope, 15% standard rate, 3% Form S option and timing).
+- [SRB — Sindh Sales Tax on Services Act, 2011, 2025–26 compilation](https://www.srb.gos.pk/srb/wp-content/uploads/2026/01/Sindh-Sales-Tax-Act-2011-25-26-2.pdf) (includes the definition and service schedule; check subsequent Finance Act/notifications before relying on a quoted rate).
+
 ## 7. Final owner decision
 
 All required boxes above must be checked, supporting evidence recorded, and unresolved legal/tax questions answered before activation.
