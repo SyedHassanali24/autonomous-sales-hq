@@ -214,6 +214,7 @@ export default function App() {
     setLoading(true); setError('');
     const privileged = member?.role==='owner'||member?.role==='admin';
     const canReadFollowUps = member?.role==='owner'||member?.role==='admin'||member?.role==='operator';
+    const canReadConversations = privileged;
     try {
       const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,pulseData,relayData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
@@ -227,7 +228,7 @@ export default function App() {
         privileged ? api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness') : Promise.resolve({proposal_requests:[] as ProposalRequest[],active_packages:[] as ProposalPackage[]}),
         api<BeaconReport>('/agents/beacon/report'),
         canReadFollowUps ? api<{report:PulseReport}>('/agents/pulse/reminders') : Promise.resolve({report:null as PulseReport|null}),
-        privileged ? api<{messages:RelayMessage[]}>('/crm/conversations?limit=50') : Promise.resolve({messages:[] as RelayMessage[]}),
+        canReadConversations ? api<{messages:RelayMessage[]}>('/crm/conversations?limit=50') : Promise.resolve({messages:[] as RelayMessage[]}),
       ]);
       setBusinesses(leadData.businesses);
       setProposals(proposalData.proposals);

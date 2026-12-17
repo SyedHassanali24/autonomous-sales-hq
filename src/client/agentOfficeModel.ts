@@ -39,6 +39,28 @@ const ROLE_TASKS: Record<string, string> = {
   analytics: 'beacon_snapshot',
 };
 
+export type OfficeRect = { x:number; y:number; width:number; height:number };
+
+/** Build a smooth route from an agent desk to the shared table using live responsive layout coordinates. */
+export function buildOfficeTravelPath(station:OfficeRect, hub:OfficeRect):string {
+  const sx=station.x+station.width/2, sy=station.y+station.height/2;
+  const hx=hub.x+hub.width/2, hy=hub.y+hub.height/2;
+  const dx=hx-sx, dy=hy-sy;
+  if(Math.abs(dx)>=Math.abs(dy)) {
+    const direction=dx>=0?1:-1;
+    const x1=direction>0?station.x+station.width:station.x;
+    const x2=direction>0?hub.x:hub.x+hub.width;
+    const y2=Math.max(hub.y+14,Math.min(hub.y+hub.height-14,sy));
+    const bend=Math.max(24,Math.abs(x2-x1)*0.42);
+    return `M ${x1.toFixed(1)} ${sy.toFixed(1)} C ${(x1+direction*bend).toFixed(1)} ${sy.toFixed(1)}, ${(x2-direction*bend).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+  const direction=dy>=0?1:-1;
+  const y1=direction>0?station.y+station.height:station.y;
+  const y2=direction>0?hub.y:hub.y+hub.height;
+  const x2=Math.max(hub.x+14,Math.min(hub.x+hub.width-14,sx));
+  const bend=Math.max(24,Math.abs(y2-y1)*0.42);
+  return `M ${sx.toFixed(1)} ${y1.toFixed(1)} C ${sx.toFixed(1)} ${(y1+direction*bend).toFixed(1)}, ${x2.toFixed(1)} ${(y2-direction*bend).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
 export type AgentOfficeState = {
   kind: 'working' | 'heartbeat' | 'queued' | 'paused' | 'blocked' | 'standby';
   label: 'WORKING' | 'HEARTBEAT' | 'QUEUED' | 'PAUSED' | 'BLOCKED' | 'STANDBY';

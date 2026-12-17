@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getAgentOfficeStatus,
   isAgentOfficeSnapshotFresh,
+  buildOfficeTravelPath,
   type AgentOfficeAgent,
   type AgentOfficeTask,
 } from '../src/client/agentOfficeModel';
@@ -90,6 +91,12 @@ describe('Live Agent Office role-aware status model', () => {
   });
 });
 
+describe('Live Agent Office responsive desk-to-table paths',()=>{
+  it('routes from the left desk to the table on desktop',()=>{const d=buildOfficeTravelPath({x:0,y:40,width:180,height:60},{x:400,y:100,width:180,height:220});expect(d).toMatch(/^M 180\.0 70\.0 C /);expect(d).toContain('400.0');});
+  it('routes from the right desk to the table on desktop',()=>{const d=buildOfficeTravelPath({x:700,y:40,width:180,height:60},{x:300,y:100,width:180,height:220});expect(d).toMatch(/^M 700\.0 70\.0 C /);expect(d).toContain('480.0');});
+  it('uses vertical routes when the shared hub stacks above desks on mobile',()=>{const d=buildOfficeTravelPath({x:150,y:400,width:200,height:80},{x:100,y:80,width:300,height:160});expect(d).toMatch(/^M 250\.0 400\.0 C /);expect(d).toContain('240.0');});
+});
+
 describe('Live Agent Office sync freshness', () => {
   it('marks a recent successful snapshot as live', () => {
     expect(isAgentOfficeSnapshotFresh('2026-12-16T10:00:10.000Z', Date.parse('2026-12-16T10:00:20.000Z'))).toBe(true);
@@ -120,6 +127,9 @@ describe('Live Agent Office accessibility structure', () => {
     expect(markup).toContain('role="group" aria-label="Shared work table"');
     expect(markup).toContain('role="listitem"');
     expect(markup).toContain('role="group" aria-label="Agent status legend"');
+    expect(markup).toContain('className="office-route-layer"');
+    expect(markup).toContain('new ResizeObserver');
+    expect(markup).toContain('<animateMotion');
   });
 
   it('announces sync freshness without repeatedly announcing the whole floor', () => {

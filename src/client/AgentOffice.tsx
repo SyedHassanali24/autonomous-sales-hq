@@ -1,7 +1,8 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   getAgentOfficeStatus,
   isAgentOfficeSnapshotFresh,
+  buildOfficeTravelPath,
   type AgentOfficeAgent,
   type AgentOfficeTask,
 } from './agentOfficeModel';
@@ -56,6 +57,11 @@ function formatUpdatedAt(value: string): string {
 
 export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated }: Props) {
   const [syncNow, setSyncNow] = useState(() => Date.now());
+  const floorRef=useRef<HTMLDivElement>(null);
+  const hubRef=useRef<HTMLDivElement>(null);
+  const stationRefs=useRef(new Map<string,HTMLElement>());
+  const [floorSize,setFloorSize]=useState({width:0,height:0});
+  const [travelPaths,setTravelPaths]=useState<{id:string;name:string;accent:string;path:string}[]>([]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setSyncNow(Date.now()), 5000);
@@ -68,6 +74,31 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
   const rightAgents = orderedAgents.slice(Math.ceil(orderedAgents.length / 2));
 
   const states = orderedAgents.map((agent) => getAgentOfficeStatus(agent, tasks, globallyPaused));
+  const agentIdentity=orderedAgents.map(agent=>agent.id).join('|');
+
+  useEffect(()=>{
+    const floor=floorRef.current, hub=hubRef.current;
+    if(!floor||!hub) return;
+    let frame=0;
+    const measure=()=>{
+      const floorRect=floor.getBoundingClientRect(), hubRect=hub.getBoundingClientRect();
+      const next=orderedAgents.flatMap((agent,index)=>{
+        const station=stationRefs.current.get(agent.id);
+        if(!station||!getAgentOfficeStatus(agent,tasks,globallyPaused).moving) return [];
+        const rect=station.getBoundingClientRect();
+        const path=buildOfficeTravelPath({x:rect.left-floorRect.left,y:rect.top-floorRect.top,width:rect.width,height:rect.height},{x:hubRect.left-floorRect.left,y:hubRect.top-floorRect.top,width:hubRect.width,height:hubRect.height});
+        return [{id:agent.id,name:agent.name,accent:agentAccent(agent.name,index),path}];
+      });
+      setFloorSize({width:floorRect.width,height:floorRect.height});
+      setTravelPaths(next);
+    };
+    const scheduleMeasure=()=>{if(frame) cancelAnimationFrame(frame);frame=requestAnimationFrame(measure);};
+    measure();
+    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(scheduleMeasure):null;
+    observer?.observe(floor); observer?.observe(hub); stationRefs.current.forEach(node=>observer?.observe(node));
+    window.addEventListener('resize',scheduleMeasure);
+    return ()=>{if(frame) cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('resize',scheduleMeasure);};
+  },[agentIdentity,tasks,globallyPaused,agents]);
   const working = states.filter((state) => state.kind === 'working').length;
   const queued = states.filter((state) => state.kind === 'queued').length;
   const paused = states.filter((state) => state.kind === 'paused').length;
@@ -84,6 +115,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         className={`office-station office-station--${state.kind} office-station--${side}`}
         style={style}
         key={agent.id}
+        ref={(node)=>{if(node) stationRefs.current.set(agent.id,node);else stationRefs.current.delete(agent.id);}}
         role="listitem"
         aria-label={`${agent.name}, ${state.label.toLowerCase()}`}
       >
@@ -98,9 +130,7 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
           </div>
           <span className={`office-state office-state--${state.kind}`}>{state.label}</span>
         </div>
-        <div className={`office-motion-track ${state.moving ? 'is-moving' : ''}`} aria-hidden="true">
-          <i>{initials(agent.name)}</i>
-        </div>
+        <div className={`office-motion-track ${state.moving ? 'is-moving' : ''}`} aria-hidden="true"><span /></div>
         <div className="office-station-foot">
           <span>
             {state.kind === 'working'
@@ -137,13 +167,23 @@ export default function AgentOffice({ agents, tasks, globallyPaused, lastUpdated
         </div>
       </div>
 
-      <div className="office-floor" role="group" aria-label="Shared agent office floor">
+      <div className="office-floor" ref={floorRef} role="group" aria-label="Shared agent office floor">
+        <svg className="office-route-layer" width={floorSize.width} height={floorSize.height} viewBox={`0 0 ${floorSize.width} ${floorSize.height}`} aria-hidden="true">
+          {travelPaths.map(route=><g key={route.id}>
+            <path d={route.path} fill="none" stroke={route.accent} strokeWidth="2" strokeDasharray="5 7" strokeOpacity="0.42" />
+            <g className="office-route-traveller">
+              <circle r="13" fill={route.accent} fillOpacity="0.20" stroke={route.accent} strokeWidth="1.5" />
+              <text textAnchor="middle" dominantBaseline="central" fill={route.accent} fontSize="8" fontWeight="800">{initials(route.name)}</text>
+              <animateMotion path={route.path} dur="2.8s" repeatCount="indefinite" rotate="auto" />
+            </g>
+          </g>)}
+        </svg>
         <div className="office-desk-column" role="list" aria-label="Left office desks">
           {leftAgents.map((agent, index) => renderAgent(agent, index, 'left'))}
         </div>
 
         <div className="office-shared-area" role="group" aria-label="Shared work table">
-          <div className="office-hub">
+          <div className="office-hub" ref={hubRef}>
             <div className="office-hub-icon"><span /></div>
             <div className="eyebrow">SHARED WORK TABLE</div>
             <strong>Operations Hub</strong>
