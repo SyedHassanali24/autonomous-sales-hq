@@ -28,6 +28,8 @@ describe('owner-attested sale recording', () => {
     expect(acceptanceRoute).toContain('p.total_minor,p.currency');
     expect(acceptanceRoute).not.toContain('body.value_minor');
     expect(acceptanceRoute).not.toContain('body.currency');
+    expect(acceptanceRoute).toContain("customer_acceptance_ref,verification_status,created_at) SELECT");
+    expect(acceptanceRoute).toContain("'unverified',CURRENT_TIMESTAMP");
   });
 
   it('makes deal creation and acceptance audit evidence one conditional D1 batch', () => {
