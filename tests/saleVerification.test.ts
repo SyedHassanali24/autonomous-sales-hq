@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../src/shared/saleVerification';
+import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete, isValidPaymentEvidenceReference } from '../src/shared/saleVerification';
+
+describe('payment evidence reference bounds', () => {
+  it('accepts trimmed references from 8 through 500 characters', () => {
+    expect(isValidPaymentEvidenceReference('  ref-123  ')).toBe(true);
+    expect(isValidPaymentEvidenceReference('x'.repeat(8))).toBe(true);
+    expect(isValidPaymentEvidenceReference('x'.repeat(500))).toBe(true);
+  });
+
+  it.each([undefined, null, 123, {}, '', 'short', 'x'.repeat(501)])('rejects missing, non-string, blank, short or oversized references', (value) => {
+    expect(isValidPaymentEvidenceReference(value)).toBe(false);
+  });
+});
 
 describe('sale evidence owner attestations', () => {
   it('accepts only literal true for the matching attestation field', () => {
