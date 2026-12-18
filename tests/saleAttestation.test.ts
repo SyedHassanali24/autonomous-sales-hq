@@ -46,6 +46,10 @@ describe('owner-attested sale recording', () => {
     expect(paymentRoute).toContain("if (!hasOwnerVerifiedSaleAttestation(body,'owner_confirmed_payment_cleared'))");
     expect(paymentRoute).toContain("status='pending_payment' AND verification_status='unverified'");
     expect(paymentRoute).toContain('owner_confirmed_payment_cleared:true');
+    expect(paymentRoute).toContain("UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP");
+    expect(paymentRoute).toContain('payment_evidence_ref:evidenceRef');
+    expect(paymentRoute).toContain('paid_at:paidAtIso');
+    expect(paymentRoute).toContain("action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()>0");
   });
 
   it('makes payment verification idempotent and commits its audit trail atomically', () => {
