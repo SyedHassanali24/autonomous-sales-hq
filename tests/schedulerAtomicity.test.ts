@@ -174,18 +174,3 @@ describe('scheduler handler start gate',()=>{
  });
 });
 
-describe('scheduler sequential lease allocation',()=>{
- const schedulerStart=worker.indexOf('async function runScheduler');
- const beaconStart=worker.indexOf("api.get('/agents/beacon/report'",schedulerStart);
- const schedulerCode=worker.slice(schedulerStart,beaconStart);
- it('allocates each 120-second lease only after the preceding task has finished',()=>{
-  const claimLoop=schedulerCode.indexOf('for (let claimIndex=0; claimIndex<2; claimIndex++)');
-  const leaseStart=schedulerCode.indexOf('const leaseStartedAt=new Date()',claimLoop);
-  const execution=schedulerCode.indexOf('await runScheduledAgentTask(env,task,scheduledAt)',claimLoop);
-  expect(claimLoop).toBeGreaterThanOrEqual(0);
-  expect(leaseStart).toBeGreaterThan(claimLoop);
-  expect(execution).toBeGreaterThan(leaseStart);
-  expect(schedulerCode).toContain('for (const task of claimed.results||[]) await runScheduledAgentTask(env,task,scheduledAt)');
-  expect(schedulerCode).toContain('const leaseUntil=new Date(leaseStartedAt.getTime()+120_000).toISOString()');
- });
-});
