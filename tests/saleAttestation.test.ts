@@ -36,7 +36,7 @@ describe('owner-attested sale recording', () => {
   });
 
   it('bounds payment evidence references to 8–500 trimmed characters before writing audit metadata', () => {
-    expect(paymentRoute).toContain("validText(body.payment_evidence_ref,8,500)");
+    expect(paymentRoute).toContain('isValidPaymentEvidenceReference(body.payment_evidence_ref)');
     expect(paymentRoute).not.toContain("typeof body.payment_evidence_ref !== 'string'");
   });
 
