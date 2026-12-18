@@ -649,7 +649,7 @@ api.post('/crm/businesses', async (c) => {
   } catch { return c.json({ error: 'BUSINESS_ALREADY_EXISTS_OR_AUDIT_FAILED' }, 409); }
   if ((businessWrites[0]?.meta?.changes ?? 0) === 0) {
     const existing = await c.env.DB.prepare(
-      "SELECT id FROM businesses WHERE (domain=? AND ? IS NOT NULL) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=? LIMIT 1",
+      "SELECT id FROM businesses WHERE (domain=? AND ? IS NOT NULL) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?) LIMIT 1",
     ).bind(website.domain,website.domain,normalized,city,country).first<{id:string}>();
     return c.json({error:'POSSIBLE_DUPLICATE',existing_id:existing?.id||null},409);
   }
