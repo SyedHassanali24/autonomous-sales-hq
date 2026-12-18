@@ -8,6 +8,7 @@ describe('business website entry remains optional and evidence-safe', () => {
   it('stores an unknown or blank website as null instead of inventing a domain', () => {
     expect(worker).toContain("if (value === undefined || value === null || value === '') return { url: null, domain: null }");
     expect(worker).toContain('const website = parseWebsite(body.website_url)');
+    expect(worker).toContain('if (parsed.username || parsed.password) return null;');
   });
 
   it('keeps the Add Business website input optional and blank by default', () => {
