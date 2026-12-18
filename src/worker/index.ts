@@ -879,9 +879,14 @@ api.patch('/crm/businesses/:id', async (c) => {
   if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
   const updates: string[] = [];
   const values: (string | null)[] = [];
+  let nextNormalizedName = String(current.normalized_name ?? current.name ?? '').trim().toLowerCase();
+  let nextDomain = typeof current.domain === 'string' ? current.domain : null;
+  let nextCity = typeof current.city === 'string' ? current.city : null;
+  const nextCountry = typeof current.country_code === 'string' ? current.country_code : 'PK';
   if (body.name !== undefined) {
     if (!validText(body.name, 2, 120)) return c.json({ error: 'INVALID_BUSINESS_NAME' }, 400);
     updates.push('name=?','normalized_name=?'); values.push(body.name.trim(),body.name.trim().toLowerCase());
+    nextNormalizedName = body.name.trim().toLowerCase();
   }
   if (body.industry !== undefined) {
     if (!validText(body.industry, 2, 80)) return c.json({ error: 'INVALID_INDUSTRY' }, 400);
@@ -890,11 +895,13 @@ api.patch('/crm/businesses/:id', async (c) => {
   if (body.city !== undefined) {
     if (body.city !== null && !validText(body.city, 2, 100)) return c.json({ error: 'INVALID_CITY' }, 400);
     updates.push('city=?'); values.push(typeof body.city === 'string' ? body.city.trim() : null);
+    nextCity = typeof body.city === 'string' ? body.city.trim() : null;
   }
   if (body.website_url !== undefined) {
     const website = parseWebsite(body.website_url);
     if (!website) return c.json({ error: 'INVALID_WEBSITE_URL' }, 400);
     updates.push('website_url=?','domain=?'); values.push(website.url,website.domain);
+    nextDomain = website.domain;
   }
   if (body.pipeline_stage !== undefined) {
     const transitionError=validateManualPipelineTransition(String(current.pipeline_stage||''),body.pipeline_stage,stages);
@@ -923,9 +930,11 @@ api.patch('/crm/businesses/:id', async (c) => {
   const nextStage = typeof body.pipeline_stage === 'string' ? body.pipeline_stage : current.pipeline_stage;
   const expectedCurrentStage = String(current.pipeline_stage ?? '');
   const stageCompareAndSet = body.pipeline_stage !== undefined ? ' AND pipeline_stage=?' : '';
-  const updateBindings = body.pipeline_stage !== undefined ? [...values,expectedCurrentStage] : values;
+  const duplicateGuard = " AND NOT EXISTS (SELECT 1 FROM businesses AS other WHERE other.id != businesses.id AND ((? IS NOT NULL AND other.domain=?) OR (other.normalized_name=? AND COALESCE(other.city,'')=COALESCE(?,'') AND other.country_code=?)))";
+  const updateBindings = body.pipeline_stage !== undefined ? [...values,expectedCurrentStage] : [...values];
+  updateBindings.push(nextDomain,nextDomain,nextNormalizedName,nextCity,nextCountry);
   const updateStatements = [
-    c.env.DB.prepare('UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?' + stageCompareAndSet).bind(...updateBindings),
+    c.env.DB.prepare('UPDATE businesses SET ' + updates.join(',') + ' WHERE id=?' + stageCompareAndSet + duplicateGuard).bind(...updateBindings),
   ];
   if (nextStage !== current.pipeline_stage) {
     updateStatements.push(c.env.DB.prepare(
@@ -937,6 +946,10 @@ api.patch('/crm/businesses/:id', async (c) => {
   ).bind(crypto.randomUUID(),actor.id,'business_updated','business',id,JSON.stringify({fields:Object.keys(body)})));
   const updateWrites = await c.env.DB.batch(updateStatements);
   if ((updateWrites[0]?.meta?.changes ?? 0) === 0) {
+    const duplicate = await c.env.DB.prepare(
+      "SELECT id FROM businesses WHERE id != ? AND ((? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?) LIMIT 1",
+    ).bind(id,nextDomain,nextDomain,nextNormalizedName,nextCity,nextCountry).first<{id:string}>();
+    if (duplicate) return c.json({error:'POSSIBLE_DUPLICATE',existing_id:duplicate.id},409);
     if (body.pipeline_stage !== undefined) return c.json({
       error:'PIPELINE_STAGE_CONFLICT',
       message:'The business stage changed while this update was being prepared. Refresh the record and use the evidence-backed proposal or payment workflow.',
