@@ -19,6 +19,12 @@ describe('integrated owner-reviewed release candidate', () => {
     expect(worker).toContain("environment, database: 'ready'");
   });
 
+  it('does not mount the deferred Agent Office visual mock in the live workspace', () => {
+    expect(app).not.toContain("import AgentOffice from './AgentOffice';");
+    expect(app).not.toContain('<AgentOffice ');
+    expect(app).toContain("{section==='AI Agents'&&<section className=\"agent-console\">");
+  });
+
   it('keeps Demo Lab owner-only and Preview on a dedicated database without Cron', () => {
     expect(app).toContain("if(item.name==='Demo Lab'&&!canViewDemoLab(myRole)) return null;");
     expect(app).toContain("{section==='Demo Lab'&&canViewDemoLab(myRole)&&<HarbourTableDemo/>}");
