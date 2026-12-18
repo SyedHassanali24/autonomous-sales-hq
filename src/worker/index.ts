@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { validateSourceApproval } from '../shared/sources';
 import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../shared/saleVerification';
+import { karachiDateOnly } from '../shared/karachiDateTime';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxReview } from '../shared/proposals';
 import { validateAgencyIdentityAttestation } from '../shared/agencyIdentity';
@@ -1477,7 +1478,7 @@ api.post('/proposals/:id/approve', async (c) => {
       proposal.package_status !== 'active' || proposal.service_status !== 'active') {
     return c.json({error:'PROPOSAL_APPROVAL_GATES_NOT_MET'},409);
   }
-  if (proposal.valid_until && proposal.valid_until < new Date().toISOString().slice(0,10)) {
+  if (proposal.valid_until && proposal.valid_until < karachiDateOnly()) {
     return c.json({error:'PROPOSAL_EXPIRED'},409);
   }
   const body = await readJsonObject(c.req.raw);
@@ -1492,7 +1493,7 @@ api.post('/proposals/:id/approve', async (c) => {
 
   const approvalWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft' AND (valid_until IS NULL OR valid_until>=date('now')) AND EXISTS (SELECT 1 FROM discovery_records d WHERE d.id=proposals.discovery_record_id AND d.business_id=proposals.business_id AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8) AND EXISTS (SELECT 1 FROM service_packages sp JOIN services s ON s.id=sp.service_id WHERE sp.id=proposals.service_package_id AND sp.status='active' AND s.status='active') AND EXISTS (SELECT 1 FROM agency_profile WHERE id=1 AND identity_verified=1)",
+      "UPDATE proposals SET status='approved',tax_treatment_note=?,tax_evidence_ref=?,approved_by_member_id=?,approved_at=CURRENT_TIMESTAMP,approval_note=? WHERE id=? AND status='draft' AND (valid_until IS NULL OR valid_until>=date('now','+5 hours')) AND EXISTS (SELECT 1 FROM discovery_records d WHERE d.id=proposals.discovery_record_id AND d.business_id=proposals.business_id AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8) AND EXISTS (SELECT 1 FROM service_packages sp JOIN services s ON s.id=sp.service_id WHERE sp.id=proposals.service_package_id AND sp.status='active' AND s.status='active') AND EXISTS (SELECT 1 FROM agency_profile WHERE id=1 AND identity_verified=1)",
     ).bind(taxReview.tax_treatment_note,taxReview.tax_evidence_ref,actor.id,approvalNote,id),
     c.env.DB.prepare(
       "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'proposal_approved_internally',? WHERE changes() > 0",
@@ -1562,7 +1563,7 @@ api.post('/crm/businesses/:id/deals', async (c) => {
   // The deal value and currency are read from the approved proposal, never the client request.
   const acceptanceWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) SELECT ?,p.business_id,p.id,'pending_payment',p.total_minor,p.currency,?,'unverified',CURRENT_TIMESTAMP FROM proposals p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=? AND p.status='approved' AND (p.valid_until IS NULL OR p.valid_until >= date('now')) AND b.pipeline_stage NOT IN ('won','lost','suppressed') AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id AND d.status IN ('pending_payment','won'))",
+      "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) SELECT ?,p.business_id,p.id,'pending_payment',p.total_minor,p.currency,?,'unverified',CURRENT_TIMESTAMP FROM proposals p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=? AND p.status='approved' AND (p.valid_until IS NULL OR p.valid_until >= date('now','+5 hours')) AND b.pipeline_stage NOT IN ('won','lost','suppressed') AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id AND d.status IN ('pending_payment','won'))",
     ).bind(id,body.customer_acceptance_ref.trim(),proposal.id,businessId),
     c.env.DB.prepare(
       "UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0",
