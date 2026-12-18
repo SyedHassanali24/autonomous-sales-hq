@@ -15,7 +15,8 @@ describe('integrated owner-reviewed release candidate', () => {
     expect(worker).toContain('APP_ENV?: string');
     expect(worker).toContain('ACCESS_ISSUER?: string');
     expect(worker).toContain('ACCESS_AUDIENCE?: string');
-    expect(worker).toContain("environment: c.env.APP_ENV || 'production'");
+    expect(worker).toContain("const environment = c.env.APP_ENV || 'production'");
+    expect(worker).toContain("environment, database: 'ready'");
   });
 
   it('keeps Demo Lab owner-only and Preview on a dedicated database without Cron', () => {
