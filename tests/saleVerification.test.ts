@@ -3,7 +3,7 @@ import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete, isValidPay
 
 describe('payment evidence reference bounds', () => {
   it('accepts trimmed references from 8 through 500 characters', () => {
-    expect(isValidPaymentEvidenceReference('  ref-123  ')).toBe(true);
+    expect(isValidPaymentEvidenceReference('  ref-1234  ')).toBe(true);
     expect(isValidPaymentEvidenceReference('x'.repeat(8))).toBe(true);
     expect(isValidPaymentEvidenceReference('x'.repeat(500))).toBe(true);
   });
