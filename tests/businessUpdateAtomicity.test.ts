@@ -20,6 +20,13 @@ describe('business profile update audit atomicity', () => {
     expect(updateRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
   });
 
+  it('prevents a business profile update from creating a duplicate identity', () => {
+    expect(updateRoute).toContain('const duplicateGuard = " AND NOT EXISTS (SELECT 1 FROM businesses AS other');
+    expect(updateRoute).toContain('updateBindings.push(nextDomain,nextDomain,nextNormalizedName,nextCity,nextCountry)');
+    expect(updateRoute).toContain("SELECT id FROM businesses WHERE id != ?");
+    expect(updateRoute).toContain("error:'POSSIBLE_DUPLICATE'");
+  });
+
   it('records a stage-change event only after a successful business update', () => {
     expect(updateRoute).toContain("'stage_changed',? WHERE changes() > 0");
     expect(updateRoute).toContain('from:current.pipeline_stage,to:nextStage');
