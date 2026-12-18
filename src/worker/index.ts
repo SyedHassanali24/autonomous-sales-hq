@@ -11,6 +11,7 @@ import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
 import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
 import { validateSourceReview } from '../shared/lens';
+import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -957,23 +958,33 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
   const contact = await c.env.DB.prepare('SELECT id,business_id,business_email,business_phone,public_source_url FROM contacts WHERE id=?').bind(contactId).first<{id:string;business_id:string;business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
   if (!contact) return c.json({ error: 'CONTACT_NOT_FOUND' }, 404);
   const body = await readJsonObject(c.req.raw);
-  if (!body || !['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  if (!hasOwnerVerifiedPermissionAttestation(body)) return c.json({
+    error: 'OWNER_PERMISSION_ATTESTATION_REQUIRED',
+    message: 'The owner must confirm that explicit, current permission was independently verified for this exact contact, channel and purpose.',
+  }, 400);
+  if (!['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
   if (!validText(body.purpose,3,120) || !validText(body.evidence_ref,8,500)) return c.json({ error: 'PURPOSE_AND_EVIDENCE_REFERENCE_REQUIRED' }, 400);
   if (body.channel === 'email' && !contact.business_email) return c.json({ error: 'CONTACT_HAS_NO_EMAIL_FOR_THIS_CHANNEL' }, 400);
   if (['whatsapp','phone'].includes(String(body.channel)) && !contact.business_phone) return c.json({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' }, 400);
   if (body.channel === 'website_chat' && !contact.public_source_url) return c.json({ error: 'CONTACT_HAS_NO_SOURCE_FOR_THIS_CHANNEL' }, 400);
-  const existingGrant = await c.env.DB.prepare(
-    "SELECT id FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) LIMIT 1",
-  ).bind(contactId,body.channel,body.purpose.trim()).first<{id:string}>();
-  if (existingGrant) return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED', permission_id:existingGrant.id }, 409);
   const permissionId = crypto.randomUUID();
-  await c.env.DB.prepare(
-    "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) VALUES(?,?,?,?,?,'granted',CURRENT_TIMESTAMP)",
-  ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim()).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_evidence_recorded',?)",
-  ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,channel:body.channel,purpose:body.purpose.trim()})).run();
-  await audit(c.env.DB,actor,'contact_permission_recorded','contact_permission',permissionId,{channel:body.channel});
+  const permissionMetadata = {channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true};
+  // The conditional insert closes the race between duplicate-check requests. changes() gates both audit writes.
+  const permissionWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) SELECT ?,?,?,?,?, 'granted',CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))",
+    ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim(),contactId,body.channel,body.purpose.trim()),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'permission_evidence_recorded',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,...permissionMetadata})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'contact_permission_recorded','contact_permission',permissionId,JSON.stringify({channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true})),
+  ]);
+  if ((permissionWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED' }, 409);
+  }
   return c.json({id:permissionId,status:'granted'},201);
 });
 
@@ -982,14 +993,22 @@ api.patch('/crm/contacts/:id/permissions/:permissionId/withdraw', async (c) => {
   if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const permissionId = c.req.param('permissionId');
   const record = await c.env.DB.prepare(
-    'SELECT cp.id,c.business_id,cp.channel FROM contact_permissions cp JOIN contacts c ON c.id=cp.contact_id WHERE cp.id=? AND cp.contact_id=?',
-  ).bind(permissionId,c.req.param('id')).first<{id:string;business_id:string;channel:string}>();
+    'SELECT cp.id,c.business_id,cp.channel,cp.status,cp.revoked_at FROM contact_permissions cp JOIN contacts c ON c.id=cp.contact_id WHERE cp.id=? AND cp.contact_id=?',
+  ).bind(permissionId,c.req.param('id')).first<{id:string;business_id:string;channel:string;status:string;revoked_at:string|null}>();
   if (!record) return c.json({ error: 'PERMISSION_RECORD_NOT_FOUND' }, 404);
-  await c.env.DB.prepare("UPDATE contact_permissions SET status='withdrawn',revoked_at=CURRENT_TIMESTAMP WHERE id=?").bind(permissionId).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'permission_withdrawn',?)",
-  ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})).run();
-  await audit(c.env.DB,actor,'contact_permission_withdrawn','contact_permission',permissionId,{channel:record.channel});
+  if (record.status !== 'granted' || record.revoked_at) return c.json({ error: 'PERMISSION_ALREADY_WITHDRAWN' }, 409);
+  // A conditional update and changes()-guarded events avoid duplicate withdrawal audit rows under concurrency.
+  const withdrawalWrites = await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE contact_permissions SET status='withdrawn',revoked_at=CURRENT_TIMESTAMP WHERE id=? AND contact_id=? AND status='granted' AND revoked_at IS NULL")
+      .bind(permissionId,c.req.param('id')),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'permission_withdrawn',? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),record.business_id,actor.id,JSON.stringify({permission_id:permissionId,channel:record.channel})),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'contact_permission_withdrawn','contact_permission',permissionId,JSON.stringify({channel:record.channel})),
+  ]);
+  if ((withdrawalWrites[0]?.meta?.changes ?? 0) === 0) return c.json({ error: 'PERMISSION_ALREADY_WITHDRAWN' }, 409);
   return c.json({success:true});
 });
 
