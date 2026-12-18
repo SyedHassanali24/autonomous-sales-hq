@@ -118,6 +118,29 @@ describe('D1 sale transaction integration', () => {
     expect(audit).toBeNull();
   });
 
+  it('serializes concurrent acceptance attempts to one pending deal and one audit trail', async () => {
+    const env = await worker.getEnv();
+    const [first, second] = await Promise.all([
+      acceptanceBatch(env.DB, 'deal-accept-first'),
+      acceptanceBatch(env.DB, 'deal-accept-second'),
+    ]);
+    expect([first[0]?.meta.changes, second[0]?.meta.changes].sort()).toEqual([0, 1]);
+
+    const deals = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM deals WHERE proposal_id='proposal-test' AND status='pending_payment'",
+    ).first<{count:number}>();
+    const events = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='customer_acceptance_recorded'",
+    ).first<{count:number}>();
+    const audits = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='deal_acceptance_recorded'",
+    ).first<{count:number}>();
+
+    expect(deals?.count).toBe(1);
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+  });
+
   it('serializes concurrent payment retries to one Won transition and one audit trail', async () => {
     const env = await worker.getEnv();
     const accepted = await acceptanceBatch(env.DB, 'deal-payment');
