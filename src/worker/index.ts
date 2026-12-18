@@ -122,10 +122,29 @@ async function audit(db: D1Database, actor: Member, action: string, entityType: 
 }
 function permits(member: Member, roles: MemberRole[]): boolean { return roles.includes(member.role); }
 
-api.get('/health', (c) => c.json({
-  app: 'Autonomous Sales HQ', phase: 2, auth: 'cloudflare_access',
-  environment: c.env.APP_ENV || 'production', outbound: 'paused', agents: 'disabled', timestamp: new Date().toISOString(),
-}));
+api.get('/health', async (c) => {
+  const environment = c.env.APP_ENV || 'production';
+  try {
+    const [database, paused, enabledAgents] = await Promise.all([
+      c.env.DB.prepare('SELECT 1 AS ready').first<{ready:number}>(),
+      settingValue(c.env.DB,'agents_globally_paused'),
+      c.env.DB.prepare("SELECT COUNT(*) AS total FROM agents WHERE enabled=1 AND status='dry_run'").first<{total:number}>(),
+    ]);
+    if (database?.ready !== 1 || !enabledAgents) throw new Error('HEALTH_DEPENDENCY_UNAVAILABLE');
+    return c.json({
+      app: 'Autonomous Sales HQ', phase: 2, auth: 'cloudflare_access',
+      environment, database: 'ready', outbound: 'paused',
+      agents: paused === false && enabledAgents.total > 0 ? 'dry_run' : 'disabled',
+      timestamp: new Date().toISOString(),
+    });
+  } catch {
+    return c.json({
+      app: 'Autonomous Sales HQ', phase: 2, auth: 'cloudflare_access',
+      environment, database: 'unavailable', outbound: 'unknown', agents: 'unknown',
+      timestamp: new Date().toISOString(),
+    }, 503);
+  }
+});
 
 // Cloudflare Access is the identity provider. No request-supplied email is trusted.
 api.use('*', async (c, next) => {
