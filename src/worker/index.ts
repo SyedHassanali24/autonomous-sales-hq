@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { validateSourceApproval } from '../shared/sources';
-import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../shared/saleVerification';
+import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete, isValidPaymentEvidenceReference } from '../shared/saleVerification';
 import { karachiDateOnly } from '../shared/karachiDateTime';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxReview } from '../shared/proposals';
@@ -1598,7 +1598,7 @@ api.post('/crm/deals/:id/verify-payment', async (c) => {
   if (deal.status === 'won' || deal.verification_status === 'verified') return c.json({ error:'DEAL_ALREADY_VERIFIED' },409);
 
   const body = await readJsonObject(c.req.raw);
-  if (!body || !validText(body.payment_evidence_ref,8,500)) return c.json({ error:'PAYMENT_EVIDENCE_REQUIRED' },400);
+  if (!body || !isValidPaymentEvidenceReference(body.payment_evidence_ref)) return c.json({ error:'PAYMENT_EVIDENCE_REQUIRED' },400);
   if (!hasOwnerVerifiedSaleAttestation(body,'owner_confirmed_payment_cleared')) return c.json({
     error:'OWNER_CLEARED_PAYMENT_ATTESTATION_REQUIRED',
     message:'The owner must independently verify that cleared funds were received in the business account before marking this deal Won.',
