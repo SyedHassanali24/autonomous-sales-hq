@@ -4,6 +4,11 @@ export interface SaleVerificationInput {
   paidAt: string;
 }
 
+/** Require a bounded, non-blank evidence reference before it enters durable audit data. */
+export function isValidPaymentEvidenceReference(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length >= 8 && value.trim().length <= 500;
+}
+
 export type SaleAttestationKey =
   | 'owner_confirmed_written_acceptance'
   | 'owner_confirmed_payment_cleared';
