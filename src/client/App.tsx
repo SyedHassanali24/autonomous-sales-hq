@@ -3,7 +3,6 @@ import { parseBusinessCsv } from '../shared/csv';
 import { formatKarachiDateTimeLocal, parseKarachiDateTimeLocal } from '../shared/karachiDateTime';
 import { canViewDemoLab } from '../shared/roleAccess';
 import HarbourTableDemo from './HarbourTableDemo';
-import AgentOffice from './AgentOffice';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
   CirclePause, Command, Compass, FileText, Gauge, Handshake,
@@ -1039,7 +1038,6 @@ export default function App() {
         </>}
 
         {section==='AI Agents'&&<section className="agent-console">
-          <AgentOffice agents={agents} tasks={agentTasks} globallyPaused={schedulerStatus.globally_paused} lastUpdated={officeUpdatedAt} />
           <article className="panel scheduler-control-panel">
             <div className="scheduler-control-heading">
               <div><div className="eyebrow">AUTONOMOUS TASK ENGINE · PHASE 4</div><h2>Scheduler control</h2><p className="panel-subtitle">One lightweight Cron wake-up every 15 minutes · agent times use their saved timezone.</p></div>
