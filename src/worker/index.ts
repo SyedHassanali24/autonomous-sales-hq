@@ -1546,7 +1546,7 @@ api.post('/crm/businesses/:id/deals', async (c) => {
   ).bind(body.proposal_id,businessId).first<{id:string;status:string;total_minor:number;currency:string;valid_until:string|null}>();
   if (!proposal) return c.json({ error:'PROPOSAL_NOT_FOUND' },404);
   if (proposal.status !== 'approved') return c.json({ error:'PROPOSAL_NOT_OWNER_APPROVED' },409);
-  if (proposal.valid_until && proposal.valid_until < new Date().toISOString().slice(0,10)) return c.json({ error:'PROPOSAL_EXPIRED' },409);
+  if (proposal.valid_until && proposal.valid_until < karachiDateOnly()) return c.json({ error:'PROPOSAL_EXPIRED' },409);
   if (!Number.isInteger(proposal.total_minor) || proposal.total_minor <= 0 || !['PKR','USD'].includes(proposal.currency)) {
     return c.json({ error:'APPROVED_PROPOSAL_VALUE_INVALID' },409);
   }
