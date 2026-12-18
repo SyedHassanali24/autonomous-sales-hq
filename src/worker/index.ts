@@ -80,11 +80,39 @@ function parseWebsite(value: unknown): { url: string | null; domain: string | nu
   } catch { return null; }
 }
 async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get('content-length') || 0);
-  if (length > 65_536) return null;
+  const lengthHeader = request.headers.get('content-length');
+  if (lengthHeader !== null) {
+    const length = Number(lengthHeader);
+    if (!Number.isSafeInteger(length) || length < 0 || length > 65_536) return null;
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
   try {
-    const text = await request.text();
-    if (!text || text.length > 65_536) return null;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 65_536) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    try { await reader.cancel(); } catch { /* stream already closed */ }
+    return null;
+  }
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    const text = new TextDecoder().decode(bytes);
+    if (!text.trim()) return null;
     const value: unknown = JSON.parse(text);
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch { return null; }
