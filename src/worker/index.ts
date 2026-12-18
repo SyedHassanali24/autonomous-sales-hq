@@ -947,7 +947,7 @@ api.patch('/crm/businesses/:id', async (c) => {
   const updateWrites = await c.env.DB.batch(updateStatements);
   if ((updateWrites[0]?.meta?.changes ?? 0) === 0) {
     const duplicate = await c.env.DB.prepare(
-      "SELECT id FROM businesses WHERE id != ? AND ((? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?) LIMIT 1",
+      "SELECT id FROM businesses WHERE id != ? AND ((? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=COALESCE(?,'') AND country_code=?)) LIMIT 1",
     ).bind(id,nextDomain,nextDomain,nextNormalizedName,nextCity,nextCountry).first<{id:string}>();
     if (duplicate) return c.json({error:'POSSIBLE_DUPLICATE',existing_id:duplicate.id},409);
     if (body.pipeline_stage !== undefined) return c.json({
