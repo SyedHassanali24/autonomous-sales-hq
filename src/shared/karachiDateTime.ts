@@ -1,6 +1,13 @@
 const TIME_ZONE='Asia/Karachi';
 const formatter=new Intl.DateTimeFormat('en-GB',{timeZone:TIME_ZONE,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 
+/** Return the calendar date in Asia/Karachi, independent of the runtime timezone. */
+export function karachiDateOnly(value:Date=new Date()):string {
+ if(!Number.isFinite(value.getTime())) return '';
+ const parts=formatter.formatToParts(value); const part=(type:string)=>parts.find(item=>item.type===type)?.value||'';
+ return part('year')+'-'+part('month')+'-'+part('day');
+}
+
 /** Format a UTC ISO instant as a datetime-local value in Asia/Karachi. */
 export function formatKarachiDateTimeLocal(value:string):string {
  const date=new Date(value); if(!Number.isFinite(date.getTime())) return '';
