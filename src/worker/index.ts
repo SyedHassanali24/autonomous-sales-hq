@@ -72,6 +72,7 @@ function parseWebsite(value: unknown): { url: string | null; domain: string | nu
   try {
     const candidate = value.trim().startsWith('http') ? value.trim() : 'https://' + value.trim();
     const parsed = new URL(candidate);
+    if (parsed.username || parsed.password) return null;
     if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname.includes('.')) return null;
     parsed.hash = '';
     parsed.search = '';
