@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateProposalApprovalNote, validateProposalInput } from '../src/shared/proposals';
+import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxEvidenceRef, validateProposalTaxReview, validateProposalTaxTreatmentNote } from '../src/shared/proposals';
 
 const validProposal = {
   discovery_record_id: 'discovery-00000001',
@@ -40,5 +40,44 @@ describe('owner-reviewed proposal validation', () => {
   it('requires a meaningful internal approval note', () => {
     expect(validateProposalApprovalNote('Looks good')).toBe('Looks good');
     expect(validateProposalApprovalNote('ok')).toBeNull();
+  });
+});
+
+describe('proposal tax-treatment approval gate', () => {
+  it('blocks pending or generic tax placeholders', () => {
+    expect(validateProposalTaxTreatmentNote('Tax treatment pending SRB classification; confirm before customer issue.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('Tax treatment to be confirmed later by adviser.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('Applicable taxes will be discussed.')).toBeNull();
+  });
+
+  it('requires a substantive note tied to an authoritative or professional basis', () => {
+    expect(validateProposalTaxTreatmentNote('SRB written classification advice reviewed on 2026-12-15; applicable treatment recorded for the exact services in this proposal.')).not.toBeNull();
+    expect(validateProposalTaxTreatmentNote('Tax adviser confirmed the applicable service classification and invoice treatment for the listed scope.')).not.toBeNull();
+    expect(validateProposalTaxTreatmentNote('Tax rate is 15%.')).toBeNull();
+  });
+});
+
+describe('proposal tax evidence review', () => {
+  const confirmedNote = 'SRB written classification advice reviewed on 2026-12-16; treatment recorded for the exact listed service scope and supply period.';
+
+  it('accepts only durable HTTPS evidence references without embedded credentials', () => {
+    expect(validateProposalTaxEvidenceRef('https://www.srb.gos.pk/srb/acts-rules-amendments/')).toBe('https://www.srb.gos.pk/srb/acts-rules-amendments/');
+    expect(validateProposalTaxEvidenceRef('http://example.com/tax.pdf')).toBeNull();
+    expect(validateProposalTaxEvidenceRef('javascript:alert(1)')).toBeNull();
+    expect(validateProposalTaxEvidenceRef('https://user:password@example.com/tax.pdf')).toBeNull();
+    expect(validateProposalTaxEvidenceRef('')).toBeNull();
+    expect(validateProposalTaxEvidenceRef('x'.repeat(1001))).toBeNull();
+  });
+
+  it('requires a confirmed tax note, HTTPS evidence reference and explicit owner review attestation', () => {
+    const review = {
+      tax_treatment_note: confirmedNote,
+      tax_evidence_ref: 'https://www.srb.gos.pk/srb/acts-rules-amendments/',
+      tax_evidence_reviewed: true,
+    };
+    expect(validateProposalTaxReview(review)).toEqual(review);
+    expect(validateProposalTaxReview({ ...review, tax_evidence_reviewed: false })).toBeNull();
+    expect(validateProposalTaxReview({ ...review, tax_evidence_ref: '' })).toBeNull();
+    expect(validateProposalTaxReview({ ...review, tax_treatment_note: 'Tax treatment pending SRB review.' })).toBeNull();
   });
 });
