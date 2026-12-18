@@ -1,6 +1,6 @@
 import { createTestServer } from '@cloudflare/test-server';
 import { bindings } from 'cf/config';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const server = createTestServer({
   workers: [{
