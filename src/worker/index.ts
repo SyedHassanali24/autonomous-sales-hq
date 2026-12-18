@@ -616,8 +616,10 @@ api.post('/crm/import/manual', async (c) => {
 api.get('/crm/businesses', async (c) => {
   const q = (c.req.query('q') || '').trim().slice(0,100);
   const stage = c.req.query('stage');
-  const limit = Math.max(1, Math.min(100, Number(c.req.query('limit') || 50)));
-  const offset = Math.max(0, Number(c.req.query('offset') || 0));
+  const rawLimit = Number(c.req.query('limit') || 50);
+  const limit = Number.isInteger(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
+  const rawOffset = Number(c.req.query('offset') || 0);
+  const offset = Number.isSafeInteger(rawOffset) && rawOffset >= 0 ? Math.min(1_000_000, rawOffset) : 0;
   const clauses: string[] = [];
   const values: (string | number)[] = [];
   if (q) {
