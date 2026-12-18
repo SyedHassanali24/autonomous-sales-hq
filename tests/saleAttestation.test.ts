@@ -35,6 +35,11 @@ describe('owner-attested sale recording', () => {
     expect(acceptanceRoute).toContain('owner_confirmed_written_acceptance:true');
   });
 
+  it('bounds payment evidence references to 8–500 trimmed characters before writing audit metadata', () => {
+    expect(paymentRoute).toContain("validText(body.payment_evidence_ref,8,500)");
+    expect(paymentRoute).not.toContain("typeof body.payment_evidence_ref !== 'string'");
+  });
+
   it('requires explicit owner verification before a deal becomes Won', () => {
     expect(paymentRoute).toContain("if (!hasOwnerVerifiedSaleAttestation(body,'owner_confirmed_payment_cleared'))");
     expect(paymentRoute).toContain("status='pending_payment' AND verification_status='unverified'");
