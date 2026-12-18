@@ -21,7 +21,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Type check and generate Worker types
         run: npm run typecheck
-      - name: Unit tests
-        run: npm test
-      - name: Cloudflare production build
+      - name: Build Worker for D1 integration tests
         run: npm run build
+      - name: Unit and D1 integration tests
+        run: npm test
