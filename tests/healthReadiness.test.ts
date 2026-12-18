@@ -27,8 +27,8 @@ describe('health endpoint dependency readiness', () => {
   });
 
   it('preserves the Preview health contract while adding database readiness', () => {
-    expect(healthRoute).toContain("environment: c.env.APP_ENV || 'production'");
+    expect(healthRoute).toContain("const environment = c.env.APP_ENV || 'production'");
+    expect(healthRoute).toContain("environment, database: 'ready'");
     expect(healthRoute).toContain("outbound: 'paused'");
-    expect(healthRoute).toContain("database: 'ready'");
   });
 });
