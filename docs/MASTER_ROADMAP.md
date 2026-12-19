@@ -270,10 +270,10 @@ This is the newest roadmap status. Earlier dated snapshots remain history and ar
 
 ### Application candidate and verification
 
-- PR #30 remains open, Draft and unmerged. Current PR head: `d737be7223e44668893ab1348d58c10d073f91b6`.
-- Exact latest application/test commit: `d737be7223e44668893ab1348d58c10d073f91b6`.
-- Exact-head CI [#50462931205](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50462931205) passed: **64/64 test files, 404/404 tests**, TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests also remain green.
-- Latest regression coverage verifies concurrent payment verification creates exactly one Won sale/event/audit, concurrent proposal approval creates exactly one internal approval/event/audit, analytics/BEACON verified-revenue rules, task-monitor payload redaction, scheduler/agent-configuration role redaction, proposal-readiness read-only behavior, and actual Worker `scheduled()` lease recovery on isolated local D1. Lease tests include repeated simulated process crashes across three claims, bounded +5/+10-minute retry backoff, terminal retry exhaustion, a missing/NULL lease, and the still-live lease boundary.
+- PR #30 remains open, Draft and unmerged. Current PR head: `e519d27a04cdb725af22e4914088b43ab79eb7f2`.
+- Exact latest application/test commit: `e519d27a04cdb725af22e4914088b43ab79eb7f2`.
+- Exact-head CI [#50463183315](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50463183315) passed: **64/64 test files, 404/404 tests**, TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests also remain green.
+- Latest regression coverage verifies concurrent payment verification creates exactly one Won sale/event/audit, concurrent proposal approval creates exactly one internal approval/event/audit, analytics/BEACON verified-revenue rules, task-monitor payload redaction, scheduler/agent-configuration role redaction, proposal-readiness read-only behavior, and actual Worker `scheduled()` lease recovery on isolated local D1. Lease tests include repeated simulated process crashes across three claims, bounded +5/+10-minute retry backoff, terminal retry exhaustion, a missing/NULL lease, the still-live lease boundary, and accurate retry-versus-exhausted agent-run summaries.
 - Ten seeded agent roles have bounded internal task handlers/readiness checks only. This is not a completed autonomous agent engine: ORBIT dependency orchestration, external SCOUT/LENS provider-backed research, automatic SIGNAL rescoring, ECHO sending and customer-contact automation remain gated/not enabled.
 
 ### Release safety and Preview status
