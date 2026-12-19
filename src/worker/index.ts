@@ -1019,8 +1019,12 @@ api.post('/crm/businesses/:id/contacts', async (c) => {
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
   const body = await readJsonObject(c.req.raw);
   if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
-  const email = typeof body.business_email === 'string' ? body.business_email.trim().toLowerCase() : null;
-  const phone = typeof body.business_phone === 'string' ? body.business_phone.trim() : null;
+  const email = typeof body.business_email === 'string' && body.business_email.trim()
+    ? body.business_email.trim().toLowerCase()
+    : null;
+  const phone = typeof body.business_phone === 'string' && body.business_phone.trim()
+    ? body.business_phone.trim()
+    : null;
   if (!email && !phone) return c.json({ error: 'BUSINESS_EMAIL_OR_PHONE_REQUIRED' }, 400);
   if (email && !validEmail(email)) return c.json({ error: 'INVALID_BUSINESS_EMAIL' }, 400);
   if (phone && (phone.length < 7 || phone.length > 40)) return c.json({ error: 'INVALID_BUSINESS_PHONE' }, 400);
