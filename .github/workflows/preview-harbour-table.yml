@@ -252,7 +252,7 @@ jobs:
               .result.env.ASSETS.type == "assets" and
               .result.env.EDGE_RATE_LIMITER.type == "ratelimit" and
               .result.env.EDGE_RATE_LIMITER.namespace_id == "91812001" and
-              .result.env.EDGE_RATE_LIMITER.simple.limit == 600 and
+              .result.env.EDGE_RATE_LIMITER.simple.limit == 120 and
               .result.env.EDGE_RATE_LIMITER.simple.period == 60 and
               .result.env.MEMBER_RATE_LIMITER.type == "ratelimit" and
               .result.env.MEMBER_RATE_LIMITER.namespace_id == "91812003" and
