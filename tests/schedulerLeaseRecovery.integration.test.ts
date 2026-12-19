@@ -257,6 +257,48 @@ describe('Worker scheduled() D1 lease recovery integration', () => {
     ]));
   });
 
+  it('recovers a running task with a missing lease instead of leaving it stuck forever', async () => {
+    const scheduledAt = '2026-12-19T12:00:00.000Z';
+    await db.batch([
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,lease_until,attempts,max_attempts,claim_token) VALUES ('lease-missing','agent-scout','scout_source_readiness_digest','running',10,'{}','lease-missing-idempotency','2026-12-19T10:00:00.000Z',NULL,1,3,NULL)",
+      ),
+      db.prepare(
+        "INSERT INTO agent_runs(id,agent_id,task_id,status,summary) VALUES ('lease-missing-run','agent-scout','lease-missing','running','Orphaned running task with no lease.')",
+      ),
+    ]);
+
+    await invokeScheduler(scheduledAt);
+
+    const task = await db.prepare(
+      'SELECT status,run_after,attempts,claim_token,lease_until,last_error_code,completed_at FROM tasks WHERE id=?',
+    ).bind('lease-missing').first<{
+      status: string; run_after: string; attempts: number; claim_token: string | null;
+      lease_until: string | null; last_error_code: string | null; completed_at: string | null;
+    }>();
+    const run = await db.prepare(
+      'SELECT status,error_code,summary,finished_at FROM agent_runs WHERE task_id=?',
+    ).bind('lease-missing').first<{
+      status: string; error_code: string | null; summary: string; finished_at: string | null;
+    }>();
+
+    expect(task).toEqual({
+      status: 'queued',
+      run_after: '2026-12-19T12:05:00.000Z',
+      attempts: 1,
+      claim_token: null,
+      lease_until: null,
+      last_error_code: 'LEASE_EXPIRED',
+      completed_at: null,
+    });
+    expect(run).toMatchObject({
+      status: 'failed',
+      error_code: 'LEASE_EXPIRED',
+      summary: 'Task lease expired and was reclaimed.',
+      finished_at: scheduledAt,
+    });
+  });
+
   it('leaves a lease that has not expired untouched', async () => {
     const scheduledAt = '2026-12-19T12:00:00.000Z';
     await insertExpiredTask({
