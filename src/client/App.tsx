@@ -30,11 +30,24 @@ type BusinessSource = { id:string; source_url:string; source_name:string; collec
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
 type DiscoveryRecord = { id:string; interaction_date:string; interaction_type:string; decision_maker_status:string; interest_level:string; existing_digital_setup:string; confirmed_need:string; requested_scope:string; timeline:string; budget_context:string; proposal_requested:number; proposal_request_evidence:string; next_step:string; follow_up_on:string|null; created_at:string };
+type CloserSummary = {
+  basis:'recorded_customer_discovery';
+  interaction_date:string;
+  qualification:'not_qualified'|'needs_clarification'|'discovery_recorded';
+  recorded_facts:{
+    decision_maker_status:string; interest_level:string; confirmed_need:string; requested_scope:string;
+    timeline:string; budget_context:string; proposal_requested:boolean; proposal_request_evidence:string;
+  };
+  next_step:string;
+  follow_up_on:string|null;
+  suggestions:string[];
+  limitations:string[];
+};
 type Proposal = { id:string; business_id:string; business_name:string; status:string; currency:string; total_minor:number; scope_json:string; proposal_title:string; valid_until:string|null; delivery_days_min:number|null; delivery_days_max:number|null; payment_terms:string; tax_treatment_note:string; tax_evidence_ref:string; assumptions_json:string; exclusions_json:string; customer_request_evidence:string; internal_only:number; approval_note:string; approved_at:string|null; package_name:string|null };
 type ProposalRequest = { discovery_record_id:string; business_id:string; business_name:string; interaction_date:string; confirmed_need:string; requested_scope:string; proposal_request_evidence:string; timeline:string; budget_context:string };
 type ProposalPackage = { service_package_id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; delivery_days_min:number|null; delivery_days_max:number|null; service_name:string };
 
-type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; discoveries:DiscoveryRecord[]; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
+type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; discoveries:DiscoveryRecord[]; closer_summary?:CloserSummary|null; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type Overview = {total_businesses:number;qualified_businesses:number;open_opportunities:number;verified_revenue:{PKR_minor:number;PKR_deals:number;USD_minor:number;USD_deals:number};pending_payment_deals:number;active_services:number};
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; result_summary:string; run_after:string; attempts:number; max_attempts:number; completed_at:string|null };
@@ -535,7 +548,16 @@ export default function App() {
     setError(''); setSuccess(''); setLoading(true);
     try {
       const detail=await api<BusinessDetail>('/crm/businesses/'+id);
-      setBusinessDetail(detail);
+      let closerSummary:CloserSummary|null=null;
+      if(detail.discoveries.length>0) {
+        try {
+          const result=await api<{summary:CloserSummary}>('/crm/businesses/'+id+'/closer-summary');
+          closerSummary=result.summary;
+        } catch(e) {
+          setError(e instanceof Error?'CLOSER summary unavailable: '+e.message:'CLOSER summary unavailable.');
+        }
+      }
+      setBusinessDetail({...detail,closer_summary:closerSummary});
       setDiscoveryForm(newDiscoveryForm());
       setContactForm({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
       setSourceForm({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
@@ -1324,6 +1346,15 @@ export default function App() {
             <button className="secondary-button" disabled={loading}>Save customer discovery</button>
           </form>}
         </div>
+        {businessDetail.closer_summary&&<div className="detail-section closer-summary-section">
+          <div className="detail-section-heading"><h3>CLOSER · Internal next-step guidance</h3><span className={'status-chip '+(businessDetail.closer_summary.qualification==='discovery_recorded'?'active':businessDetail.closer_summary.qualification==='needs_clarification'?'pending':'disabled')}>{businessDetail.closer_summary.qualification.replaceAll('_',' ')}</span></div>
+          <p className="form-hint">Based on the latest saved customer discovery only. This is internal guidance, not a customer-facing recommendation or an automated action.</p>
+          <div className="discovery-tags"><span>Discovery: {businessDetail.closer_summary.interaction_date}</span><span>Follow-up: {businessDetail.closer_summary.follow_up_on||'No agreed date recorded'}</span><span>{businessDetail.closer_summary.recorded_facts.proposal_requested?'Proposal request recorded':'No proposal request recorded'}</span></div>
+          <div className="discovery-copy"><b>Recorded next step</b><p>{businessDetail.closer_summary.next_step}</p></div>
+          <div className="detail-section-heading"><h3>Evidence-based suggestions</h3></div>
+          <div className="detail-list">{businessDetail.closer_summary.suggestions.map((suggestion,index)=><div className="detail-list-row" key={index}><div><span>{suggestion}</span></div></div>)}</div>
+          <p className="form-hint">{businessDetail.closer_summary.limitations.join(' ')}</p>
+        </div>}
         <div className="detail-section">
           <div className="detail-section-heading"><h3>SIGNAL · Evidence-based qualification</h3><span>Explainable 0–100 model</span></div>
           <p className="form-hint">Har factor ke liye score aur evidence note/reference lazmi hai. Agar koi baat maloom nahi, guess na karein—pehle research ya discovery record karein. Notes owner-entered hain, independently verified nahi. Contactability marketing permission nahi hoti.</p>
