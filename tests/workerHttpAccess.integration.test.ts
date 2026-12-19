@@ -2371,7 +2371,7 @@ describe('Worker HTTP Access and sale routes', () => {
       .first<{count:number}>();
     const audits = await testDatabase.prepare('SELECT COUNT(*) AS count FROM audit_log')
       .first<{count:number}>();
-    expect(events?.count).toBe(1);
+    expect(events?.count).toBe(0);
     expect(audits?.count).toBe(0);
   });
 
