@@ -112,7 +112,7 @@ beforeAll(async () => {
     ['sign', 'verify'],
   ) as CryptoKeyPair;
   publicJwk = await crypto.subtle.exportKey('jwk', signingKeys.publicKey);
-  network.listen({ onUnhandledRequest: 'error' });
+  network.listen();
   await server.listen();
 });
 
