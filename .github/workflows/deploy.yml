@@ -164,6 +164,27 @@ jobs:
           ' <<< "$column_response" > /dev/null
           echo "Production D1 ledger 0001–0010 and proposals.tax_evidence_ref verified read-only; no SQL writes performed."
 
+      - name: Verify Production rate-limit configuration before deploy
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const source = readFileSync('cloudflare.config.ts', 'utf8');
+          const required = [
+            "EDGE_RATE_LIMITER: bindings.rateLimit({",
+            "MEMBER_RATE_LIMITER: bindings.rateLimit({",
+            "namespace: isPreview ? '91812001' : '91812002'",
+            "namespace: isPreview ? '91812003' : '91812004'",
+            "simple: { limit: 120, period: 60 }",
+            "simple: { limit: 300, period: 60 }"
+          ];
+          const missing = required.filter((item) => !source.includes(item));
+          if (missing.length) {
+            console.error('Production request rate-limit configuration is incomplete:', missing);
+            process.exit(1);
+          }
+          console.log('Preview and Production rate-limit namespaces and budgets verified from source.');
+          NODE
+
       - name: Validate deployment (dry run)
         run: npx cf deploy --prebuilt --dry-run
         env:
@@ -172,3 +193,29 @@ jobs:
         run: npx cf deploy --prebuilt
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Verify deployed Production settings and rate-limit bindings through Cloudflare API
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: eb104cb2498331e8ace489bbf746dc15
+          PRODUCTION_DATABASE_ID: dfbfb388-1e4a-454c-975f-9d66e3dc8428
+          PRODUCTION_ACCESS_AUDIENCE: e7e82e4f69057f19cc55567fd41e313a62b482e57564242ccde508e837554344
+          WORKER_NAME: autonomous-sales-hq
+        run: |
+          set -euo pipefail
+          response="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/$WORKER_NAME/settings")"
+          jq -e \
+            --arg d1 "$PRODUCTION_DATABASE_ID" \
+            --arg audience "$PRODUCTION_ACCESS_AUDIENCE" '
+              .success == true and
+              ([.result.bindings[]? | select(.name == "ASSETS" and .type == "assets")] | length) == 1 and
+              ([.result.bindings[]? | select(.name == "DB" and .type == "d1" and (.database_id // .id) == $d1)] | length) == 1 and
+              ([.result.bindings[]? | select(.name == "APP_ENV" and .type == "plain_text" and .text == "production")] | length) == 1 and
+              ([.result.bindings[]? | select(.name == "ACCESS_AUDIENCE" and .type == "plain_text" and .text == $audience)] | length) == 1 and
+              ([.result.bindings[]? | select(.name == "EDGE_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812002" and .simple.limit == 120 and .simple.period == 60)] | length) == 1 and
+              ([.result.bindings[]? | select(.name == "MEMBER_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812004" and .simple.limit == 300 and .simple.period == 60)] | length) == 1
+            ' <<< "$response" > /dev/null
+          echo "Cloudflare confirms Production D1, APP_ENV, Access audience and both Production rate-limit bindings."
+
