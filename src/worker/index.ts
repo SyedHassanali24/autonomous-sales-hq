@@ -2445,6 +2445,12 @@ function withSecurityHeaders(response: Response): Response {
   headers.set('referrer-policy','strict-origin-when-cross-origin');
   headers.set('x-frame-options','DENY');
   headers.set('permissions-policy','camera=(), microphone=(), geolocation=()');
+  headers.set(
+    'content-security-policy',
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; " +
+      "script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+      "font-src 'self' data:; connect-src 'self'; frame-src 'none'",
+  );
   headers.set('cache-control','no-store');
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
