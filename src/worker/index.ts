@@ -2249,8 +2249,8 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
     await env.DB.batch([
       env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code='LEASE_EXPIRED',completed_at=? WHERE id=? AND status='running' AND (lease_until IS NULL OR lease_until<=?)")
         .bind(canRetry?'queued':'failed',retryAt,canRetry?null:nowIso,task.id,nowIso),
-      env.DB.prepare("UPDATE agent_runs SET status='failed',finished_at=?,error_code='LEASE_EXPIRED',summary='Task lease expired and was reclaimed.' WHERE task_id=? AND status='running' AND changes() > 0")
-        .bind(nowIso,task.id),
+      env.DB.prepare("UPDATE agent_runs SET status='failed',finished_at=?,error_code='LEASE_EXPIRED',summary=? WHERE task_id=? AND status='running' AND changes() > 0")
+        .bind(nowIso,canRetry?'Task lease expired; task requeued for retry.':'Task lease expired and retry limit was exhausted.',task.id),
     ]);
   }
   // Claim one task at a time. A second task must not consume its lease while waiting
