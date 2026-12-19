@@ -1,5 +1,5 @@
 type AccessJwtHeader = { alg?: string; kid?: string };
-type AccessJwtPayload = { iss?: string; aud?: string | string[]; exp?: number; nbf?: number; email?: string; name?: string; user_uuid?: string };
+type AccessJwtPayload = { iss?: string; aud?: string | string[]; exp?: number; nbf?: number; email?: string; name?: string; user_uuid?: string; sub?: string };
 type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
 type AccessJwtConfig = { issuer: string; audience: string };
 let accessJwksCache: { issuer: string; expiresAt: number; keys: AccessJwk[] } | null = null;
@@ -111,7 +111,10 @@ export async function verifyCloudflareAccessJwt(
       new TextEncoder().encode(parts[0] + '.' + parts[1]),
     );
     if (!valid) return null;
-    return { email: payload.email, name: payload.name, user_uuid: payload.user_uuid };
+    const userUuid = typeof payload.user_uuid === 'string' && payload.user_uuid.trim().length > 0
+      ? payload.user_uuid
+      : payload.sub;
+    return { email: payload.email, name: payload.name, user_uuid: userUuid };
   } catch {
     // Invalid JWK material or malformed signature bytes are an invalid token, not an auth outage.
     return null;
