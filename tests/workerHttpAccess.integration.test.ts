@@ -2902,4 +2902,73 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(after).toEqual(before);
   });
 
+  it('keeps scheduler controls Owner-only and redacts agent schedule/quota details from Admin', async () => {
+    await testDatabase.prepare(
+      "UPDATE agents SET enabled=1,status='dry_run',timezone='UTC',schedule_json=?,quota_json=? WHERE id='agent-beacon'",
+    ).bind(
+      JSON.stringify({wake_time:'08:15',mode:'dry_run',private_calendar_ref:'owner-only-calendar'}),
+      JSON.stringify({daily_limit:7,private_budget_minor:250000}),
+    ).run();
+
+    const before = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM audit_log) AS audits,(SELECT COUNT(*) FROM lead_events) AS events,(SELECT value_json FROM workspace_settings WHERE setting_key=?) AS paused',
+    ).bind('agents_globally_paused').first<{tasks:number;audits:number;events:number;paused:string}>();
+
+    for (const role of ['operator','viewer']) {
+      const agentResponse=await apiRequest('/agents',{token:await accessToken(role+'-http@test.invalid')});
+      expect(agentResponse.status,role+' agents').toBe(403);
+      expect(await agentResponse.json()).toMatchObject({error:'FORBIDDEN'});
+
+      const statusResponse=await apiRequest('/scheduler/status',{token:await accessToken(role+'-http@test.invalid')});
+      expect(statusResponse.status,role+' scheduler status').toBe(403);
+      expect(await statusResponse.json()).toMatchObject({error:'FORBIDDEN'});
+    }
+
+    const ownerAgentsResponse=await apiRequest('/agents',{token:await accessToken('owner-http@test.invalid')});
+    expect(ownerAgentsResponse.status).toBe(200);
+    const ownerAgents=await ownerAgentsResponse.json() as {agents:Array<{
+      id:string;name:string;enabled:number;status:string;timezone:string;schedule_json:string;quota_json:string;
+    }>};
+    const ownerBeacon=ownerAgents.agents.find(agent=>agent.id==='agent-beacon');
+    expect(ownerBeacon).toMatchObject({
+      name:'BEACON',enabled:1,status:'dry_run',timezone:'UTC',
+      schedule_json:JSON.stringify({wake_time:'08:15',mode:'dry_run',private_calendar_ref:'owner-only-calendar'}),
+      quota_json:JSON.stringify({daily_limit:7,private_budget_minor:250000}),
+    });
+
+    const adminAgentsResponse=await apiRequest('/agents',{token:await accessToken('admin-http@test.invalid')});
+    expect(adminAgentsResponse.status).toBe(200);
+    const adminAgents=await adminAgentsResponse.json() as {agents:Array<{
+      id:string;name:string;enabled:number;status:string;timezone:string;schedule_json:string;quota_json:string;
+    }>};
+    const adminBeacon=adminAgents.agents.find(agent=>agent.id==='agent-beacon');
+    expect(adminBeacon).toMatchObject({
+      name:'BEACON',enabled:1,status:'dry_run',timezone:'Asia/Karachi',
+      schedule_json:'{}',quota_json:'{}',
+    });
+    const adminPayload=JSON.stringify(adminAgents);
+    expect(adminPayload).not.toContain('private_calendar_ref');
+    expect(adminPayload).not.toContain('private_budget_minor');
+
+    for (const role of ['owner','admin']) {
+      const statusResponse=await apiRequest('/scheduler/status',{
+        token:await accessToken(role+'-http@test.invalid'),
+      });
+      expect(statusResponse.status,role).toBe(200);
+      const status=await statusResponse.json() as {
+        globally_paused:boolean;enabled_agents:number;queued:number;running:number;
+        succeeded:number;failed:number;mode:string;cron_interval_minutes:number;
+      };
+      expect(status).toMatchObject({
+        globally_paused:true,enabled_agents:1,queued:0,running:0,
+        succeeded:0,failed:0,mode:'internal_only',cron_interval_minutes:15,
+      });
+    }
+
+    const after = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM audit_log) AS audits,(SELECT COUNT(*) FROM lead_events) AS events,(SELECT value_json FROM workspace_settings WHERE setting_key=?) AS paused',
+    ).bind('agents_globally_paused').first<{tasks:number;audits:number;events:number;paused:string}>();
+    expect(after).toEqual(before);
+  });
+
 });
