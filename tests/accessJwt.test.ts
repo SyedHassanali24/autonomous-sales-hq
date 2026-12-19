@@ -42,6 +42,25 @@ function unsignedMalformedJsonToken(header: unknown, payload: unknown): string {
 }
 
 describe('Cloudflare Access JWT verification', () => {
+  it('rejects oversized tokens, invalid issuer URLs and invalid audiences before fetching JWKS', async () => {
+    const issuer = 'https://input-bounds.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    let fetchCount = 0;
+    const fetcher = async () => {
+      fetchCount += 1;
+      return jwksFetcher(pair)();
+    };
+
+    await expect(verifyCloudflareAccessJwt('x'.repeat(16_385), { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(token, { issuer: 'http://input-bounds.example.cloudflareaccess.com', audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(token, { issuer: issuer + '/unexpected-path', audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(token, { issuer: 'https://user:pass@input-bounds.example.cloudflareaccess.com', audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: '   ' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'a'.repeat(1025) }, fetcher)).resolves.toBeNull();
+    expect(fetchCount).toBe(0);
+  });
+
   it('accepts a valid token with the configured issuer and audience', async () => {
     const issuer = 'https://preview.example.cloudflareaccess.com';
     const pair = await keyPair();
