@@ -1,0 +1,94 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const productionWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+const previewWorkflow = readFileSync(new URL('../.github/workflows/preview-harbour-table.yml', import.meta.url), 'utf8');
+
+describe('deployment workflow safety gates', () => {
+  it('keeps Production deployment manual-only with no push or pull-request trigger', () => {
+    expect(productionWorkflow).toContain('workflow_dispatch:');
+    expect(productionWorkflow).not.toMatch(/^\s*push:/m);
+    expect(productionWorkflow).not.toMatch(/^\s*pull_request:/m);
+  });
+
+  it('requires the owner identity and both explicit Production attestations', () => {
+    expect(productionWorkflow).toContain("github.ref == 'refs/heads/main'");
+    expect(productionWorkflow).toContain("github.actor == 'SyedHassanali24'");
+    expect(productionWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
+    expect(productionWorkflow).toContain('inputs.owner_approved == true');
+    expect(productionWorkflow).toContain('inputs.production_schema_verified == true');
+    expect(productionWorkflow).toContain('release_reference:');
+  });
+
+  it('keeps the integrated Preview workflow manual-only and owner-gated', () => {
+    expect(previewWorkflow).toContain('workflow_dispatch:');
+    expect(previewWorkflow).not.toMatch(/^\s*push:/m);
+    expect(previewWorkflow).toContain("github.ref == 'refs/heads/main'");
+    expect(previewWorkflow).toContain("github.actor == 'SyedHassanali24'");
+    expect(previewWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
+    expect(previewWorkflow).toContain('inputs.preview_ledger_reconciled == true');
+    expect(previewWorkflow).toContain('inputs.preview_migration_0010_applied == true');
+    expect(previewWorkflow).toContain('inputs.preview_deploy_approved == true');
+  });
+
+  it('pins Preview deployment to the exact open PR #30 candidate commit', () => {
+    expect(previewWorkflow).toContain('SOURCE_COMMIT');
+    expect(previewWorkflow).toContain('^[0-9a-f]{40}$');
+    expect(previewWorkflow).toContain('.head.sha == $commit');
+    expect(previewWorkflow).toContain('.head.ref == "integration/sales-hq-owner-review-candidate"');
+    expect(previewWorkflow).toContain('.merged == false');
+    expect(previewWorkflow).toContain('ref: \${{ inputs.source_commit }}');
+  });
+
+  it('checks the dedicated Preview D1, Access audience, environment and disabled Cron', () => {
+    expect(previewWorkflow).toContain('5498bec6-1d49-4ce7-89c5-f61761670ad2');
+    expect(previewWorkflow).toContain('3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b');
+    expect(previewWorkflow).toContain('APP_ENV.text == "preview"');
+    expect(previewWorkflow).toContain('triggers: isPreview ? [] : [triggers.scheduled');
+  });
+
+  it('uses only the named isolated Preview deployment command and never applies migrations', () => {
+    expect(previewWorkflow).toContain('npx cf previews deploy --preview-name harbour-table-demo');
+    expect(previewWorkflow).not.toMatch(/wrangler\s+d1\s+migrations\s+apply|migrations\/.*\.sql/i);
+  });
+});
+
+
+describe('Production database release preflight', () => {
+  it('fails closed unless the exact 0010 migration and proposal column exist in Production D1', () => {
+    expect(productionWorkflow).toContain('Verify Production D1 release schema (read-only)');
+    expect(productionWorkflow).toContain('dfbfb388-1e4a-454c-975f-9d66e3dc8428');
+    expect(productionWorkflow).toContain('0010_proposal_tax_evidence');
+    expect(productionWorkflow).toContain('6c66ece7007e3283ccb6b5cadc6769c74d69cc67');
+    expect(productionWorkflow).toContain("name = 'tax_evidence_ref' AND type = 'TEXT'");
+    expect(productionWorkflow).toContain('column_ok == 1');
+    expect(productionWorkflow).toContain('migration_ok == 1');
+  });
+
+  it('uses the Cloudflare D1 query endpoint as a zero-write SELECT and never applies migrations', () => {
+    expect(productionWorkflow).toContain('/d1/database/$DATABASE_ID/query');
+    expect(productionWorkflow).toContain('.result[0].meta.rows_written == 0');
+    expect(productionWorkflow).not.toMatch(/wrangler\\s+d1\\s+migrations\\s+apply|cf\\s+d1\\s+migrations\\s+apply/i);
+    expect(previewWorkflow).not.toMatch(/wrangler\\s+d1\\s+migrations\\s+apply|cf\\s+d1\\s+migrations\\s+apply/i);
+  });
+});
+
+describe('Preview database release preflight', () => {
+  it('requires the exact Preview D1 ledger and proposal evidence column using zero-write queries', () => {
+    expect(previewWorkflow).toContain('5498bec6-1d49-4ce7-89c5-f61761670ad2');
+    expect(previewWorkflow).toContain("SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id");
+    expect(previewWorkflow).toContain('"migration_id":"0010_proposal_tax_evidence"');
+    expect(previewWorkflow).toContain('"checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"');
+    expect(previewWorkflow).toContain("name = 'tax_evidence_ref'");
+    expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
+    expect(previewWorkflow).toContain('Preview D1 ledger 0001–0010');
+  });
+
+  it('requires the Preview ledger and schema check before the isolated Worker deploy command', () => {
+    const preflight = previewWorkflow.indexOf('Read-only verify Preview D1 migration ledger and required column');
+    const deploy = previewWorkflow.indexOf('npx cf previews deploy --preview-name harbour-table-demo');
+    expect(preflight).toBeGreaterThan(-1);
+    expect(deploy).toBeGreaterThan(preflight);
+    expect(previewWorkflow).not.toMatch(/wrangler\\s+d1\\s+migrations\\s+apply|cf\\s+d1\\s+migrations\\s+apply/i);
+  });
+});
