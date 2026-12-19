@@ -235,3 +235,39 @@ The corresponding `tests/previewDeployGuard.test.ts` checks the canonical D1 exp
 This records both the transient failed attempts and their superseding successful result; the earlier failures are not hidden.
 
 No Preview CLI deployment was run. The updated workflow remains on the integration branch and cannot be dispatched until its controlled workflow-only default-branch handoff is separately authorized and safely completed.
+
+## Candidate API and workflow safety expansion — 19 December 2026
+
+### Exact verified application/test candidate
+
+- Repository: `SyedHassanali24/autonomous-sales-hq`
+- PR #30 remains Draft, open and unmerged.
+- Application/test candidate: `e50daea3add840d15ac49bfa571a91f3216a26c4`.
+- Exact-head CI: [run #50451248193](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50451248193) completed successfully.
+- CI checks: dependency installation, Cloudflare Worker type generation/TypeScript check, Worker build, and complete test suite.
+- Results: **63/63 test files and 380/380 tests passed**; the Worker HTTP integration suite contains **24 passing tests**.
+- The latest verified code candidate is still candidate-branch-only. It has not been merged to `main`, deployed to Preview or Production, or used to contact a customer.
+
+### Additional real Worker HTTP and local D1 coverage
+
+The new HTTP integration scenarios verify:
+
+1. First-owner bootstrap is single-owner under concurrent requests. The owner row, `owner_bootstrapped` setting and audit record commit in a single D1 batch; only one concurrent request succeeds.
+2. Inbound conversation reads and ECHO draft creation are restricted by role. ECHO requires an active, evidence-backed permission for the exact contact, channel and purpose. Draft generation does not send or queue an outbound message.
+3. CRM business detail redacts payment and consent evidence by role: Owner can inspect the evidence; Admin receives operational deal details without raw evidence references; Operator receives no deal rows or evidence references; Viewer is denied.
+4. Privacy deletion preview is Owner-only and read-only. It reports counts and retention warnings without returning message bodies/contact details and without changing row or audit counts. Actual deletion remains unsupported.
+5. Source registry entries start `under_review` with automation disabled. Manual research cannot be marked automatable. Automation is only accepted for an approved documented API with HTTPS terms. Creating/reviewing sources does not enqueue a task or fetch external websites.
+6. Agency identity verification is Owner-only, requires an HTTPS evidence reference and both explicit owner confirmations, writes one auditable attestation, and clearly remains an owner-attested record—not third-party certification.
+7. Scheduler resume reports the actual enabled dry-run agent count. A local Worker/D1 lifecycle test enables one dry-run SCOUT agent, resumes the scheduler, queues its read-only source-registry task, verifies role restrictions, then confirms STOP ALL cancels that task, disables the agent and preserves outbound pause.
+8. Consent permission grants and withdrawals are exercised concurrently; each race produces only one state transition and one matching event/audit record.
+
+All of the above are automated against the local Cloudflare Worker test runtime and local D1 test database. They are not live customer/Production actions.
+
+### Release controls remain unchanged
+
+- PR #30 remains Draft/open/unmerged.
+- The default-branch `main` workflow still has the previously recorded push-to-Production trigger; the candidate's owner-gated Preview workflow is still not available from `main`.
+- The integrated PR #30 Worker remains undeployed. No Preview deployment, Production deployment, migration, remote D1 write, agent activation, live task enqueue or customer outreach was performed.
+- The previously recorded operational blocker remains: default-branch workflow safety/availability must be separately owner-authorized before integrated Preview can be dispatched. A generic continue instruction does not authorize changing `main`, merging a workflow-only PR or deploying Production.
+
+This addendum changes documentation only; the application/test candidate referenced above is the exact commit validated by CI #50451248193.
