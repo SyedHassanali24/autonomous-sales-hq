@@ -88,6 +88,17 @@ describe('Cloudflare Access JWT verification', () => {
       .resolves.toEqual({ email: 'owner@example.com', name: undefined, user_uuid: 'custom-access-user-uuid' });
   });
 
+  it('falls back to the standard sub when a custom user_uuid claim is oversized', async () => {
+    const issuer = 'https://oversized-user-uuid.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair, {
+      user_uuid: 'x'.repeat(129),
+      sub: 'stable-access-subject',
+    });
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, jwksFetcher(pair)))
+      .resolves.toEqual({ email: 'owner@example.com', name: undefined, user_uuid: 'stable-access-subject' });
+  });
+
   it('rejects malformed token structure, JSON shapes and unsupported signing algorithms', async () => {
     const issuer = 'https://preview.example.cloudflareaccess.com';
     const pair = await keyPair();
