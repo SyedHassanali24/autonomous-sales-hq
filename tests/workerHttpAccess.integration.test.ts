@@ -2711,4 +2711,103 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(afterAudits?.count).toBe(beforeAudits?.count);
   });
 
+  it('restricts dashboard analytics and BEACON to Owner/Admin and counts only owner-verified paid deals', async () => {
+    const now = new Date().toISOString();
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO deals (id,business_id,status,value_minor,currency,customer_acceptance_ref,payment_evidence_ref,verification_status,verified_by_member_id,verified_at,created_at) VALUES ('verified-pkr-http','business-http','won',1250000,'PKR','signed-acceptance-pkr-reference','bank-transfer-pkr-evidence','verified','owner-http',?,?)",
+      ).bind(now, now),
+      testDatabase.prepare(
+        "INSERT INTO deals (id,business_id,status,value_minor,currency,customer_acceptance_ref,payment_evidence_ref,verification_status,verified_by_member_id,verified_at,created_at) VALUES ('verified-usd-http','business-http','won',9900,'USD','signed-acceptance-usd-reference','bank-transfer-usd-evidence','verified','owner-http',?,?)",
+      ).bind(now, now),
+      testDatabase.prepare(
+        "INSERT INTO deals (id,business_id,status,value_minor,currency,verification_status,created_at) VALUES ('unverified-won-http','business-http','won',990000,'PKR','unverified',?)",
+      ).bind(now),
+      testDatabase.prepare(
+        "INSERT INTO deals (id,business_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) VALUES ('pending-payment-http','business-http','pending_payment',300000,'PKR','signed-acceptance-pending-reference','unverified',?)",
+      ).bind(now),
+    ]);
+
+    const before = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM agent_runs) AS runs,(SELECT COUNT(*) FROM audit_log) AS audits,(SELECT COUNT(*) FROM lead_events) AS events',
+    ).first<{tasks:number;runs:number;audits:number;events:number}>();
+
+    for (const role of ['operator', 'viewer']) {
+      const analyticsDenied = await apiRequest('/analytics/overview', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(analyticsDenied.status, role + ' analytics').toBe(403);
+      expect(await analyticsDenied.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+      const beaconDenied = await apiRequest('/agents/beacon/report', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(beaconDenied.status, role + ' BEACON').toBe(403);
+      expect(await beaconDenied.json()).toMatchObject({ error: 'FORBIDDEN' });
+    }
+
+    for (const role of ['owner', 'admin']) {
+      const analyticsResponse = await apiRequest('/analytics/overview', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(analyticsResponse.status, role + ' analytics').toBe(200);
+      expect(analyticsResponse.headers.get('cache-control')).toBe('no-store');
+      const analytics = await analyticsResponse.json() as {
+        total_businesses:number;
+        qualified_businesses:number;
+        open_opportunities:number;
+        verified_revenue:{PKR_minor:number;PKR_deals:number;USD_minor:number;USD_deals:number};
+        pending_payment_deals:number;
+        active_services:number;
+      };
+      expect(analytics).toEqual({
+        total_businesses:1,
+        qualified_businesses:0,
+        open_opportunities:1,
+        verified_revenue:{PKR_minor:1250000,PKR_deals:1,USD_minor:9900,USD_deals:1},
+        pending_payment_deals:1,
+        active_services:1,
+      });
+
+      const beaconResponse = await apiRequest('/agents/beacon/report', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(beaconResponse.status, role + ' BEACON').toBe(200);
+      expect(beaconResponse.headers.get('cache-control')).toBe('no-store');
+      const beacon = await beaconResponse.json() as {
+        agent:string;
+        mode:string;
+        businesses:{total:number};
+        discovery_records:{total:number};
+        deals:{verified_revenue:Array<{currency:string;total_minor:number;deals:number}>};
+        first_sale:{
+          setup:{legal_identity_verified:boolean;active_services:number;active_packages:number};
+          milestones:{confirmed_discoveries:number;proposals_created:number;accepted_projects:number;verified_paid_deals:number};
+        };
+        notes:string[];
+      };
+      expect(beacon).toMatchObject({
+        agent:'BEACON',
+        mode:'read_only',
+        businesses:{total:1},
+        discovery_records:{total:1},
+        deals:{verified_revenue:[
+          {currency:'PKR',total_minor:1250000,deals:1},
+          {currency:'USD',total_minor:9900,deals:1},
+        ]},
+        first_sale:{
+          setup:{legal_identity_verified:true,active_services:1,active_packages:1},
+          milestones:{confirmed_discoveries:1,proposals_created:1,accepted_projects:3,verified_paid_deals:2},
+        },
+      });
+      expect(beacon.notes.join(' ')).toContain('database reads only');
+      expect(beacon.notes.join(' ')).toContain('does not enqueue tasks');
+    }
+
+    const after = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM agent_runs) AS runs,(SELECT COUNT(*) FROM audit_log) AS audits,(SELECT COUNT(*) FROM lead_events) AS events',
+    ).first<{tasks:number;runs:number;audits:number;events:number}>();
+    expect(after).toEqual(before);
+  });
+
 });
