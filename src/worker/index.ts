@@ -406,6 +406,13 @@ api.post('/services', async (c) => {
   const slug = (validText(body.slug, 2, 100) ? body.slug : body.name)
     .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   if (!slug) return c.json({ error: 'INVALID_SERVICE_SLUG' }, 400);
+  const priceMin = typeof body.price_min === 'number' && Number.isInteger(body.price_min) && body.price_min >= 0
+    ? body.price_min : null;
+  const priceMax = typeof body.price_max === 'number' && Number.isInteger(body.price_max) && body.price_max >= 0
+    ? body.price_max : null;
+  if (priceMin !== null && priceMax !== null && priceMax < priceMin) {
+    return c.json({ error: 'INVALID_PRICE_RANGE' }, 400);
+  }
   const id = crypto.randomUUID();
   try {
     const serviceWrites = await c.env.DB.batch([
@@ -415,8 +422,8 @@ api.post('/services', async (c) => {
         id, body.name.trim(), slug, body.category.trim(),
         typeof body.description === 'string' ? body.description.trim().slice(0,2000) : '',
         body.currency === 'USD' ? 'USD' : 'PKR',
-        typeof body.price_min === 'number' && Number.isInteger(body.price_min) && body.price_min >= 0 ? body.price_min : null,
-        typeof body.price_max === 'number' && Number.isInteger(body.price_max) && body.price_max >= 0 ? body.price_max : null,
+        priceMin,
+        priceMax,
       ),
       c.env.DB.prepare(
         "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
@@ -437,7 +444,7 @@ api.patch('/services/:id', async (c) => {
   const id = c.req.param('id');
   const body = await readJsonObject(c.req.raw);
   if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
-  const existing = await c.env.DB.prepare('SELECT id,status FROM services WHERE id=?').bind(id).first<{id:string;status:string}>();
+  const existing = await c.env.DB.prepare('SELECT id,status,price_min,price_max FROM services WHERE id=?').bind(id).first<{id:string;status:string;price_min:number|null;price_max:number|null}>();
   if (!existing) return c.json({ error: 'SERVICE_NOT_FOUND' }, 404);
   if (existing.status === 'active' && actor.role !== 'owner') return c.json({ error: 'ACTIVE_SERVICE_OWNER_ONLY' }, 403);
   const updates: string[] = [];
@@ -463,9 +470,14 @@ api.patch('/services/:id', async (c) => {
     }
   }
   if (!updates.length) return c.json({ error: 'NO_CHANGES' }, 400);
-  let whereSql = ' WHERE id=?';
+  const nextPriceMin = body.price_min === undefined ? existing.price_min : body.price_min as number | null;
+  const nextPriceMax = body.price_max === undefined ? existing.price_max : body.price_max as number | null;
+  if (nextPriceMin !== null && nextPriceMax !== null && nextPriceMax < nextPriceMin) {
+    return c.json({ error: 'INVALID_PRICE_RANGE' }, 400);
+  }
+  let whereSql = ' WHERE id=? AND status=? AND price_min IS ? AND price_max IS ?';
   if (actor.role !== 'owner') whereSql += " AND status!='active'";
-  values.push(id);
+  values.push(id,existing.status,existing.price_min,existing.price_max);
   const updateWrites = await c.env.DB.batch([
     c.env.DB.prepare('UPDATE services SET ' + updates.join(',') + whereSql).bind(...values),
     c.env.DB.prepare(
