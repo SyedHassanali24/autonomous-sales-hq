@@ -1,5 +1,5 @@
 type AccessJwtHeader = { alg?: string; kid?: string };
-type AccessJwtPayload = { iss?: string; aud?: string | string[]; exp?: number; nbf?: number; email?: string; name?: string; user_uuid?: string; sub?: string };
+type AccessJwtPayload = { iss?: string; aud?: string | string[]; exp?: number; nbf?: number; email?: string; name?: unknown; user_uuid?: unknown; sub?: unknown };
 type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
 type AccessJwtConfig = { issuer: string; audience: string };
 let accessJwksCache: { issuer: string; expiresAt: number; keys: AccessJwk[] } | null = null;
@@ -179,12 +179,16 @@ export async function verifyCloudflareAccessJwt(
       new TextEncoder().encode(parts[0] + '.' + parts[1]),
     );
     if (!valid) return null;
-    const userUuid = typeof payload.user_uuid === 'string' &&
-      payload.user_uuid.trim().length > 0 &&
-      payload.user_uuid.length <= 128
-      ? payload.user_uuid
-      : payload.sub;
-    return { email: payload.email, name: payload.name, user_uuid: userUuid };
+    const requestedUserUuid = typeof payload.user_uuid === 'string' ? payload.user_uuid.trim() : '';
+    const subject = typeof payload.sub === 'string' ? payload.sub.trim() : '';
+    const userUuid = requestedUserUuid.length > 0 && requestedUserUuid.length <= 128
+      ? requestedUserUuid
+      : subject.length > 0 && subject.length <= 128
+        ? subject
+        : undefined;
+    const displayName = typeof payload.name === 'string' ? payload.name.trim() : '';
+    const name = displayName.length > 0 && displayName.length <= 80 ? displayName : undefined;
+    return { email: payload.email, name, user_uuid: userUuid };
   } catch {
     // Invalid JWK material or malformed signature bytes are an invalid token, not an auth outage.
     return null;
