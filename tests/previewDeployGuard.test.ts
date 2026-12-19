@@ -98,7 +98,7 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.type == "plain_text"');
     expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.text == $audience');
     expect(previewWorkflow).toContain('((.result.urls // []) | index($deployment_url)) != null');
-    expect(previewWorkflow).toContain('["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB"]');
+    expect(previewWorkflow).toContain('["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"]');
   });
 
 
