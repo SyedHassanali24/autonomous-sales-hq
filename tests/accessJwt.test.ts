@@ -195,6 +195,44 @@ describe('Cloudflare Access JWT verification', () => {
     await expect(verifyCloudflareAccessJwt(tokenA, { issuer: issuerA, audience: 'app-a' }, jwksFetcher(pairA))).resolves.not.toBeNull();
     await expect(verifyCloudflareAccessJwt(tokenB, { issuer: issuerB, audience: 'app-b' }, jwksFetcher(pairB))).resolves.not.toBeNull();
   });
+  it('bounds JWKS response size and signing-key count', async () => {
+    const issuer = 'https://jwks-bounds.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    const oversizedLength = async () => new Response('{}', {
+      status: 200,
+      headers: { 'content-length': String(64 * 1024 + 1) },
+    });
+    const oversizedStream = async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(64 * 1024 + 1));
+        controller.close();
+      },
+    }), { status: 200 });
+    const tooManyKeys = async () => new Response(JSON.stringify({ keys: Array.from({ length: 33 }, () => ({})) }), {
+      status: 200,
+    });
+
+    for (const fetcher of [oversizedLength, oversizedStream, tooManyKeys]) {
+      await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    }
+  });
+
+  it('passes a five-second abort signal to the Access JWKS fetch', async () => {
+    const issuer = 'https://jwks-timeout.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    let signal: AbortSignal | null | undefined;
+    const fetcher: typeof fetch = async (_input, init) => {
+      signal = init?.signal as AbortSignal | null | undefined;
+      return jwksFetcher(pair)();
+    };
+
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, fetcher)).resolves.not.toBeNull();
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+  });
+
   it('returns null when the issuer JWKS endpoint is unavailable or malformed', async () => {
     const issuer = 'https://jwks-unavailable.example.cloudflareaccess.com';
     const pair = await keyPair();
