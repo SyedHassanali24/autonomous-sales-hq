@@ -349,6 +349,48 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('allows only Owner to cancel a queued task once and atomically clears its lease', async () => {
+    await testDatabase.prepare(
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,lease_until,claim_token) VALUES ('cancel-task-http','agent-scout','scout_source_readiness_digest','queued',10,'{}','cancel-task-http-idempotency',CURRENT_TIMESTAMP,'2026-12-19T06:30:00.000Z','claim-token-http')",
+    ).run();
+
+    const path = '/tasks/cancel-task-http/cancel';
+    for (const role of ['admin', 'operator', 'viewer']) {
+      const denied = await apiRequest(path, {
+        method: 'POST',
+        token: await accessToken(role + '-http@test.invalid'),
+        body: {},
+      });
+      expect(denied.status, role).toBe(403);
+      expect(await denied.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+    }
+
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const cancelled = await apiRequest(path, {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(cancelled.status).toBe(200);
+    expect(await cancelled.json()).toMatchObject({ success: true, status: 'cancelled' });
+
+    const repeated = await apiRequest(path, {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(repeated.status).toBe(409);
+    expect(await repeated.json()).toMatchObject({ error: 'TASK_NOT_QUEUED_OR_NOT_FOUND' });
+
+    const db = testDatabase;
+    const task = await db.prepare('SELECT status,claim_token,lease_until FROM tasks WHERE id=?')
+      .bind('cancel-task-http').first<{status:string;claim_token:string|null;lease_until:string|null}>();
+    const audit = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='task_cancelled' AND entity_id='cancel-task-http'")
+      .first<{count:number}>();
+    expect(task).toEqual({ status: 'cancelled', claim_token: null, lease_until: null });
+    expect(audit?.count).toBe(1);
+  });
+
   it('runs one bounded dry-run task and STOP ALL cancels it without outbound activity', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const runNowPath = '/agents/agent-scout/run-now';
@@ -1169,11 +1211,14 @@ describe('Worker HTTP Access and sale routes', () => {
       status: 'active',
     }));
 
-    const viewerDraftServicePackages = await apiRequest('/services/service-http-inactive/packages', {
+    await testDatabase.prepare(
+      "INSERT INTO services(id,name,slug,category,status) VALUES ('service-draft-http','Draft Visibility Service','draft-visibility-service','web','draft')",
+    ).run();
+    const viewerDraftServicePackages = await apiRequest('/services/service-draft-http/packages', {
       token: viewerToken,
     });
-    expect(viewerDraftServicePackages.status).toBe(404);
-    expect(await viewerDraftServicePackages.json()).toMatchObject({ error: 'SERVICE_NOT_FOUND' });
+    expect(viewerDraftServicePackages.status).toBe(200);
+    expect(await viewerDraftServicePackages.json()).toMatchObject({ packages: [] });
 
     const db = testDatabase;
     const service = await db.prepare('SELECT status,price_min,price_max FROM services WHERE id=?')
