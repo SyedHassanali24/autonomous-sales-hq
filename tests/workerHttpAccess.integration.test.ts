@@ -1025,6 +1025,53 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(duplicateAudits?.count).toBe(0);
   });
 
+  it('treats blank optional contact channels as absent so distinct phone-only and email-only contacts can be added', async () => {
+    const token = await accessToken('owner-http@test.invalid');
+    const path = '/crm/businesses/business-http/contacts';
+    const submissions = [
+      { display_name: 'Phone Contact One', business_email: '', business_phone: '+923001112235' },
+      { display_name: 'Phone Contact Two', business_email: '', business_phone: '+923001112236' },
+      { display_name: 'Email Contact One', business_email: 'first-only@example.test', business_phone: '' },
+      { display_name: 'Email Contact Two', business_email: 'second-only@example.test', business_phone: '' },
+    ];
+    const responses = [];
+    for (const body of submissions) {
+      responses.push(await apiRequest(path, { method: 'POST', token, body }));
+    }
+    expect(responses.map(response => response.status)).toEqual([201,201,201,201]);
+
+    const db = testDatabase;
+    const records = await db.prepare(
+      "SELECT display_name,business_email,business_phone FROM contacts WHERE business_id='business-http' AND display_name LIKE '%Contact %' ORDER BY display_name",
+    ).all<{display_name:string;business_email:string|null;business_phone:string|null}>();
+    expect(records.results).toHaveLength(4);
+    expect(records.results).toContainEqual({
+      display_name: 'Phone Contact One', business_email: null, business_phone: '+923001112235',
+    });
+    expect(records.results).toContainEqual({
+      display_name: 'Phone Contact Two', business_email: null, business_phone: '+923001112236',
+    });
+    expect(records.results).toContainEqual({
+      display_name: 'Email Contact One', business_email: 'first-only@example.test', business_phone: null,
+    });
+    expect(records.results).toContainEqual({
+      display_name: 'Email Contact Two', business_email: 'second-only@example.test', business_phone: null,
+    });
+
+    const events = await db.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='contact_added' AND business_id='business-http'",
+    ).first<{count:number}>();
+    const audits = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='contact_added' AND metadata_json LIKE '%business-http%'",
+    ).first<{count:number}>();
+    const permissions = await db.prepare(
+      "SELECT COUNT(*) AS count FROM contact_permissions WHERE contact_id IN (SELECT id FROM contacts WHERE business_id='business-http' AND display_name LIKE '%Contact %')",
+    ).first<{count:number}>();
+    expect(events?.count).toBe(4);
+    expect(audits?.count).toBe(4);
+    expect(permissions?.count).toBe(0);
+  });
+
   it('prevents manual Proposal and Won stage changes without their evidence-backed workflows', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const proposalAttempt = await apiRequest('/crm/businesses/business-http', {
