@@ -578,6 +578,21 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(accepted.status).toBe(201);
     const created = await accepted.json() as { id: string };
 
+    const adminDealList = await apiRequest('/crm/businesses/business-http/deals', {
+      token: await accessToken('admin-http@test.invalid'),
+    });
+    expect(adminDealList.status).toBe(403);
+    expect(await adminDealList.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const ownerDealList = await apiRequest('/crm/businesses/business-http/deals', { token: ownerToken });
+    expect(ownerDealList.status).toBe(200);
+    const ownerDealBody = await ownerDealList.json() as { deals: Array<{ id: string; status: string; verification_status: string }> };
+    expect(ownerDealBody.deals).toContainEqual(expect.objectContaining({
+      id: created.id,
+      status: 'pending_payment',
+      verification_status: 'unverified',
+    }));
+
     const paymentBody = {
       payment_evidence_ref: 'bank-statement-entry-http-test-2026-12-18',
       paid_at: '2026-12-18T10:00:00.000Z',
