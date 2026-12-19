@@ -440,3 +440,29 @@ This addendum records the exact application/test head and CI run. Documentation-
 - No Preview/Production deployment, remote D1 write/migration, branch-protection change, agent activation or customer outreach occurred. These new D1 assertions run only against local automated test fixtures. AFSANA resources remain untouched.
 
 This addendum records the exact tested application/test head. Any following documentation-only commit is not an independently re-tested application change.
+
+
+## Concurrent proposal approval and payment verification regression coverage — 19 December 2026
+
+### Exact application/test candidate
+
+- Candidate branch: `integration/sales-hq-owner-review-candidate`.
+- Exact application/test commit: `1a8334d148a3c3d90350546f282456b4ed3035da`.
+- Exact-head CI: [run #50461538764](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50461538764) completed successfully.
+- Results: **63/63 test files and 399/399 tests passed**, including **43/43 Worker HTTP/D1 integration tests**. TypeScript/type generation and Worker build passed.
+
+### Race-condition verification
+
+- Concurrent payment verification: two Owner requests target the same pending deal. Exactly one returns success and marks the deal Won; the competing request returns a safe HTTP 409 conflict. Exactly one payment-verification event and audit are retained, and the business stage advances to Won.
+- Concurrent proposal approval: two Owner approval requests target the same internal draft with the same reviewed tax evidence. Exactly one approval succeeds; the competing request is rejected as already approved or as a conditional-update race. Existing assertions confirm a single approval event and audit.
+- The first concurrent payment test attempt exposed a test-only assumption: a losing request can be rejected either by the initial already-verified state check or by the conditional atomic update. Both are valid 409 responses. The assertion was corrected to accept both safe conflict codes; no Worker/application code change was required for this correction.
+- All D1 operations in these tests use isolated local test fixtures. No remote data was changed.
+
+### Release boundary
+
+- PR #30 remains open, Draft and unmerged at the exact candidate commit above.
+- PR #33 remains a separate Draft/unmerged Production-safety change.
+- No Preview or Production deployment, remote D1 migration/write, agent activation, customer outreach or AFSANA change occurred.
+- Current `main` has not been updated by these commits; automatic Production deployment and missing branch protection remain separate release gates.
+
+This addendum records the exact candidate commit and passing run. Later documentation-only commits are not independently re-tested application changes.
