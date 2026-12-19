@@ -142,6 +142,7 @@ jobs:
           jq -e --argjson expected "$expected_ledger" '
             .success == true and
             (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
             (.result[0].results | sort_by(.migration_id)) == $expected
           ' <<< "$ledger_response" > /dev/null
 
@@ -154,6 +155,7 @@ jobs:
           jq -e '
             .success == true and
             (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
             (.result[0].results | length == 1) and
             .result[0].results[0].name == "tax_evidence_ref" and
             .result[0].results[0].type == "TEXT" and
