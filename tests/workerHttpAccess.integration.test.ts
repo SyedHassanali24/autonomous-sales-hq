@@ -665,6 +665,81 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('restricts inbound message reads and requires exact active permission before ECHO drafts', async () => {
+    const inbound = await apiRequest('/crm/businesses/business-http/conversations/inbound', {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: {
+        contact_id: 'contact-http',
+        channel: 'email',
+        language: 'en',
+        body: 'Please send the website proposal outline by email.',
+      },
+    });
+    expect(inbound.status).toBe(201);
+    const saved = await inbound.json() as { message_id: string; conversation_id: string };
+
+    for (const role of ['operator', 'viewer']) {
+      const denied = await apiRequest('/crm/conversations', { token: await accessToken(role + '-http@test.invalid') });
+      expect(denied.status, role).toBe(403);
+      expect(await denied.json()).toMatchObject({ error: 'FORBIDDEN' });
+    }
+
+    const adminList = await apiRequest('/crm/conversations', { token: await accessToken('admin-http@test.invalid') });
+    expect(adminList.status).toBe(200);
+    const adminMessages = await adminList.json() as { messages: Array<{ message_id: string; body: string }> };
+    expect(adminMessages.messages).toContainEqual(expect.objectContaining({
+      message_id: saved.message_id,
+      body: 'Please send the website proposal outline by email.',
+    }));
+
+    const echoPath = '/crm/messages/' + saved.message_id + '/echo-draft';
+    const operatorDraft = await apiRequest(echoPath, { token: await accessToken('operator-http@test.invalid') });
+    expect(operatorDraft.status).toBe(403);
+    expect(await operatorDraft.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const noPermission = await apiRequest(echoPath, { token: await accessToken('owner-http@test.invalid') });
+    expect(noPermission.status).toBe(403);
+    expect(await noPermission.json()).toMatchObject({ error: 'EXPLICIT_RESPONSE_PERMISSION_REQUIRED' });
+
+    const db = testDatabase;
+    await db.prepare(
+      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('echo-permission-http','contact-http','email','customer_requested_service_response','owner-reviewed-customer-email-consent-reference','granted')",
+    ).run();
+
+    const draftResponse = await apiRequest(echoPath, { token: await accessToken('admin-http@test.invalid') });
+    expect(draftResponse.status).toBe(200);
+    const draft = await draftResponse.json() as {
+      message_id: string;
+      conversation_id: string;
+      permission_purpose: string;
+      draft: { status: string; send_enabled: boolean; body: string; notes: string[] };
+    };
+    expect(draft).toMatchObject({
+      message_id: saved.message_id,
+      conversation_id: saved.conversation_id,
+      permission_purpose: 'customer_requested_service_response',
+      draft: { status: 'internal_draft_only', send_enabled: false },
+    });
+    expect(draft.draft.body).toContain('Please send the website proposal outline by email.');
+    expect(draft.draft.notes.join(' ')).toContain('No message is sent or queued.');
+
+    await db.prepare("UPDATE contact_permissions SET revoked_at=CURRENT_TIMESTAMP,status='withdrawn' WHERE id='echo-permission-http'").run();
+    const revokedPermissionDraft = await apiRequest(echoPath, { token: await accessToken('owner-http@test.invalid') });
+    expect(revokedPermissionDraft.status).toBe(403);
+    expect(await revokedPermissionDraft.json()).toMatchObject({ error: 'EXPLICIT_RESPONSE_PERMISSION_REQUIRED' });
+
+    const outbound = await db.prepare("SELECT COUNT(*) AS count FROM messages WHERE conversation_id=? AND direction='outbound'")
+      .bind(saved.conversation_id).first<{count:number}>();
+    const tasks = await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
+    const permission = await db.prepare("SELECT status,revoked_at FROM contact_permissions WHERE id='echo-permission-http'")
+      .first<{status:string;revoked_at:string|null}>();
+    expect(outbound?.count).toBe(0);
+    expect(tasks?.count).toBe(0);
+    expect(permission?.status).toBe('withdrawn');
+    expect(permission?.revoked_at).toBeTruthy();
+  });
+
   it('records inbound customer messages verbatim without replying, notifying or creating consent', async () => {
     const path = '/crm/businesses/business-http/conversations/inbound';
     const body = {
