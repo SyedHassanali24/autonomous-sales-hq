@@ -2568,6 +2568,59 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(audits?.count).toBe(1);
   });
 
+  it('serializes simultaneous payment verification requests into one Won sale and one audit trail', async () => {
+    const ownerToken=await accessToken('owner-http@test.invalid');
+    const accepted=await acceptProposal(ownerToken);
+    expect(accepted.status).toBe(201);
+    const created=await accepted.json() as {id:string};
+
+    const paymentBody={
+      payment_evidence_ref:'owner-bank-statement-entry-concurrent-http',
+      paid_at:'2026-12-18T10:00:00.000Z',
+      owner_confirmed_payment_cleared:true,
+    };
+    const path='/crm/deals/'+created.id+'/verify-payment';
+    const [first,second]=await Promise.all([
+      apiRequest(path,{method:'POST',token:ownerToken,body:paymentBody}),
+      apiRequest(path,{method:'POST',token:ownerToken,body:paymentBody}),
+    ]);
+    expect([first.status,second.status].sort()).toEqual([200,409]);
+    const successful=first.status===200?first:second;
+    expect(await successful.json()).toMatchObject({
+      success:true,status:'won',verification_status:'verified',
+      value_minor:4500000,currency:'PKR',paid_at:'2026-12-18T10:00:00.000Z',
+    });
+    const rejected=first.status===409?first:second;
+    expect(await rejected.json()).toMatchObject({error:'DEAL_ALREADY_VERIFIED_OR_NOT_PENDING'});
+
+    const db=testDatabase;
+    const deal=await db.prepare(
+      'SELECT status,verification_status,payment_evidence_ref,verified_by_member_id FROM deals WHERE id=?',
+    ).bind(created.id).first<{status:string;verification_status:string;payment_evidence_ref:string;verified_by_member_id:string}>();
+    const events=await db.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='sale_payment_verified' AND json_extract(payload_json,'$.deal_id')=?",
+    ).bind(created.id).first<{count:number}>();
+    const audits=await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='sale_payment_verified' AND entity_id=?",
+    ).bind(created.id).first<{count:number}>();
+    const wonEvents=await db.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE business_id='business-http' AND event_type='sale_payment_verified'",
+    ).first<{count:number}>();
+
+    expect(deal).toEqual({
+      status:'won',
+      verification_status:'verified',
+      payment_evidence_ref:paymentBody.payment_evidence_ref,
+      verified_by_member_id:'owner-http',
+    });
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+    expect(wonEvents?.count).toBe(1);
+    const business=await db.prepare('SELECT pipeline_stage FROM businesses WHERE id=?')
+      .bind('business-http').first<{pipeline_stage:string}>();
+    expect(business?.pipeline_stage).toBe('won');
+  });
+
   it('serves CLOSER summaries only to CRM roles and fails closed when discovery is absent', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const summary = await apiRequest('/crm/businesses/business-http/closer-summary', { token: ownerToken });
