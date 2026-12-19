@@ -62,16 +62,17 @@ type ApiRequestOptions = {
   contentType?: string;
 };
 
-async function apiRequest(path: string, options: ApiRequestOptions = {}): Promise<Response> {
+async function apiRequest(path: string, options: ApiRequestOptions = {}) {
   const headers = new Headers();
   if (options.token) headers.set('cf-access-jwt-assertion', options.token);
   if (options.origin !== null) headers.set('origin', options.origin ?? BASE_URL);
-  const init: RequestInit = { method: options.method ?? 'GET', headers };
-  if (options.body !== undefined) {
-    headers.set('content-type', options.contentType ?? 'application/json');
-    init.body = JSON.stringify(options.body);
-  }
-  return worker.fetch(new Request(BASE_URL + '/api' + path, init));
+  if (options.body !== undefined) headers.set('content-type', options.contentType ?? 'application/json');
+  const init = {
+    method: options.method ?? 'GET',
+    headers,
+    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+  };
+  return worker.fetch(BASE_URL + '/api' + path, init);
 }
 
 async function seedDatabase(): Promise<D1Database> {
