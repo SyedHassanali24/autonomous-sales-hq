@@ -20,6 +20,7 @@ const server = createTestServer({
   }],
 });
 const worker = server.getWorker<typeof import('../cloudflare.config.ts')>();
+let testDatabase: D1Database;
 
 const encoder = new TextEncoder();
 let signingKeys: CryptoKeyPair;
@@ -127,7 +128,7 @@ beforeEach(async () => {
       keys: [{ ...publicJwk, kid: ACCESS_KID, alg: 'RS256', use: 'sig' }],
     })),
   );
-  await seedDatabase();
+  testDatabase = await seedDatabase();
 });
 
 afterEach(async () => {
@@ -212,7 +213,7 @@ describe('Worker HTTP Access and sale routes', () => {
       expect(await response.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
     }
 
-    const db = await worker.getEnv().then((env) => env.DB);
+    const db = testDatabase;
     const deals = await db.prepare("SELECT COUNT(*) AS count FROM deals WHERE proposal_id='proposal-http'").first<{count:number}>();
     const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='customer_acceptance_recorded'").first<{count:number}>();
     const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='deal_acceptance_recorded'").first<{count:number}>();
@@ -234,7 +235,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: 'OWNER_WRITTEN_ACCEPTANCE_ATTESTATION_REQUIRED' });
 
-    const db = await worker.getEnv().then((env) => env.DB);
+    const db = testDatabase;
     const deals = await db.prepare("SELECT COUNT(*) AS count FROM deals WHERE proposal_id='proposal-http'").first<{count:number}>();
     const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='customer_acceptance_recorded'").first<{count:number}>();
     const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='deal_acceptance_recorded'").first<{count:number}>();
@@ -265,7 +266,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(adminAttempt.status).toBe(403);
     expect(await adminAttempt.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
 
-    const database = await worker.getEnv().then((env) => env.DB);
+    const database = testDatabase;
     await database.prepare('UPDATE agency_profile SET identity_verified=0 WHERE id=1').run();
     const unverifiedAgencyAttempt = await apiRequest('/proposals', {
       method: 'POST',
@@ -340,7 +341,7 @@ describe('Worker HTTP Access and sale routes', () => {
       customer_notified: false,
     });
 
-    const db = await worker.getEnv().then((env) => env.DB);
+    const db = testDatabase;
     const proposal = await db.prepare('SELECT status,total_minor,currency,internal_only,approved_by_member_id,tax_evidence_ref FROM proposals WHERE id=?')
       .bind(createdBody.id).first<{status:string;total_minor:number;currency:string;internal_only:number;approved_by_member_id:string;tax_evidence_ref:string}>();
     const drafts = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='proposal_draft_created'")
@@ -384,7 +385,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(wonAttempt.status).toBe(409);
     expect(await wonAttempt.json()).toMatchObject({ error: 'PAYMENT_VERIFICATION_REQUIRED' });
 
-    const db = await worker.getEnv().then((env) => env.DB);
+    const db = testDatabase;
     const business = await db.prepare("SELECT pipeline_stage FROM businesses WHERE id='business-http'")
       .first<{pipeline_stage:string}>();
     const stageEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='stage_changed'")
@@ -425,7 +426,7 @@ describe('Worker HTTP Access and sale routes', () => {
       contact_permission: 'unknown',
     });
 
-    const db = await worker.getEnv().then((env) => env.DB);
+    const db = testDatabase;
     const contact = await db.prepare('SELECT business_email,business_phone,public_source_url FROM contacts WHERE id=?')
       .bind(created.id).first<{business_email:string;business_phone:string|null;public_source_url:string}>();
     const permissions = await db.prepare('SELECT COUNT(*) AS count FROM contact_permissions WHERE contact_id=?')
@@ -513,7 +514,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(repeatedWithdrawal.status).toBe(409);
     expect(await repeatedWithdrawal.json()).toMatchObject({ error: 'PERMISSION_ALREADY_WITHDRAWN' });
 
-    const db = await worker.getEnv().then((env) => env.DB);
+    const db = testDatabase;
     const permission = await db.prepare('SELECT channel,purpose,status,revoked_at FROM contact_permissions WHERE id=?')
       .bind(record.id).first<{channel:string;purpose:string;status:string;revoked_at:string|null}>();
     const recordedEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='permission_evidence_recorded'")
@@ -542,7 +543,7 @@ describe('Worker HTTP Access and sale routes', () => {
     const [first, second] = await Promise.all([acceptProposal(token), acceptProposal(token)]);
     expect([first.status, second.status].sort()).toEqual([201, 409]);
 
-    const db = await worker.getEnv().then((env) => env.DB);
+    const db = testDatabase;
     const deals = await db.prepare("SELECT COUNT(*) AS count FROM deals WHERE proposal_id='proposal-http' AND status='pending_payment'").first<{count:number}>();
     const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='customer_acceptance_recorded'").first<{count:number}>();
     const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='deal_acceptance_recorded'").first<{count:number}>();
@@ -614,7 +615,7 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(duplicate.status).toBe(409);
 
-    const db = await worker.getEnv().then((env) => env.DB);
+    const db = testDatabase;
     const deal = await db.prepare('SELECT status,verification_status,payment_evidence_ref,verified_by_member_id FROM deals WHERE id=?').bind(created.id)
       .first<{status:string;verification_status:string;payment_evidence_ref:string;verified_by_member_id:string}>();
     const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='sale_payment_verified'").first<{count:number}>();
