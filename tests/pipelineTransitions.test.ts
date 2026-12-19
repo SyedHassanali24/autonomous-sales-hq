@@ -69,7 +69,7 @@ describe('evidence-backed pipeline stage transitions',()=>{
     expect(acceptance).toContain("b.pipeline_stage NOT IN ('won','lost','suppressed')");
     expect(acceptance).toContain("p.status='approved'");
     expect(acceptance).toContain("p.valid_until >= date('now','+5 hours')");
-    expect(acceptance).toContain("NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id AND d.status IN ('pending_payment','won'))");
+    expect(acceptance).toContain("NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id)");
     expect(acceptance).toContain("UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0");
   });
 
