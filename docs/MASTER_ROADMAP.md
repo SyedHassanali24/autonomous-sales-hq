@@ -270,10 +270,10 @@ This is the newest roadmap status. Earlier dated snapshots remain history and ar
 
 ### Application candidate and verification
 
-- PR #30 remains open, Draft and unmerged. Current PR head: `5cafa41b4fcb8461a2bd478c5aff9fa0fd32b97a`.
-- Exact latest application/test commit: `5cafa41b4fcb8461a2bd478c5aff9fa0fd32b97a`.
-- Exact-head CI [#50462453005](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50462453005) passed: **64/64 test files, 402/402 tests**, TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests also remain green.
-- Latest regression coverage verifies concurrent payment verification creates exactly one Won sale/event/audit, concurrent proposal approval creates exactly one internal approval/event/audit, analytics/BEACON verified-revenue rules, task-monitor payload redaction, scheduler/agent-configuration role redaction, proposal-readiness read-only behavior, and actual Worker `scheduled()` lease recovery on isolated local D1.
+- PR #30 remains open, Draft and unmerged. Current PR head: `d737be7223e44668893ab1348d58c10d073f91b6`.
+- Exact latest application/test commit: `d737be7223e44668893ab1348d58c10d073f91b6`.
+- Exact-head CI [#50462931205](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50462931205) passed: **64/64 test files, 404/404 tests**, TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests also remain green.
+- Latest regression coverage verifies concurrent payment verification creates exactly one Won sale/event/audit, concurrent proposal approval creates exactly one internal approval/event/audit, analytics/BEACON verified-revenue rules, task-monitor payload redaction, scheduler/agent-configuration role redaction, proposal-readiness read-only behavior, and actual Worker `scheduled()` lease recovery on isolated local D1. Lease tests include repeated simulated process crashes across three claims, bounded +5/+10-minute retry backoff, terminal retry exhaustion, a missing/NULL lease, and the still-live lease boundary.
 - Ten seeded agent roles have bounded internal task handlers/readiness checks only. This is not a completed autonomous agent engine: ORBIT dependency orchestration, external SCOUT/LENS provider-backed research, automatic SIGNAL rescoring, ECHO sending and customer-contact automation remain gated/not enabled.
 
 ### Release safety and Preview status
@@ -289,4 +289,4 @@ The latest documented read-only Production sales snapshot is from 17 December 20
 
 Before a real quote or first-sale pilot, the owner must complete identity/legal-detail verification, tax classification advice for the actual service mix, exact scope/exclusions/capacity/pricing/payment/cancellation/support decisions and owner approval of the service/package. Then a real customer discovery conversation must take place, customer-confirmed needs and explicit proposal request evidence must be recorded, and any follow-up permission must be specific to channel/purpose. Current proposals are internal-only; approving a proposal does not send or deliver it to a customer. Customer acceptance and independently verified cleared payment remain separate later milestones.
 
-The 402 passing tests demonstrate code-path verification, not that the product is deployed, prospects have been contacted, customers have requested proposals, a sale has occurred, or agents are operational.
+The 404 passing tests demonstrate code-path verification, not that the product is deployed, prospects have been contacted, customers have requested proposals, a sale has occurred, or agents are operational.
