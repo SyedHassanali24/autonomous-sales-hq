@@ -721,6 +721,126 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('requires owner review and documented HTTPS terms before source automation is enabled', async () => {
+    const manualBody = {
+      name: 'Manual Public Directory',
+      base_url: 'https://directory.example.test/listings/',
+      source_type: 'directory',
+      access_method: 'manual_research',
+      rate_limit_per_minute: 1,
+      daily_limit: 20,
+    };
+
+    const adminCreate = await apiRequest('/compliance/sources', {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body: manualBody,
+    });
+    expect(adminCreate.status).toBe(403);
+    expect(await adminCreate.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const createdManual = await apiRequest('/compliance/sources', {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: manualBody,
+    });
+    expect(createdManual.status).toBe(201);
+    const manual = await createdManual.json() as { id: string; status: string; automation_allowed: boolean };
+    expect(manual).toMatchObject({ status: 'under_review', automation_allowed: false });
+
+    const manualAutomationAttempt = await apiRequest('/compliance/sources/' + manual.id, {
+      method: 'PATCH',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        status: 'approved',
+        automation_allowed: true,
+        review_notes: 'The public directory page has been reviewed, but no documented API terms or automated access permission were supplied.',
+      },
+    });
+    expect(manualAutomationAttempt.status).toBe(400);
+    expect(await manualAutomationAttempt.json()).toMatchObject({
+      error: 'AUTOMATION_REQUIRES_APPROVED_DOCUMENTED_API_AND_HTTPS_TERMS',
+    });
+
+    const manualApproval = await apiRequest('/compliance/sources/' + manual.id, {
+      method: 'PATCH',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        status: 'approved',
+        automation_allowed: false,
+        review_notes: 'Manual review only: the public page is suitable for one-off human research. Automated access remains disabled.',
+      },
+    });
+    expect(manualApproval.status).toBe(200);
+    expect(await manualApproval.json()).toMatchObject({ success: true, status: 'approved', automation_allowed: false });
+
+    const undocumentedApi = await apiRequest('/compliance/sources', {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        name: 'Undocumented API Source',
+        base_url: 'https://api.example.test',
+        source_type: 'search_api',
+        access_method: 'documented_api',
+      },
+    });
+    expect(undocumentedApi.status).toBe(400);
+    expect(await undocumentedApi.json()).toMatchObject({ error: 'DOCUMENTED_API_REQUIRES_TERMS_URL' });
+
+    const createdApi = await apiRequest('/compliance/sources', {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        name: 'Documented Partner API',
+        base_url: 'https://api.partner.example.test/v1',
+        source_type: 'search_api',
+        access_method: 'documented_api',
+        terms_url: 'https://partner.example.test/terms',
+        rate_limit_per_minute: 5,
+        daily_limit: 50,
+      },
+    });
+    expect(createdApi.status).toBe(201);
+    const apiSource = await createdApi.json() as { id: string; status: string; automation_allowed: boolean };
+    expect(apiSource).toMatchObject({ status: 'under_review', automation_allowed: false });
+
+    const approvedApi = await apiRequest('/compliance/sources/' + apiSource.id, {
+      method: 'PATCH',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        status: 'approved',
+        automation_allowed: true,
+        review_notes: 'Official API documentation and HTTPS terms were reviewed. The stated quota, endpoint scope and permitted business-data fields were checked.',
+      },
+    });
+    expect(approvedApi.status).toBe(200);
+    expect(await approvedApi.json()).toMatchObject({ success: true, status: 'approved', automation_allowed: true });
+
+    const db = testDatabase;
+    const manualRow = await db.prepare('SELECT status,access_method,terms_url,automation_allowed FROM source_registry WHERE id=?')
+      .bind(manual.id).first<{status:string;access_method:string;terms_url:string|null;automation_allowed:number}>();
+    const apiRow = await db.prepare('SELECT status,access_method,terms_url,automation_allowed FROM source_registry WHERE id=?')
+      .bind(apiSource.id).first<{status:string;access_method:string;terms_url:string;automation_allowed:number}>();
+    const audit = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action IN ('source_registry_created','source_registry_reviewed')")
+      .first<{count:number}>();
+    const tasks = await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
+
+    expect(manualRow).toEqual({
+      status: 'approved',
+      access_method: 'manual_research',
+      terms_url: null,
+      automation_allowed: 0,
+    });
+    expect(apiRow).toMatchObject({
+      status: 'approved',
+      access_method: 'documented_api',
+      terms_url: 'https://partner.example.test/terms',
+      automation_allowed: 1,
+    });
+    expect(audit?.count).toBe(4);
+    expect(tasks?.count).toBe(0);
+  });
+
   it('keeps privacy deletion preview owner-only and proves it performs no writes or data disclosure', async () => {
     const privateBody = 'PRIVATE CUSTOMER MESSAGE BODY FOR DELETION PREVIEW TEST';
     await testDatabase.batch([
