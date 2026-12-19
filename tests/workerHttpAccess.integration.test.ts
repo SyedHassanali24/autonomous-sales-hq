@@ -2498,6 +2498,82 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(withdrawnAudits?.count).toBe(1);
   });
 
+  it('rejects unsafe integer package prices on both creation and update', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const unsafePrice = Number.MAX_SAFE_INTEGER + 1;
+
+    const create = await apiRequest('/services/service-http/packages', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        name: 'Unsafe precision package',
+        price_minor: unsafePrice,
+        currency: 'PKR',
+      },
+    });
+    expect(create.status).toBe(400);
+    expect(await create.json()).toMatchObject({ error: 'VALID_PACKAGE_PRICE_REQUIRED' });
+
+    const update = await apiRequest('/service-packages/package-http', {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { price_minor: unsafePrice },
+    });
+    expect(update.status).toBe(400);
+    expect(await update.json()).toMatchObject({ error: 'INVALID_PACKAGE_PRICE' });
+
+    const packageRecord = await testDatabase.prepare(
+      "SELECT price_minor FROM service_packages WHERE id='package-http'",
+    ).first<{price_minor: number}>();
+    const unsafePackages = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM service_packages WHERE name='Unsafe precision package'",
+    ).first<{count: number}>();
+    expect(packageRecord?.price_minor).toBe(4500000);
+    expect(unsafePackages?.count).toBe(0);
+  });
+
+  it('fails closed when a stored proposal or deal amount exceeds safe integer precision', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    await testDatabase.prepare(
+      "UPDATE proposals SET total_minor=9007199254740992 WHERE id='proposal-http'",
+    ).run();
+
+    const invalidProposal = await acceptProposal(ownerToken);
+    expect(invalidProposal.status).toBe(409);
+    expect(await invalidProposal.json()).toMatchObject({ error: 'APPROVED_PROPOSAL_VALUE_INVALID' });
+    const dealsBefore = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM deals WHERE proposal_id='proposal-http'",
+    ).first<{count: number}>();
+    expect(dealsBefore?.count).toBe(0);
+
+    await testDatabase.prepare(
+      "UPDATE proposals SET total_minor=4500000 WHERE id='proposal-http'",
+    ).run();
+    const accepted = await acceptProposal(ownerToken);
+    expect(accepted.status).toBe(201);
+    const created = await accepted.json() as {id: string};
+
+    await testDatabase.prepare(
+      'UPDATE deals SET value_minor=9007199254740992 WHERE id=?',
+    ).bind(created.id).run();
+    const verify = await apiRequest('/crm/deals/' + created.id + '/verify-payment', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        payment_evidence_ref: 'bank-statement-unsafe-amount-reference',
+        paid_at: '2026-12-18T10:00:00.000Z',
+        owner_confirmed_payment_cleared: true,
+      },
+    });
+    expect(verify.status).toBe(409);
+    expect(await verify.json()).toMatchObject({ error: 'DEAL_VALUE_INVALID' });
+
+    const deal = await testDatabase.prepare(
+      'SELECT status,verification_status FROM deals WHERE id=?',
+    ).bind(created.id).first<{status: string; verification_status: string}>();
+    expect(deal).toEqual({status: 'pending_payment', verification_status: 'unverified'});
+  });
+
   it('serializes simultaneous internal proposal approvals into one approval event and audit trail', async () => {
     await testDatabase.prepare(
       "UPDATE proposals SET status='draft',discovery_record_id='discovery-http',service_package_id='package-http',proposal_title='Restaurant Website Proposal',valid_until='2027-01-05' WHERE id='proposal-http'",
