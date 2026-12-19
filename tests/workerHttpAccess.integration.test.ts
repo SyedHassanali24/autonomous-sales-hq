@@ -84,6 +84,7 @@ async function seedDatabase(): Promise<D1Database> {
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('viewer-http','viewer-http@test.invalid','HTTP Viewer','viewer','active')"),
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('disabled-http','disabled-http@test.invalid','Disabled Member','operator','disabled')"),
     env.DB.prepare("INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-http','HTTP Test Business','http test business','services','new')"),
+    env.DB.prepare("INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES ('contact-http','business-http','Test Decision Maker','Owner','decision-maker@example.test',NULL,'https://business.example.test/contact')"),
     env.DB.prepare("INSERT INTO proposals(id,business_id,status,currency,total_minor) VALUES ('proposal-http','business-http','approved','PKR',4500000)"),
     env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES ('agents_globally_paused','true') ON CONFLICT(setting_key) DO UPDATE SET value_json='true',updated_at=CURRENT_TIMESTAMP"),
   ]);
@@ -236,6 +237,98 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(deals?.count).toBe(0);
     expect(events?.count).toBe(0);
     expect(audits?.count).toBe(0);
+  });
+
+  it('records channel-specific permission and atomically audits owner grants and admin withdrawals', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const permissionPath = '/crm/contacts/contact-http/permissions';
+    const permissionBody = {
+      channel: 'email',
+      purpose: 'one-time follow-up about the requested website proposal',
+      evidence_ref: 'customer-confirmed-email-consent-2026-12-19',
+      owner_confirmed_explicit_permission: true,
+    };
+
+    const adminGrant = await apiRequest(permissionPath, {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body: permissionBody,
+    });
+    expect(adminGrant.status).toBe(403);
+    expect(await adminGrant.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const missingAttestation = await apiRequest(permissionPath, {
+      method: 'POST',
+      token: ownerToken,
+      body: { ...permissionBody, owner_confirmed_explicit_permission: false },
+    });
+    expect(missingAttestation.status).toBe(400);
+    expect(await missingAttestation.json()).toMatchObject({ error: 'OWNER_PERMISSION_ATTESTATION_REQUIRED' });
+
+    const channelMismatch = await apiRequest(permissionPath, {
+      method: 'POST',
+      token: ownerToken,
+      body: { ...permissionBody, channel: 'whatsapp' },
+    });
+    expect(channelMismatch.status).toBe(400);
+    expect(await channelMismatch.json()).toMatchObject({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' });
+
+    const granted = await apiRequest(permissionPath, { method: 'POST', token: ownerToken, body: permissionBody });
+    expect(granted.status).toBe(201);
+    const record = await granted.json() as { id: string; status: string };
+    expect(record.status).toBe('granted');
+
+    const duplicate = await apiRequest(permissionPath, { method: 'POST', token: ownerToken, body: permissionBody });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED' });
+
+    const withdrawalPath = permissionPath + '/' + record.id + '/withdraw';
+    const viewerWithdrawal = await apiRequest(withdrawalPath, {
+      method: 'PATCH',
+      token: await accessToken('viewer-http@test.invalid'),
+      body: {},
+    });
+    expect(viewerWithdrawal.status).toBe(403);
+    expect(await viewerWithdrawal.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const adminWithdrawal = await apiRequest(withdrawalPath, {
+      method: 'PATCH',
+      token: await accessToken('admin-http@test.invalid'),
+      body: {},
+    });
+    expect(adminWithdrawal.status).toBe(200);
+    expect(await adminWithdrawal.json()).toMatchObject({ success: true });
+
+    const repeatedWithdrawal = await apiRequest(withdrawalPath, {
+      method: 'PATCH',
+      token: await accessToken('admin-http@test.invalid'),
+      body: {},
+    });
+    expect(repeatedWithdrawal.status).toBe(409);
+    expect(await repeatedWithdrawal.json()).toMatchObject({ error: 'PERMISSION_ALREADY_WITHDRAWN' });
+
+    const db = await worker.getEnv().then((env) => env.DB);
+    const permission = await db.prepare('SELECT channel,purpose,status,revoked_at FROM contact_permissions WHERE id=?')
+      .bind(record.id).first<{channel:string;purpose:string;status:string;revoked_at:string|null}>();
+    const recordedEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='permission_evidence_recorded'")
+      .first<{count:number}>();
+    const withdrawnEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='permission_withdrawn'")
+      .first<{count:number}>();
+    const recordedAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='contact_permission_recorded'")
+      .first<{count:number}>();
+    const withdrawnAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='contact_permission_withdrawn'")
+      .first<{count:number}>();
+
+    expect(permission).toMatchObject({
+      channel: 'email',
+      purpose: permissionBody.purpose,
+      status: 'withdrawn',
+    });
+    expect(permission?.revoked_at).toBeTruthy();
+    expect(recordedEvents?.count).toBe(1);
+    expect(withdrawnEvents?.count).toBe(1);
+    expect(recordedAudits?.count).toBe(1);
+    expect(withdrawnAudits?.count).toBe(1);
   });
 
   it('serializes simultaneous HTTP acceptance requests into one deal and one audit trail', async () => {
