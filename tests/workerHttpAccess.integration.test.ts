@@ -1072,9 +1072,14 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(response.note).toContain('remains unverified');
 
     const verificationGate = await apiRequest('/proposals', {
+      method: 'POST',
       token: await accessToken('owner-http@test.invalid'),
+      body: {},
     });
-    expect(verificationGate.status).toBe(200);
+    expect(verificationGate.status).toBe(409);
+    expect(await verificationGate.json()).toMatchObject({
+      error: 'AGENCY_IDENTITY_OWNER_ATTESTATION_REQUIRED',
+    });
     const audit = await testDatabase.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='agency_profile_updated'")
       .first<{count:number}>();
     expect(audit?.count).toBe(1);
