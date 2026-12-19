@@ -86,15 +86,21 @@ export async function verifyCloudflareAccessJwt(
     typeof payload.email !== 'string'
   ) return null;
 
-  const jwk = (await getAccessJwks(issuer, fetcher)).find((candidate) => {
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return false;
-    const key = candidate as AccessJwk;
-    return key.kid === header.kid &&
-      key.kty === 'RSA' &&
-      (key.alg === undefined || key.alg === 'RS256') &&
-      (key.use === undefined || key.use === 'sig') &&
-      (key.key_ops === undefined || (Array.isArray(key.key_ops) && key.key_ops.includes('verify')));
-  });
+  let jwk: AccessJwk | undefined;
+  try {
+    jwk = (await getAccessJwks(issuer, fetcher)).find((candidate) => {
+      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return false;
+      const key = candidate as AccessJwk;
+      return key.kid === header.kid &&
+        key.kty === 'RSA' &&
+        (key.alg === undefined || key.alg === 'RS256') &&
+        (key.use === undefined || key.use === 'sig') &&
+        (key.key_ops === undefined || (Array.isArray(key.key_ops) && key.key_ops.includes('verify')));
+    });
+  } catch {
+    // An unavailable or malformed JWKS response must never escape the verifier.
+    return null;
+  }
   if (!jwk) return null;
 
   try {
