@@ -2241,13 +2241,13 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
       // Invalid per-agent schedule is ignored safely; the owner can correct it in settings.
     }
   }
-  const expired=await env.DB.prepare("SELECT id,attempts,max_attempts FROM tasks WHERE status='running' AND lease_until IS NOT NULL AND lease_until<=? LIMIT 10")
+  const expired=await env.DB.prepare("SELECT id,attempts,max_attempts FROM tasks WHERE status='running' AND (lease_until IS NULL OR lease_until<=?) LIMIT 10")
     .bind(nowIso).all<{id:string;attempts:number;max_attempts:number}>();
   for (const task of expired.results||[]) {
     const canRetry=task.attempts<task.max_attempts;
     const retryAt=new Date(scheduledAt.getTime()+(canRetry?retryDelayMinutes(Math.max(1,task.attempts)):0)*60_000).toISOString();
     await env.DB.batch([
-      env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code='LEASE_EXPIRED',completed_at=? WHERE id=? AND status='running' AND lease_until<=?")
+      env.DB.prepare("UPDATE tasks SET status=?,run_after=?,claim_token=NULL,lease_until=NULL,last_error_code='LEASE_EXPIRED',completed_at=? WHERE id=? AND status='running' AND (lease_until IS NULL OR lease_until<=?)")
         .bind(canRetry?'queued':'failed',retryAt,canRetry?null:nowIso,task.id,nowIso),
       env.DB.prepare("UPDATE agent_runs SET status='failed',finished_at=?,error_code='LEASE_EXPIRED',summary='Task lease expired and was reclaimed.' WHERE task_id=? AND status='running' AND changes() > 0")
         .bind(nowIso,task.id),
