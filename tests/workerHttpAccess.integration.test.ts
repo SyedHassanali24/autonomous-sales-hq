@@ -520,6 +520,119 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(businessAudits?.count).toBe(0);
   });
 
+  it('imports only owner/admin-provided businesses with duplicate/invalid provenance and no implied consent', async () => {
+    const body = {
+      file_name: 'karachi-restaurants-dec-2026.csv',
+      source_description: 'Owner-reviewed sample import for HTTP integration testing',
+      rows: [
+        {
+          name: 'Cafe South',
+          industry: 'Restaurant',
+          city: 'Karachi',
+          country_code: 'PK',
+          website_url: 'https://cafe-south.example.test',
+          business_email: 'hello@cafe-south.example.test',
+          business_phone: '+922112345678',
+          source_url: 'https://cafe-south.example.test/contact',
+        },
+        {
+          name: 'Duplicate Domain Row',
+          industry: 'Restaurant',
+          city: 'Lahore',
+          country_code: 'PK',
+          website_url: 'https://cafe-south.example.test',
+        },
+        {
+          name: '',
+          industry: 'Restaurant',
+          website_url: 'https://invalid-row.example.test',
+        },
+        {
+          name: 'Tea House',
+          industry: 'Cafe',
+          city: 'Karachi',
+          website_url: 'https://tea-house.example.test',
+        },
+      ],
+    };
+
+    const viewerAttempt = await apiRequest('/crm/import/manual', {
+      method: 'POST',
+      token: await accessToken('viewer-http@test.invalid'),
+      body,
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const imported = await apiRequest('/crm/import/manual', {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body,
+    });
+    expect(imported.status).toBe(201);
+    const result = await imported.json() as {
+      id: string;
+      total_rows: number;
+      created_count: number;
+      duplicate_count: number;
+      invalid_count: number;
+      note: string;
+    };
+    expect(result).toMatchObject({
+      total_rows: 4,
+      created_count: 2,
+      duplicate_count: 1,
+      invalid_count: 1,
+    });
+    expect(result.note).toContain('No message was sent; contact permissions remain unknown.');
+
+    const db = testDatabase;
+    const batch = await db.prepare('SELECT file_name,source_description,total_rows,created_rows,duplicate_rows,invalid_rows,imported_by_member_id FROM lead_import_batches WHERE id=?')
+      .bind(result.id).first<{file_name:string;source_description:string;total_rows:number;created_rows:number;duplicate_rows:number;invalid_rows:number;imported_by_member_id:string}>();
+    const businesses = await db.prepare('SELECT name,import_batch_id FROM businesses WHERE import_batch_id=? ORDER BY name')
+      .bind(result.id).all<{name:string;import_batch_id:string}>();
+    const contacts = await db.prepare('SELECT business_email,business_phone,public_source_url FROM contacts WHERE business_id IN (SELECT id FROM businesses WHERE import_batch_id=?)')
+      .bind(result.id).all<{business_email:string|null;business_phone:string|null;public_source_url:string|null}>();
+    const sources = await db.prepare("SELECT source_url,status,collection_method FROM sources WHERE business_id IN (SELECT id FROM businesses WHERE import_batch_id=?)")
+      .bind(result.id).all<{source_url:string;status:string;collection_method:string}>();
+    const permissionRows = await db.prepare('SELECT COUNT(*) AS count FROM contact_permissions WHERE contact_id IN (SELECT c.id FROM contacts c JOIN businesses b ON b.id=c.business_id WHERE b.import_batch_id=?)')
+      .bind(result.id).first<{count:number}>();
+    const importEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='imported' AND json_extract(payload_json,'$.import_batch_id')=?")
+      .bind(result.id).first<{count:number}>();
+    const audit = await db.prepare("SELECT action,metadata_json FROM audit_log WHERE action='business_csv_imported' AND entity_id=?")
+      .bind(result.id).first<{action:string;metadata_json:string}>();
+    const tasks = await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
+
+    expect(batch).toMatchObject({
+      file_name: 'karachi-restaurants-dec-2026.csv',
+      source_description: body.source_description,
+      total_rows: 4,
+      created_rows: 2,
+      duplicate_rows: 1,
+      invalid_rows: 1,
+      imported_by_member_id: 'admin-http',
+    });
+    expect((businesses.results || []).map(row => row.name)).toEqual(['Cafe South','Tea House']);
+    expect((businesses.results || []).every(row => row.import_batch_id === result.id)).toBe(true);
+    expect(contacts.results).toContainEqual(expect.objectContaining({
+      business_email: 'hello@cafe-south.example.test',
+      business_phone: '+922112345678',
+      public_source_url: 'https://cafe-south.example.test/contact',
+    }));
+    expect((sources.results || []).length).toBe(2);
+    expect((sources.results || []).every(row => row.status === 'unverified' && row.collection_method === 'manual_import')).toBe(true);
+    expect(permissionRows?.count).toBe(0);
+    expect(importEvents?.count).toBe(2);
+    expect(audit?.action).toBe('business_csv_imported');
+    expect(JSON.parse(audit?.metadata_json || '{}')).toMatchObject({
+      total_rows: 4,
+      created_rows: 2,
+      duplicate_rows: 1,
+      invalid_rows: 1,
+    });
+    expect(tasks?.count).toBe(0);
+  });
+
   it('records inbound customer messages verbatim without replying, notifying or creating consent', async () => {
     const path = '/crm/businesses/business-http/conversations/inbound';
     const body = {
