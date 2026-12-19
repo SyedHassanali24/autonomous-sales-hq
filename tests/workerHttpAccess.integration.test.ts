@@ -897,32 +897,31 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(finalAudits?.count).toBe(1);
   });
 
-  it('rejects concurrent stale business-stage edits with exactly one stage event and audit', async () => {
-    const ownerToken = await accessToken('owner-http@test.invalid');
-    const [first, second] = await Promise.all([
-      apiRequest('/crm/businesses/business-http', {
-        method: 'PATCH', token: ownerToken, body: { pipeline_stage: 'qualified' },
-      }),
-      apiRequest('/crm/businesses/business-http', {
-        method: 'PATCH', token: ownerToken, body: { pipeline_stage: 'researched' },
-      }),
-    ]);
-    expect([first.status, second.status].sort()).toEqual([200, 409]);
-    const conflict = first.status === 409 ? first : second;
-    expect(await conflict.json()).toMatchObject({ error: 'PIPELINE_STAGE_CONFLICT' });
+  it('surfaces a stale pipeline compare-and-set conflict without recording an event or audit', async () => {
+    await testDatabase.prepare(
+      "CREATE TRIGGER simulate_stale_pipeline_compare_and_set BEFORE UPDATE OF pipeline_stage ON businesses WHEN OLD.id='business-http' BEGIN SELECT RAISE(IGNORE); END",
+    ).run();
+
+    const response = await apiRequest('/crm/businesses/business-http', {
+      method: 'PATCH',
+      token: await accessToken('owner-http@test.invalid'),
+      body: { pipeline_stage: 'qualified' },
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'PIPELINE_STAGE_CONFLICT' });
 
     const db = testDatabase;
     const business = await db.prepare('SELECT pipeline_stage FROM businesses WHERE id=?')
       .bind('business-http').first<{pipeline_stage:string}>();
-    expect(['qualified','researched']).toContain(business?.pipeline_stage);
     const events = await db.prepare(
       "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='stage_changed' AND business_id='business-http'",
     ).first<{count:number}>();
     const audits = await db.prepare(
       "SELECT COUNT(*) AS count FROM audit_log WHERE action='business_updated' AND entity_id='business-http'",
     ).first<{count:number}>();
-    expect(events?.count).toBe(1);
-    expect(audits?.count).toBe(1);
+    expect(business?.pipeline_stage).toBe('new');
+    expect(events?.count).toBe(0);
+    expect(audits?.count).toBe(0);
   });
 
   it('blocks business profile edits that collide with another domain or normalized name/city identity', async () => {
