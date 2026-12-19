@@ -2483,6 +2483,11 @@ export function withSecurityHeaders(
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 
+export function withAssetSecurityHeaders(response: Response): Response {
+  const isHtmlDocument = (response.headers.get('content-type') || '').toLowerCase().includes('text/html');
+  return withSecurityHeaders(response, { noStore: isHtmlDocument });
+}
+
 export default {
   async scheduled(controller:{scheduledTime:number;cron:string}, env:Bindings, executionCtx:ExecutionContext):Promise<void> {
     executionCtx.waitUntil(runScheduler(env,new Date(controller.scheduledTime)));
@@ -2495,9 +2500,8 @@ export default {
       return withSecurityHeaders(await api.fetch(apiRequest,env,executionCtx));
     }
     const assetResponse = await env.ASSETS.fetch(request);
-    const isHtmlDocument = (assetResponse.headers.get('content-type') || '').toLowerCase().includes('text/html');
     // Keep HTML uncached so the SPA shell updates promptly, but preserve Cloudflare's
     // cache policy for fingerprinted JS/CSS/images and other static assets.
-    return withSecurityHeaders(assetResponse, { noStore: isHtmlDocument });
+    return withAssetSecurityHeaders(assetResponse);
   },
 };
