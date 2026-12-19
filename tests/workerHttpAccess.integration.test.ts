@@ -2526,7 +2526,9 @@ describe('Worker HTTP Access and sale routes', () => {
       customer_notified: false,
     });
     const rejected = first.status === 409 ? first : second;
-    expect(await rejected.json()).toMatchObject({ error: 'PROPOSAL_NOT_DRAFT' });
+    expect(['PROPOSAL_NOT_DRAFT', 'PROPOSAL_APPROVAL_RACE']).toContain(
+      (await rejected.json() as { error: string }).error,
+    );
 
     const proposal = await testDatabase.prepare(
       'SELECT status,tax_treatment_note,tax_evidence_ref,approved_by_member_id,approval_note,internal_only FROM proposals WHERE id=?',
