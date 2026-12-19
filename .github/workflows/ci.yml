@@ -19,6 +19,8 @@ jobs:
           node-version: 22.23.0
       - name: Install pinned dependencies
         run: npm ci --no-audit --no-fund
+      - name: Audit locked dependencies for high and critical vulnerabilities
+        run: npm audit --audit-level=high
       - name: Type check and generate Worker types
         run: npm run typecheck
       - name: Build Worker for D1 integration tests
