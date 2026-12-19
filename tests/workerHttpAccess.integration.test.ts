@@ -36,7 +36,7 @@ function encodeJson(value: unknown): string {
   return base64Url(encoder.encode(JSON.stringify(value)));
 }
 
-async function accessToken(email: string): Promise<string> {
+async function accessToken(email: string, claims: Record<string, unknown> = {}): Promise<string> {
   const header = encodeJson({ alg: 'RS256', kid: ACCESS_KID });
   const payload = encodeJson({
     iss: ACCESS_ISSUER,
@@ -44,6 +44,7 @@ async function accessToken(email: string): Promise<string> {
     exp: Math.floor(Date.now() / 1000) + 300,
     email,
     name: 'HTTP Integration Test',
+    ...claims,
   });
   const unsigned = header + '.' + payload;
   const signature = new Uint8Array(await crypto.subtle.sign(
@@ -198,6 +199,30 @@ describe('Worker HTTP Access and sale routes', () => {
       actor_member_id: owners.results?.[0].id,
       entity_id: owners.results?.[0].id,
     });
+  });
+
+  it('bounds bootstrap email-local-part fallback when the signed name claim is malformed', async () => {
+    await testDatabase.prepare("UPDATE members SET status='disabled' WHERE id='owner-http'").run();
+
+    const localPart = 'a'.repeat(100);
+    const email = localPart + '@example.test';
+    const token = await accessToken(email, { name: { unexpected: true } });
+    const response = await apiRequest('/auth/bootstrap', {
+      method: 'POST',
+      token,
+      body: {},
+    });
+
+    expect(response.status).toBe(201);
+    const result = await response.json() as {
+      member: { email: string; display_name: string; role: string };
+    };
+    expect(result.member).toMatchObject({
+      email,
+      display_name: 'a'.repeat(80),
+      role: 'owner',
+    });
+    expect(result.member.display_name).toHaveLength(80);
   });
 
   it('rejects requests without Cloudflare Access identity and malformed JWTs', async () => {
