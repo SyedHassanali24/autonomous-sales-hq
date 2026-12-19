@@ -131,4 +131,108 @@ describe('Worker scheduled() role-aware task execution integration', () => {
       running:0,queued:0,succeeded:2,running_runs:0,succeeded_runs:2,
     });
   });
+  it('executes all ten role-mapped internal handlers across bounded scheduled batches without customer-facing side effects', async () => {
+    await db.prepare(
+      "UPDATE agents SET enabled=1,status='dry_run',schedule_json='{}'",
+    ).run();
+
+    const additional = [
+      ['execute-scout','agent-scout','scout_source_readiness_digest'],
+      ['execute-lens','agent-lens','lens_evidence_digest'],
+      ['execute-signal','agent-signal','signal_review_digest'],
+      ['execute-echo','agent-echo','echo_draft_digest'],
+      ['execute-relay','agent-relay','relay_handover_digest'],
+      ['execute-closer','agent-closer','closer_digest'],
+      ['execute-pulse','agent-pulse','pulse_digest'],
+      ['execute-studio','agent-studio','studio_readiness_digest'],
+    ] as const;
+
+    await db.batch(additional.map(([id,agentId,taskType],index)=>db.prepare(
+      'INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES (?,?,?,\'queued\',?,?,?, ?,3)',
+    ).bind(
+      id,agentId,taskType,20+index,'{}',id+'-idempotency','2026-12-19T11:00:00.000Z',
+    )));
+
+    const before = await db.prepare(
+      'SELECT (SELECT COUNT(*) FROM messages) AS messages,(SELECT COUNT(*) FROM deals) AS deals,(SELECT COUNT(*) FROM lead_events) AS events,(SELECT COUNT(*) FROM audit_log) AS audits',
+    ).first<{messages:number;deals:number;events:number;audits:number}>();
+
+    // The production scheduler intentionally handles no more than two tasks
+    // per cron invocation; run five isolated ticks to drain these ten tasks.
+    for (const scheduledAt of [
+      '2026-12-19T12:00:00.000Z',
+      '2026-12-19T12:15:00.000Z',
+      '2026-12-19T12:30:00.000Z',
+      '2026-12-19T12:45:00.000Z',
+      '2026-12-19T13:00:00.000Z',
+    ]) {
+      await invokeScheduler(scheduledAt);
+    }
+
+    const tasks = await db.prepare(
+      "SELECT id,agent_id,task_type,status,attempts,claim_token,lease_until,last_error_code,output_json FROM tasks ORDER BY id",
+    ).all<{
+      id:string;agent_id:string;task_type:string;status:string;attempts:number;
+      claim_token:string|null;lease_until:string|null;last_error_code:string|null;output_json:string|null;
+    }>();
+    expect(tasks.results).toHaveLength(10);
+
+    const expected = new Map([
+      ['agent-orbit','orbit_queue_audit'],
+      ['agent-scout','scout_source_readiness_digest'],
+      ['agent-lens','lens_evidence_digest'],
+      ['agent-signal','signal_review_digest'],
+      ['agent-echo','echo_draft_digest'],
+      ['agent-relay','relay_handover_digest'],
+      ['agent-closer','closer_digest'],
+      ['agent-pulse','pulse_digest'],
+      ['agent-studio','studio_readiness_digest'],
+      ['agent-beacon','beacon_snapshot'],
+    ]);
+    const observed = new Set<string>();
+    for (const task of tasks.results || []) {
+      expect(task.status).toBe('succeeded');
+      expect(task.attempts).toBe(1);
+      expect(task.claim_token).toBeNull();
+      expect(task.lease_until).toBeNull();
+      expect(task.last_error_code).toBeNull();
+      expect(expected.get(task.agent_id)).toBe(task.task_type);
+      observed.add(task.agent_id);
+
+      const output = JSON.parse(task.output_json || '{}') as {
+        task_id:string;ai_calls:number;outbound_messages:number;processed_at:string;
+      };
+      expect(output.task_id).toBe(task.id);
+      expect(output.ai_calls).toBe(0);
+      expect(output.outbound_messages).toBe(0);
+      expect(output.processed_at).toBeTruthy();
+    }
+    expect(observed.size).toBe(10);
+
+    const runs = await db.prepare(
+      'SELECT task_id,status,error_code,summary,finished_at FROM agent_runs ORDER BY task_id',
+    ).all<{
+      task_id:string;status:string;error_code:string|null;summary:string;finished_at:string|null;
+    }>();
+    expect(runs.results).toHaveLength(10);
+    for (const run of runs.results || []) {
+      expect(run.status).toBe('succeeded');
+      expect(run.error_code).toBeNull();
+      expect(run.finished_at).toBeTruthy();
+      expect(run.summary).toMatch(/completed/i);
+    }
+
+    const after = await db.prepare(
+      'SELECT (SELECT COUNT(*) FROM messages) AS messages,(SELECT COUNT(*) FROM deals) AS deals,(SELECT COUNT(*) FROM lead_events) AS events,(SELECT COUNT(*) FROM audit_log) AS audits',
+    ).first<{messages:number;deals:number;events:number;audits:number}>();
+    expect(after).toEqual(before);
+
+    const status = await db.prepare(
+      "SELECT (SELECT COUNT(*) FROM tasks WHERE status='queued') AS queued,(SELECT COUNT(*) FROM tasks WHERE status='running') AS running,(SELECT COUNT(*) FROM tasks WHERE status='succeeded') AS succeeded,(SELECT COUNT(*) FROM agent_runs WHERE status='running') AS running_runs,(SELECT COUNT(*) FROM agent_runs WHERE status='succeeded') AS succeeded_runs",
+    ).first<{queued:number;running:number;succeeded:number;running_runs:number;succeeded_runs:number}>();
+    expect(status).toEqual({
+      queued:0,running:0,succeeded:10,running_runs:0,succeeded_runs:10,
+    });
+  });
+
 });
