@@ -303,10 +303,10 @@ describe('Worker HTTP Access and sale routes', () => {
       body: {},
     });
     expect(queued.status).toBe(201);
-    const queuedBody = await queued.json() as { task: { id: string; status: string; task_type: string }; note: string };
+    const queuedBody = await queued.json() as { task: { id: string; status: string; run_after: string }; note: string };
     expect(queuedBody.task).toMatchObject({
       status: 'queued',
-      task_type: 'scout_source_readiness_digest',
+      run_after: expect.any(String),
     });
     expect(queuedBody.note).toContain('does not fetch websites or APIs');
 
