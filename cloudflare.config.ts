@@ -26,7 +26,7 @@ export default defineConfig(({ isPreview }) => ({
       // Approximate per-location ingress guard; separate namespaces isolate Preview and Production.
       EDGE_RATE_LIMITER: bindings.rateLimit({
         namespace: isPreview ? '91812001' : '91812002',
-        simple: { limit: 600, period: 60 },
+        simple: { limit: 120, period: 60 },
       }),
       // Verified workspace identity gets a separate, higher-frequency member budget.
       MEMBER_RATE_LIMITER: bindings.rateLimit({
