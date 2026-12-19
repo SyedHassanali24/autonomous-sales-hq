@@ -267,6 +267,22 @@ describe('Worker HTTP Access and sale routes', () => {
       expect(await attempt.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
     }
 
+    const invalidEvidence = await apiRequest('/crm/deals/' + created.id + '/verify-payment', {
+      method: 'POST',
+      token: ownerToken,
+      body: { ...paymentBody, payment_evidence_ref: 'short' },
+    });
+    expect(invalidEvidence.status).toBe(400);
+    expect(await invalidEvidence.json()).toMatchObject({ error: 'PAYMENT_EVIDENCE_REQUIRED' });
+
+    const futurePayment = await apiRequest('/crm/deals/' + created.id + '/verify-payment', {
+      method: 'POST',
+      token: ownerToken,
+      body: { ...paymentBody, paid_at: '2099-01-01T00:00:00.000Z' },
+    });
+    expect(futurePayment.status).toBe(400);
+    expect(await futurePayment.json()).toMatchObject({ error: 'SALE_VERIFICATION_INCOMPLETE' });
+
     const missingAttestation = await apiRequest('/crm/deals/' + created.id + '/verify-payment', {
       method: 'POST',
       token: ownerToken,
