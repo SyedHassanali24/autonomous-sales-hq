@@ -27,13 +27,17 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
     const middlewareStart = worker.indexOf("api.use('*', async (c, next) => {");
     const middlewareEnd = worker.indexOf("api.get('/auth/state'", middlewareStart);
     const middleware = worker.slice(middlewareStart, middlewareEnd);
-    expect(middleware.match(/isRateLimited\(c\.env\.EDGE_RATE_LIMITER, 'edge:' \+ clientIp\)/g)).toHaveLength(3);
-    expect(middleware.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)"))
-      .toBeLessThan(middleware.indexOf("return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }"));
-    expect(middleware.indexOf("return c.json({ error: 'ACCESS_NOT_CONFIGURED'"))
-      .toBeGreaterThan(middleware.lastIndexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)"));
-    expect(middleware.indexOf("return c.json({ error: 'ACCESS_IDENTITY_INVALID' }"))
-      .toBeGreaterThan(middleware.lastIndexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)"));
+    const ipGuards = [...middleware.matchAll(/isRateLimited\(c\.env\.EDGE_RATE_LIMITER, 'edge:' \+ clientIp\)/g)]
+      .map((match) => match.index ?? -1);
+    const unavailable = middleware.indexOf("return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }");
+    const notConfigured = middleware.indexOf("return c.json({ error: 'ACCESS_NOT_CONFIGURED'");
+    const invalid = middleware.indexOf("return c.json({ error: 'ACCESS_IDENTITY_INVALID' }");
+    expect(ipGuards).toHaveLength(3);
+    expect(ipGuards[0]).toBeLessThan(unavailable);
+    expect(unavailable).toBeLessThan(ipGuards[1]);
+    expect(ipGuards[1]).toBeLessThan(notConfigured);
+    expect(notConfigured).toBeLessThan(ipGuards[2]);
+    expect(ipGuards[2]).toBeLessThan(invalid);
   });
 
   it('applies the member budget only after validating the signed Access identity', () => {
