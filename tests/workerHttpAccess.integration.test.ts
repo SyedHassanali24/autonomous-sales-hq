@@ -144,6 +144,62 @@ afterAll(async () => {
 });
 
 describe('Worker HTTP Access and sale routes', () => {
+  it('bootstraps exactly one owner and atomically writes its setting and audit under concurrent requests', async () => {
+    await testDatabase.prepare("UPDATE members SET status='disabled' WHERE id='owner-http'").run();
+
+    const [firstToken, secondToken] = await Promise.all([
+      accessToken('bootstrap-one@test.invalid'),
+      accessToken('bootstrap-two@test.invalid'),
+    ]);
+    const [first, second] = await Promise.all([
+      apiRequest('/auth/bootstrap', {
+        method: 'POST',
+        token: firstToken,
+        body: { display_name: 'First Bootstrap Owner' },
+      }),
+      apiRequest('/auth/bootstrap', {
+        method: 'POST',
+        token: secondToken,
+        body: { display_name: 'Second Bootstrap Owner' },
+      }),
+    ]);
+
+    expect([first.status, second.status].sort()).toEqual([201, 409]);
+    const successful = first.status === 201 ? first : second;
+    const rejected = first.status === 409 ? first : second;
+    const created = await successful.json() as { state: string; member: { email: string; role: string; status: string } };
+    expect(created).toMatchObject({
+      state: 'authenticated',
+      member: { role: 'owner', status: 'active' },
+    });
+    expect(['bootstrap-one@test.invalid', 'bootstrap-two@test.invalid']).toContain(created.member.email);
+    expect(rejected.status).toBe(409);
+    expect(['OWNER_ALREADY_CONFIGURED', 'OWNER_BOOTSTRAP_CONFLICT']).toContain(
+      (await rejected.json() as { error: string }).error,
+    );
+
+    const owners = await testDatabase.prepare("SELECT id,email,role,status FROM members WHERE role='owner' AND status='active'")
+      .all<{id:string;email:string;role:string;status:string}>();
+    const setting = await testDatabase.prepare("SELECT value_json FROM workspace_settings WHERE setting_key='owner_bootstrapped'")
+      .first<{value_json:string}>();
+    const audits = await testDatabase.prepare("SELECT actor_member_id,entity_id FROM audit_log WHERE action='owner_bootstrap'")
+      .all<{actor_member_id:string;entity_id:string}>();
+
+    expect(owners.results).toHaveLength(1);
+    expect(owners.results?.[0]).toMatchObject({
+      id: expect.any(String),
+      email: created.member.email,
+      role: 'owner',
+      status: 'active',
+    });
+    expect(setting?.value_json).toBe('true');
+    expect(audits.results).toHaveLength(1);
+    expect(audits.results?.[0]).toMatchObject({
+      actor_member_id: owners.results?.[0].id,
+      entity_id: owners.results?.[0].id,
+    });
+  });
+
   it('rejects requests without Cloudflare Access identity and malformed JWTs', async () => {
     const missing = await apiRequest('/auth/me');
     expect(missing.status).toBe(401);
