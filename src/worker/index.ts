@@ -155,22 +155,34 @@ api.get('/health', async (c) => {
 // Cloudflare Access is the identity provider. No request-supplied email is trusted.
 api.use('*', async (c, next) => {
   if (c.req.path === '/health') return next();
-  const clientIp = c.req.header('cf-connecting-ip') || 'unknown';
-  if (await isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)) {
-    return c.json({ error: 'RATE_LIMITED', message: 'Too many requests. Please retry shortly.' }, 429, { 'Retry-After': '60' });
-  }
   const access = (c.executionCtx as AccessExecutionContext).access;
   let identity: AccessIdentity | null = null;
   try {
     identity = access && typeof access.getIdentity === 'function'
       ? (await access.getIdentity()) ?? null
       : await getAccessIdentity(c.req.raw, c.env);
-  } catch { return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }, 401); }
+  } catch {
+    const clientIp = c.req.header('cf-connecting-ip') || 'unknown';
+    if (await isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)) {
+      return c.json({ error: 'RATE_LIMITED', message: 'Too many requests. Please retry shortly.' }, 429, { 'Retry-After': '60' });
+    }
+    return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }, 401);
+  }
   if (!identity) {
+    const clientIp = c.req.header('cf-connecting-ip') || 'unknown';
+    if (await isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)) {
+      return c.json({ error: 'RATE_LIMITED', message: 'Too many requests. Please retry shortly.' }, 429, { 'Retry-After': '60' });
+    }
     return c.json({ error: 'ACCESS_NOT_CONFIGURED', message: 'A valid Cloudflare Access identity is required.' }, 401);
   }
   const email = identity?.email ? normalizeEmail(identity.email) : '';
-  if (!validEmail(email)) return c.json({ error: 'ACCESS_IDENTITY_INVALID' }, 401);
+  if (!validEmail(email)) {
+    const clientIp = c.req.header('cf-connecting-ip') || 'unknown';
+    if (await isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)) {
+      return c.json({ error: 'RATE_LIMITED', message: 'Too many requests. Please retry shortly.' }, 429, { 'Retry-After': '60' });
+    }
+    return c.json({ error: 'ACCESS_IDENTITY_INVALID' }, 401);
+  }
   const identityKey = await getIdentityRateLimitKey(identity.user_uuid, email);
   if (await isRateLimited(c.env.MEMBER_RATE_LIMITER, identityKey)) {
     return c.json({ error: 'RATE_LIMITED', message: 'Workspace request limit reached. Please retry shortly.' }, 429, { 'Retry-After': '60' });
