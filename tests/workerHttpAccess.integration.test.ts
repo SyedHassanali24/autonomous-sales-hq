@@ -1760,6 +1760,14 @@ describe('Worker HTTP Access and sale routes', () => {
       apiRequest(path, { method: 'PATCH', token: ownerToken, body: reviewBody }),
     ]);
     expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const duplicateReview = await apiRequest(path, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: reviewBody,
+    });
+    expect(duplicateReview.status).toBe(409);
+    expect(await duplicateReview.json()).toMatchObject({ error: 'SOURCE_REVIEW_ALREADY_RECORDED' });
+
     const verified = await db.prepare('SELECT status,evidence_summary FROM sources WHERE id=?')
       .bind(source.id).first<{status:string;evidence_summary:string}>();
     expect(verified).toEqual({ status: 'verified', evidence_summary: input.evidence_summary });
