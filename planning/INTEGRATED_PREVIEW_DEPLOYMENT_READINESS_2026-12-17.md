@@ -352,3 +352,36 @@ No branch was rebased or updated, no PR merged/closed, no workflow dispatched, n
 - Lead scoring: every factor must be numeric 0–100 and all five evidence notes must be present. Invalid requests make no writes. A successful score writes the score, priority, event and audit, while creating no contact permission; contactability is explicitly not marketing consent.
 - Source review race identified and fixed: an identical review status now returns `SOURCE_REVIEW_ALREADY_RECORDED` before any new audit/event write; the SQL update still checks the prior status to protect concurrent changes.
 - PR #30 remains Draft/open/unmerged and this candidate has not been deployed. No remote D1 write, Production/Preview deployment, agent activation or customer outreach occurred.
+
+
+## CLOSER and PULSE integration coverage plus CRM guidance — 19 December 2026
+
+### Exact application/test candidate
+
+- Candidate branch: `integration/sales-hq-owner-review-candidate`.
+- Exact application/test commit: `e832a0c708a195484d64da987613be9033e32a44`.
+- Exact-head CI: [run #50454674250](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50454674250) completed successfully.
+- Results: **63/63 test files and 389/389 tests passed**, including **33/33 Worker HTTP/D1 integration tests**. Worker TypeScript/type generation and the Worker build also passed.
+
+### Additional HTTP/D1 checks
+
+- CLOSER summary: Owner, Admin and Operator can read the internal summary for a business with saved discovery; Viewer is denied. A business with no discovery returns `DISCOVERY_REQUIRED`. The read route creates no lead event or audit row.
+- PULSE reminders: Owner, Admin and Operator can read the report; Viewer is denied. The HTTP/D1 test verifies Karachi-local `as_of`, overdue/due-today/upcoming counts, latest-discovery-only selection and unchanged event/audit counts.
+- The PULSE regression fixture uses the schema-valid `phone_call` interaction enum. The exact-head passing run validates the corrected fixture.
+
+### CLOSER is now visible in the CRM profile
+
+- The React CRM business profile now requests CLOSER only after at least one saved discovery record exists.
+- It renders the latest discovery's qualification, agreed next step, internal suggestions and limitations inside the business profile.
+- This is internal-only guidance. Opening the profile or rendering CLOSER creates no proposal/task/message and does not contact a customer.
+- Existing PULSE UI remains the read-only Follow-ups section; its date source is still the latest saved discovery per business.
+
+### Current review and release gates
+
+- PR #30 remains open, Draft and unmerged at the exact candidate commit above.
+- PR #33 remains open, Draft and unmerged at `3b6b1ab6b2fef06c0a2b851cbf0ecd83757fc4d1`; GitHub reports it mergeable/clean. Its exact-head safety CI #50452825244 passed. It removes the push-triggered Production deployment from the proposed workflow and strengthens read-only D1 preflight checks, but it has not been merged.
+- PR #31 remains stale and must not be merged as a substitute for PR #33.
+- Current `main` remains `9aafbecafe9c7706754119d8029ae7785af1162a` and reports `protected=false`. The push-triggered Production workflow is still on `main` until an owner-authorized, reviewed safety change is merged.
+- No Preview/Production deployment, remote D1 write/migration, branch-protection change, agent activation or customer outreach occurred in this work. AFSANA resources remain untouched.
+
+This addendum records the exact application/test commit and verification above. Any later documentation-only commit must not be represented as an independently re-tested application change.
