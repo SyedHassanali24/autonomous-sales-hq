@@ -4,6 +4,8 @@
 
 > The existing integrated Preview D1 ledger `0001`–`0010` is verified complete, and migration 0010 must not be re-applied. The integrated PR #30 Worker is not yet deployed to Preview. No Production migration/deployment, PR merge, agent activation or customer contact is authorized by this status note.
 >
+> Latest PR #30 candidate test head `29b7dbcaae977474a66b98bf2795b5ca65313da8` passed exact-head CI [#50477927787](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50477927787): 69/69 files, 445/445 tests, Worker type/binding generation and build; high/critical npm audit reported zero vulnerabilities. This was a test-only commit and did not deploy or change runtime code.
+>
 > A read-only Cloudflare Worker settings check on 2026-12-19 found the currently deployed Production Worker still has only its existing `ASSETS` and `DB` bindings; the new `APP_ENV`, Access audience and two Rate Limiting bindings are candidate release configuration only. The four proposed rate-limit namespace IDs were not present on any of the three Worker scripts returned by the account's current scripts listing. No binding was changed by that check.
 
 

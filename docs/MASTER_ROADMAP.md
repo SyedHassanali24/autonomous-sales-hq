@@ -379,3 +379,11 @@ The 406 passing tests demonstrate code-path verification, not that the product i
 - PR #33's manual-only Production workflow change is not active until separately reviewed and merged. Because PR #30 and #33 both change `.github/workflows/deploy.yml`, the safety PR must be reviewed first, then PR #30 synced from updated main and exact-head CI rerun.
 - Production migration 0010 is not included in the existing Preview-only authorization. No Production database migration is approved or performed.
 - No PR merge, Preview/Production deployment, remote D1 query/write/migration, Cloudflare edge policy mutation, agent activation, live task execution, customer outreach or AFSANA change occurred during this hardening.
+
+
+## Latest auth regression verification — 19 December 2026
+
+- Test-only candidate head `29b7dbcaae977474a66b98bf2795b5ca65313da8` passed exact-head CI [#50477927787](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50477927787): **69/69 test files and 445/445 tests passed**, dependency installation and high/critical npm audit, TypeScript/Worker binding generation and Worker build. The audit reported zero vulnerabilities.
+- Added two JWKS lifecycle regression tests: concurrent verifications against two different issuers each perform their own single fetch, and a transient 503 does not leave a rejected in-flight promise cached—the following verification retries and succeeds.
+- The production verifier code did not change in this test-only commit; the existing same-issuer eight-request coalescing, five-second timeout, 64 KiB response cap and 32-key cap remain covered by the passing suite.
+- PR #30 remains Draft, open and unmerged. No Preview/Production deployment, D1 read/write/migration, branch protection update, agent activation, task enqueue, customer contact or AFSANA change occurred.
