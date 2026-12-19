@@ -63,10 +63,10 @@ type ApiRequestOptions = {
 };
 
 async function apiRequest(path: string, options: ApiRequestOptions = {}) {
-  const headers = new Headers();
-  if (options.token) headers.set('cf-access-jwt-assertion', options.token);
-  if (options.origin !== null) headers.set('origin', options.origin ?? BASE_URL);
-  if (options.body !== undefined) headers.set('content-type', options.contentType ?? 'application/json');
+  const headers: Record<string, string> = {};
+  if (options.token) headers['cf-access-jwt-assertion'] = options.token;
+  if (options.origin !== null) headers.origin = options.origin ?? BASE_URL;
+  if (options.body !== undefined) headers['content-type'] = options.contentType ?? 'application/json';
   const init = {
     method: options.method ?? 'GET',
     headers,
@@ -90,7 +90,7 @@ async function seedDatabase(): Promise<D1Database> {
   return env.DB;
 }
 
-async function acceptProposal(token: string): Promise<Response> {
+async function acceptProposal(token: string) {
   return apiRequest('/crm/businesses/business-http/deals', {
     method: 'POST',
     token,
