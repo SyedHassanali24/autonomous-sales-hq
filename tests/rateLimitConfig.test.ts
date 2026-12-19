@@ -14,13 +14,26 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
     expect(config).toContain('simple: { limit: 300, period: 60 }');
   });
 
-  it('applies the coarse edge guard before attempting Access identity verification', () => {
+  it('does not apply shared-IP throttling before validating Access identity', () => {
     const middlewareStart = worker.indexOf("api.use('*', async (c, next) => {");
-    const edgeGuard = worker.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)", middlewareStart);
     const accessVerification = worker.indexOf('const access = (c.executionCtx', middlewareStart);
+    const firstIpGuard = worker.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)", middlewareStart);
     expect(middlewareStart).toBeGreaterThan(-1);
-    expect(edgeGuard).toBeGreaterThan(middlewareStart);
-    expect(accessVerification).toBeGreaterThan(edgeGuard);
+    expect(accessVerification).toBeGreaterThan(middlewareStart);
+    expect(firstIpGuard).toBeGreaterThan(accessVerification);
+  });
+
+  it('uses the shared-IP budget only in invalid or unavailable identity branches', () => {
+    const middlewareStart = worker.indexOf("api.use('*', async (c, next) => {");
+    const middlewareEnd = worker.indexOf("api.get('/auth/state'", middlewareStart);
+    const middleware = worker.slice(middlewareStart, middlewareEnd);
+    expect(middleware.match(/isRateLimited\(c\.env\.EDGE_RATE_LIMITER, 'edge:' \+ clientIp\)/g)).toHaveLength(3);
+    expect(middleware.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)"))
+      .toBeLessThan(middleware.indexOf("return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }"));
+    expect(middleware.indexOf("return c.json({ error: 'ACCESS_NOT_CONFIGURED'"))
+      .toBeGreaterThan(middleware.lastIndexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)"));
+    expect(middleware.indexOf("return c.json({ error: 'ACCESS_IDENTITY_INVALID' }"))
+      .toBeGreaterThan(middleware.lastIndexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)"));
   });
 
   it('applies the member budget only after validating the signed Access identity', () => {
@@ -42,7 +55,7 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
   });
 
   it('returns HTTP 429 with Retry-After when either budget is exhausted', () => {
-    expect(worker.match(/\}, 429, \{ 'Retry-After': '60' \}\)/g)).toHaveLength(3);
+    expect(worker.match(/\}, 429, \{ 'Retry-After': '60' \}\)/g)).toHaveLength(5);
     expect(worker).toContain("error: 'RATE_LIMITED'");
   });
 });
