@@ -144,3 +144,33 @@ A fresh read-only GitHub check on 17 December 2026 found:
 - Browser owner sign-in, non-owner denial, responsive, keyboard, zoom, screen-reader, live network and post-interaction D1 checks remain NOT RUN.
 
 No Production deployment, Production D1 write, agent activation or customer contact is authorized by this status note.
+
+
+## Release status refresh — 19 December 2026
+
+This section supersedes older release statements above where they describe the integrated Preview workflow as absent from `main`.
+
+### Current GitHub release state
+
+- `main` is `9aafbecafe9c7706754119d8029ae7785af1162a` and is still reported as `protected=false`.
+- PR #32, which adds the owner-gated integrated Preview workflow, merged on 18 December 2026. `.github/workflows/preview-harbour-table.yml` is now present on `main`. The workflow remains manual and attestation-gated; availability does not mean it has been dispatched.
+- PR #33 is the current Production-safety proposal: open, Draft, unmerged, and reported mergeable/clean. It removes the `push: branches: [main]` trigger from the proposed Production workflow and adds read-only schema/ledger preflight checks. It has not been merged or dispatched.
+- The actual `main` `.github/workflows/deploy.yml` still has a `push` trigger for `main` and `workflow_dispatch`. Until PR #33 or an equivalent owner-approved safety change is merged, a push to `main` can still initiate a Production deployment.
+- PR #30 remains open, Draft and unmerged. Its current branch head is documentation-only commit `c303ed6f590442a0f82a806fad4dc5a0c7692d08`; the latest exact application/test commit is `1a8334d148a3c3d90350546f282456b4ed3035da`, whose CI #50461538764 passed **399/399 tests**, including **43/43 Worker HTTP/D1 tests**, plus typecheck and Worker build.
+- The integrated Preview D1 ledger/schema prerequisite was previously reconciled and independently verified for migrations `0001`–`0010`, including `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''` and the approved 0010 checksum. Re-read the live Preview ledger/schema before any future operation; do not repeat those writes blindly.
+
+### Deployment status and next sequence
+
+- No integrated PR #30 Preview deployment has been run in this work. The older Harbour Table Preview is not the integrated application and must not be reported as such.
+- No Production deployment, rollback, Production D1 mutation or migration, Preview deployment, agent activation or customer outreach occurred.
+- Keep PR #30 Draft/unmerged. Do not merge it while the Production push trigger remains active on unprotected `main`.
+- The next release-safety gate remains a separately owner-approved merge of PR #33 (or equivalent) and a separately verified branch-protection setup. Only then consider the manual owner-gated Preview workflow with the exact reviewed candidate SHA and attestations.
+- Browser-based owner login, non-owner denial, responsive/keyboard/zoom/screen-reader QA, live network checks and post-interaction D1 verification remain NOT RUN.
+
+### Commercial readiness remains separate from code readiness
+
+The latest documented read-only Production sales snapshot is dated 17 December 2026; it recorded five researched businesses/five contacts, sixteen unverified source rows, no approved source registry, no permission/discovery/conversation/proposal/deal records, no active published service/package, and an unverified agency identity. Treat this as the last dated audit snapshot, not a fresh 19 December D1 check.
+
+Before any customer quote or first-sale pilot, the owner must still confirm the trading/legal identity, obtain qualified tax classification advice for the actual services, finalize deliverables/exclusions/capacity/pricing/payment/cancellation/support terms, approve the service/package, then conduct a real discovery conversation and record only explicit customer facts and channel-specific permission. Proposals remain internal-only in the current application; internal approval does not send or deliver a proposal to a customer.
+
+No action in this refresh changes those commercial gates or authorizes external contact.
