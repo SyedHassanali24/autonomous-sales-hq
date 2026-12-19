@@ -331,3 +331,13 @@ A fresh GitHub read on 19 December supersedes the earlier note that the Preview 
 No branch was rebased or updated, no PR merged/closed, no workflow dispatched, no Cloudflare deploy performed and no database/agent/customer state changed in this audit.
 
 **Updated release decision:** Preview workflow availability is resolved. Integrated Preview deployment still requires the existing Preview-only approval/token gates and browser QA. Production remains protected only by a manual release workflow on the proposed safety branch—not on current `main`; remove the push-triggered Production path through a separately authorized, current-base safety change before treating ordinary merges as safe.
+
+## Catalog input validation hardening — 19 December 2026
+
+- Exact application/test commit: `f978ac0cf649bdc44407101800f51b9617761b83`.
+- Exact-head CI: [run #50453021024](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50453021024) passed.
+- Results: **63/63 test files and 384/384 tests passed**, including 28/28 Worker HTTP integration tests; typecheck and Worker build passed.
+- Service creation now rejects non-integer/negative price inputs, inverted min/max ranges and unsupported currency codes rather than silently converting malformed prices to null or currency to PKR.
+- Service-package creation now rejects malformed scope arrays/items, non-integer/negative delivery-day values, inverted delivery windows and unsupported currencies before any D1 insert/audit.
+- The HTTP/D1 integration test verifies these invalid requests return 400 and create no service/package row.
+- PR #30 remains Draft/open/unmerged; this work is candidate-branch-only. No deployment, remote D1 write, agent activation or customer outreach occurred.
