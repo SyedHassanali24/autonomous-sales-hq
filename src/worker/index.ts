@@ -2305,7 +2305,8 @@ api.post('/scheduler/resume', async (c) => {
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES (?,?,? ,?,?,?)",
     ).bind(crypto.randomUUID(),actor.id,'scheduler_resumed','scheduler',null,JSON.stringify({mode:'internal_only'})),
   ]);
-  return c.json({success:true,globally_paused:false,agents_enabled:0});
+  const enabledAgents = await c.env.DB.prepare("SELECT COUNT(*) AS total FROM agents WHERE enabled=1 AND status='dry_run'").first<{total:number}>();
+  return c.json({success:true,globally_paused:false,agents_enabled:enabledAgents?.total ?? 0});
 });
 
 api.post('/scheduler/stop-all', async (c) => {
