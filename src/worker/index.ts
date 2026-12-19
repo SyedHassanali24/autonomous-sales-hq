@@ -1482,7 +1482,7 @@ api.post('/proposals', async (c) => {
     id:string;name:string;price_minor:number;currency:string;scope_json:string;
     delivery_days_min:number|null;delivery_days_max:number|null;service_status:string;
   }>();
-  if (!packageRecord || packageRecord.service_status !== 'active' || packageRecord.price_minor <= 0) {
+  if (!packageRecord || packageRecord.service_status !== 'active' || !Number.isSafeInteger(packageRecord.price_minor) || packageRecord.price_minor <= 0 || !['PKR','USD'].includes(packageRecord.currency)) {
     return c.json({ error:'ACTIVE_APPROVED_PACKAGE_REQUIRED',message:'Only a published package linked to an active service can be quoted.' },409);
   }
 
@@ -1500,11 +1500,11 @@ api.post('/proposals', async (c) => {
   const id = crypto.randomUUID();
   const createWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO proposals(id,business_id,status,currency,total_minor,scope_json,discovery_record_id,service_package_id,proposal_title,valid_until,delivery_days_min,delivery_days_max,payment_terms,tax_treatment_note,assumptions_json,exclusions_json,created_by_member_id,customer_request_evidence,internal_only) SELECT ?,d.business_id,'draft',sp.currency,sp.price_minor,?,d.id,sp.id,?,?,sp.delivery_days_min,sp.delivery_days_max,?,?,?,?,?,d.proposal_request_evidence,1 FROM discovery_records d JOIN service_packages sp ON sp.id=? AND sp.status='active' JOIN services s ON s.id=sp.service_id AND s.status='active' WHERE d.id=? AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8 AND sp.price_minor>0 AND sp.currency IN ('PKR','USD') AND EXISTS (SELECT 1 FROM agency_profile WHERE id=1 AND identity_verified=1) AND NOT EXISTS (SELECT 1 FROM proposals existing WHERE existing.discovery_record_id=d.id AND existing.status NOT IN ('declined','expired','withdrawn'))",
+      "INSERT INTO proposals(id,business_id,status,currency,total_minor,scope_json,discovery_record_id,service_package_id,proposal_title,valid_until,delivery_days_min,delivery_days_max,payment_terms,tax_treatment_note,assumptions_json,exclusions_json,created_by_member_id,customer_request_evidence,internal_only) SELECT ?,d.business_id,'draft',sp.currency,sp.price_minor,?,d.id,sp.id,?,?,sp.delivery_days_min,sp.delivery_days_max,?,?,?,?,?,d.proposal_request_evidence,1 FROM discovery_records d JOIN service_packages sp ON sp.id=? AND sp.status='active' JOIN services s ON s.id=sp.service_id AND s.status='active' WHERE d.id=? AND d.proposal_requested=1 AND d.decision_maker_status='confirmed' AND length(trim(d.proposal_request_evidence))>=8 AND sp.price_minor>0 AND sp.currency IN ('PKR','USD') AND sp.price_minor=? AND sp.currency=? AND EXISTS (SELECT 1 FROM agency_profile WHERE id=1 AND identity_verified=1) AND NOT EXISTS (SELECT 1 FROM proposals existing WHERE existing.discovery_record_id=d.id AND existing.status NOT IN ('declined','expired','withdrawn'))",
     ).bind(
       id,JSON.stringify(scopeSnapshot),input.proposal_title,input.valid_until || null,
       input.payment_terms,input.tax_treatment_note,JSON.stringify(input.assumptions),
-      JSON.stringify(input.exclusions),actor.id,packageRecord.id,discovery.id,
+      JSON.stringify(input.exclusions),actor.id,packageRecord.id,discovery.id,packageRecord.price_minor,packageRecord.currency,
     ),
     c.env.DB.prepare(
       "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'proposal_draft_created',? WHERE changes() > 0",
@@ -1612,7 +1612,7 @@ api.post('/crm/businesses/:id/deals', async (c) => {
   if (!proposal) return c.json({ error:'PROPOSAL_NOT_FOUND' },404);
   if (proposal.status !== 'approved') return c.json({ error:'PROPOSAL_NOT_OWNER_APPROVED' },409);
   if (proposal.valid_until && proposal.valid_until < karachiDateOnly()) return c.json({ error:'PROPOSAL_EXPIRED' },409);
-  if (!Number.isInteger(proposal.total_minor) || proposal.total_minor <= 0 || !['PKR','USD'].includes(proposal.currency)) {
+  if (!Number.isSafeInteger(proposal.total_minor) || proposal.total_minor <= 0 || !['PKR','USD'].includes(proposal.currency)) {
     return c.json({ error:'APPROVED_PROPOSAL_VALUE_INVALID' },409);
   }
 
@@ -1661,6 +1661,9 @@ api.post('/crm/deals/:id/verify-payment', async (c) => {
   ).bind(dealId).first<{id:string;business_id:string;status:string;verification_status:string;value_minor:number;currency:string;customer_acceptance_ref:string|null}>();
   if (!deal) return c.json({ error:'DEAL_NOT_FOUND' },404);
   if (deal.status === 'won' || deal.verification_status === 'verified') return c.json({ error:'DEAL_ALREADY_VERIFIED' },409);
+  if (!Number.isSafeInteger(deal.value_minor) || deal.value_minor <= 0 || !['PKR','USD'].includes(deal.currency)) {
+    return c.json({error:'DEAL_VALUE_INVALID',message:'The stored deal amount or currency is invalid; resolve the approved proposal record before payment verification.'},409);
+  }
 
   const body = await readJsonObject(c.req.raw);
   if (!body || !isValidPaymentEvidenceReference(body.payment_evidence_ref)) return c.json({ error:'PAYMENT_EVIDENCE_REQUIRED' },400);
@@ -1693,8 +1696,8 @@ api.post('/crm/deals/:id/verify-payment', async (c) => {
   // A conditional state change plus changes()-guarded audit writes makes concurrent retries idempotent.
   const paymentWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_payment' AND verification_status='unverified' AND customer_acceptance_ref IS NOT NULL AND length(trim(customer_acceptance_ref))>=8",
-    ).bind(paidAtIso,evidenceRef,actor.id,dealId),
+      "UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_payment' AND verification_status='unverified' AND customer_acceptance_ref IS NOT NULL AND length(trim(customer_acceptance_ref))>=8 AND value_minor=? AND currency=?",
+    ).bind(paidAtIso,evidenceRef,actor.id,dealId,deal.value_minor,deal.currency),
     c.env.DB.prepare(
       "UPDATE businesses SET pipeline_stage='won',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0",
     ).bind(deal.business_id),
@@ -1739,7 +1742,7 @@ api.post('/services/:id/packages', async (c) => {
   if(!service) return c.json({error:'SERVICE_NOT_FOUND'},404);
   const body=await readJsonObject(c.req.raw);
   if(!body || !validText(body.name,2,100)) return c.json({error:'PACKAGE_NAME_REQUIRED'},400);
-  if(typeof body.price_minor!=='number' || !Number.isInteger(body.price_minor) || body.price_minor<0) return c.json({error:'VALID_PACKAGE_PRICE_REQUIRED'},400);
+  if(typeof body.price_minor!=='number' || !Number.isSafeInteger(body.price_minor) || body.price_minor<0) return c.json({error:'VALID_PACKAGE_PRICE_REQUIRED'},400);
   if(body.description!==undefined && (typeof body.description!=='string' || body.description.length>1500)) return c.json({error:'INVALID_PACKAGE_DESCRIPTION'},400);
   if(body.scope!==undefined && !Array.isArray(body.scope)) return c.json({error:'PACKAGE_SCOPE_MUST_BE_AN_ARRAY'},400);
   const scopeInput=body.scope===undefined?[]:body.scope as unknown[];
@@ -1793,7 +1796,7 @@ api.patch('/service-packages/:id', async (c) => {
     updates.push('description=?'); values.push(body.description.trim());
   }
   if(body.price_minor!==undefined) {
-    if(typeof body.price_minor!=='number' || !Number.isInteger(body.price_minor) || body.price_minor<0) return c.json({error:'INVALID_PACKAGE_PRICE'},400);
+    if(typeof body.price_minor!=='number' || !Number.isSafeInteger(body.price_minor) || body.price_minor<0) return c.json({error:'INVALID_PACKAGE_PRICE'},400);
     updates.push('price_minor=?'); values.push(body.price_minor);
   }
   if(body.scope!==undefined) {
