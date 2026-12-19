@@ -1916,7 +1916,7 @@ describe('Worker HTTP Access and sale routes', () => {
     const invalidFutureDate = await apiRequest(path, {
       method: 'POST',
       token: await accessToken('operator-http@test.invalid'),
-      body: { ...input, interaction_date: '2026-12-20' },
+      body: { ...input, interaction_date: '2099-12-31' },
     });
     expect(invalidFutureDate.status).toBe(400);
     expect(await invalidFutureDate.json()).toMatchObject({ error: 'INVALID_DISCOVERY_RECORD' });
