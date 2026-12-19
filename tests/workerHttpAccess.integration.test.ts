@@ -60,6 +60,7 @@ type ApiRequestOptions = {
   body?: unknown;
   origin?: string | null;
   contentType?: string;
+  contentLength?: string;
 };
 
 async function apiRequest(path: string, options: ApiRequestOptions = {}) {
@@ -67,6 +68,7 @@ async function apiRequest(path: string, options: ApiRequestOptions = {}) {
   if (options.token) headers['cf-access-jwt-assertion'] = options.token;
   if (options.origin !== null) headers.origin = options.origin ?? BASE_URL;
   if (options.body !== undefined) headers['content-type'] = options.contentType ?? 'application/json';
+  if (options.contentLength !== undefined) headers['content-length'] = options.contentLength;
   const init = {
     method: options.method ?? 'GET',
     headers,
@@ -259,6 +261,10 @@ describe('Worker HTTP Access and sale routes', () => {
   it('keeps health public while reporting actual local D1 readiness', async () => {
     const response = await apiRequest('/health');
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
     expect(await response.json()).toMatchObject({
       database: 'ready',
       outbound: 'paused',
@@ -285,6 +291,25 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(nonJson.status).toBe(400);
     expect(await nonJson.json()).toMatchObject({ error: 'JSON_CONTENT_TYPE_REQUIRED' });
+
+    const oversizedBody = { payload: 'x'.repeat(66_000) };
+    const contentLength = new TextEncoder().encode(JSON.stringify(oversizedBody)).byteLength.toString();
+    const oversized = await apiRequest('/crm/businesses/business-http/deals', {
+      method: 'POST',
+      token,
+      body: oversizedBody,
+      contentLength,
+    });
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toMatchObject({ error: 'REQUEST_TOO_LARGE' });
+
+    const db = testDatabase;
+    const deals = await db.prepare("SELECT COUNT(*) AS count FROM deals WHERE business_id='business-http'").first<{count:number}>();
+    const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='customer_acceptance_recorded'").first<{count:number}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='deal_acceptance_recorded'").first<{count:number}>();
+    expect(deals?.count).toBe(0);
+    expect(events?.count).toBe(0);
+    expect(audits?.count).toBe(0);
   });
 
   it('blocks every non-owner workspace role from accepting a customer proposal', async () => {
