@@ -1175,6 +1175,32 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(operatorCreate.status).toBe(403);
     expect(await operatorCreate.json()).toMatchObject({ error: 'FORBIDDEN' });
 
+    const invalidPriceType = await apiRequest('/services', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Invalid Price Type Service',
+        slug: 'invalid-price-type-service',
+        category: 'web',
+        price_min: '100000',
+      },
+    });
+    expect(invalidPriceType.status).toBe(400);
+    expect(await invalidPriceType.json()).toMatchObject({ error: 'INVALID_PRICE' });
+
+    const invalidServiceCurrency = await apiRequest('/services', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Invalid Currency Service',
+        slug: 'invalid-currency-service',
+        category: 'web',
+        currency: 'EUR',
+      },
+    });
+    expect(invalidServiceCurrency.status).toBe(400);
+    expect(await invalidServiceCurrency.json()).toMatchObject({ error: 'INVALID_CURRENCY' });
+
     const invalidPriceRange = await apiRequest('/services', {
       method: 'POST',
       token: adminToken,
@@ -1268,6 +1294,47 @@ describe('Worker HTTP Access and sale routes', () => {
       id: createdService.id,
       status: 'active',
     }));
+
+    const invalidPackageScope = await apiRequest('/services/' + createdService.id + '/packages', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Invalid Scope Package',
+        price_minor: 100000,
+        scope: ['Valid item', 17],
+      },
+    });
+    expect(invalidPackageScope.status).toBe(400);
+    expect(await invalidPackageScope.json()).toMatchObject({ error: 'INVALID_PACKAGE_SCOPE' });
+
+    const invalidPackageDelivery = await apiRequest('/services/' + createdService.id + '/packages', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Invalid Delivery Package',
+        price_minor: 100000,
+        delivery_days_min: 'seven',
+        delivery_days_max: 12,
+      },
+    });
+    expect(invalidPackageDelivery.status).toBe(400);
+    expect(await invalidPackageDelivery.json()).toMatchObject({ error: 'INVALID_DELIVERY_WINDOW' });
+
+    const invalidPackageCurrency = await apiRequest('/services/' + createdService.id + '/packages', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Invalid Currency Package',
+        price_minor: 100000,
+        currency: 'EUR',
+      },
+    });
+    expect(invalidPackageCurrency.status).toBe(400);
+    expect(await invalidPackageCurrency.json()).toMatchObject({ error: 'INVALID_PACKAGE_CURRENCY' });
+
+    const invalidPackageCount = await testDatabase.prepare('SELECT COUNT(*) AS count FROM service_packages WHERE service_id=?')
+      .bind(createdService.id).first<{count:number}>();
+    expect(invalidPackageCount?.count).toBe(0);
 
     const packageCreate = await apiRequest('/services/' + createdService.id + '/packages', {
       method: 'POST',
