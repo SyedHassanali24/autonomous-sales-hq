@@ -341,6 +341,23 @@ describe('Worker HTTP Access and sale routes', () => {
       customer_notified: false,
     });
 
+    const adminProposalList = await apiRequest('/proposals', {
+      token: await accessToken('admin-http@test.invalid'),
+    });
+    expect(adminProposalList.status).toBe(200);
+    const adminListBody = await adminProposalList.json() as { proposals: Array<{ id: string; status: string; internal_only: number }> };
+    expect(adminListBody.proposals).toContainEqual(expect.objectContaining({
+      id: createdBody.id,
+      status: 'approved',
+      internal_only: 1,
+    }));
+
+    const viewerProposalList = await apiRequest('/proposals', {
+      token: await accessToken('viewer-http@test.invalid'),
+    });
+    expect(viewerProposalList.status).toBe(403);
+    expect(await viewerProposalList.json()).toMatchObject({ error: 'FORBIDDEN' });
+
     const db = testDatabase;
     const proposal = await db.prepare('SELECT status,total_minor,currency,internal_only,approved_by_member_id,tax_evidence_ref FROM proposals WHERE id=?')
       .bind(createdBody.id).first<{status:string;total_minor:number;currency:string;internal_only:number;approved_by_member_id:string;tax_evidence_ref:string}>();
