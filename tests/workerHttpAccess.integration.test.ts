@@ -86,6 +86,10 @@ async function seedDatabase(): Promise<D1Database> {
     env.DB.prepare("INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-http','HTTP Test Business','http test business','services','new')"),
     env.DB.prepare("INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES ('contact-http','business-http','Test Decision Maker','Owner','decision-maker@example.test',NULL,'https://business.example.test/contact')"),
     env.DB.prepare("INSERT INTO proposals(id,business_id,status,currency,total_minor) VALUES ('proposal-http','business-http','approved','PKR',4500000)"),
+    env.DB.prepare("INSERT INTO agency_profile(id,legal_name,identity_verified) VALUES (1,'Sales HQ Test Agency',1)"),
+    env.DB.prepare("INSERT INTO services(id,name,slug,category,status,description,currency) VALUES ('service-http','Restaurant Website','restaurant-website','web','active','Test service for the proposal API','PKR')"),
+    env.DB.prepare("INSERT INTO service_packages(id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max) VALUES ('package-http','service-http','Starter Website','Website and menu package','[\"Responsive website\",\"Digital menu\"]',4500000,'PKR','active',10,14)"),
+    env.DB.prepare("INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step) VALUES ('discovery-http','business-http','owner-http','2026-12-19','in_person','confirmed','high','Customer wants a responsive website and mobile menu.','Responsive website with digital menu',1,'Customer explicitly requested written proposal during owner meeting.','Prepare internal draft for owner review')"),
     env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES ('agents_globally_paused','true') ON CONFLICT(setting_key) DO UPDATE SET value_json='true',updated_at=CURRENT_TIMESTAMP"),
   ]);
   return env.DB;
@@ -237,6 +241,105 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(deals?.count).toBe(0);
     expect(events?.count).toBe(0);
     expect(audits?.count).toBe(0);
+  });
+
+  it('creates and approves only an internal proposal tied to customer request, verified agency identity and active package', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const draftBody = {
+      discovery_record_id: 'discovery-http',
+      service_package_id: 'package-http',
+      proposal_title: 'Restaurant website and digital menu',
+      valid_until: '2027-01-05',
+      payment_terms: '50% at project kickoff and 50% before final handover.',
+      tax_treatment_note: 'Tax treatment is pending professional classification review before issue.',
+      scope_items: ['Responsive website', 'Mobile digital menu'],
+      exclusions: ['Online payment gateway', 'POS integration'],
+      assumptions: ['Customer supplies approved menu copy and photographs'],
+    };
+
+    const adminAttempt = await apiRequest('/proposals', {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body: draftBody,
+    });
+    expect(adminAttempt.status).toBe(403);
+    expect(await adminAttempt.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const created = await apiRequest('/proposals', {
+      method: 'POST',
+      token: ownerToken,
+      body: draftBody,
+    });
+    expect(created.status).toBe(201);
+    const createdBody = await created.json() as { id: string; status: string; internal_only: boolean; message_sent: boolean; customer_notified: boolean };
+    expect(createdBody).toMatchObject({
+      status: 'draft',
+      internal_only: true,
+      message_sent: false,
+      customer_notified: false,
+    });
+
+    const duplicate = await apiRequest('/proposals', { method: 'POST', token: ownerToken, body: draftBody });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ error: 'PROPOSAL_ALREADY_EXISTS_FOR_DISCOVERY' });
+
+    const approvePath = '/proposals/' + createdBody.id + '/approve';
+    const incompleteTaxReview = await apiRequest(approvePath, {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        approval_note: 'Reviewed scope, exclusions, capacity and payment terms.',
+        tax_treatment_note: 'Tax treatment pending SRB classification.',
+        tax_evidence_ref: '',
+        tax_evidence_reviewed: false,
+      },
+    });
+    expect(incompleteTaxReview.status).toBe(409);
+    expect(await incompleteTaxReview.json()).toMatchObject({ error: 'TAX_EVIDENCE_REVIEW_REQUIRED' });
+
+    const approved = await apiRequest(approvePath, {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        approval_note: 'Reviewed scope, exclusions, capacity and payment terms.',
+        tax_treatment_note: 'SRB written classification advice reviewed on 2026-12-18; treatment recorded for the exact listed service scope and supply period.',
+        tax_evidence_ref: 'https://www.srb.gos.pk/srb/acts-rules-amendments/',
+        tax_evidence_reviewed: true,
+      },
+    });
+    expect(approved.status).toBe(200);
+    expect(await approved.json()).toMatchObject({
+      success: true,
+      status: 'approved',
+      internal_only: true,
+      message_sent: false,
+      customer_notified: false,
+    });
+
+    const db = await worker.getEnv().then((env) => env.DB);
+    const proposal = await db.prepare('SELECT status,total_minor,currency,internal_only,approved_by_member_id,tax_evidence_ref FROM proposals WHERE id=?')
+      .bind(createdBody.id).first<{status:string;total_minor:number;currency:string;internal_only:number;approved_by_member_id:string;tax_evidence_ref:string}>();
+    const drafts = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='proposal_draft_created'")
+      .first<{count:number}>();
+    const approvals = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='proposal_approved_internally'")
+      .first<{count:number}>();
+    const draftAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='proposal_draft_created'")
+      .first<{count:number}>();
+    const approvalAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='proposal_approved_internally'")
+      .first<{count:number}>();
+
+    expect(proposal).toMatchObject({
+      status: 'approved',
+      total_minor: 4500000,
+      currency: 'PKR',
+      internal_only: 1,
+      approved_by_member_id: 'owner-http',
+      tax_evidence_ref: 'https://www.srb.gos.pk/srb/acts-rules-amendments/',
+    });
+    expect(drafts?.count).toBe(1);
+    expect(approvals?.count).toBe(1);
+    expect(draftAudits?.count).toBe(1);
+    expect(approvalAudits?.count).toBe(1);
   });
 
   it('prevents manual Proposal and Won stage changes without their evidence-backed workflows', async () => {
