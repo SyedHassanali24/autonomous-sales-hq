@@ -2652,6 +2652,30 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(deal).toEqual({ value_minor: 4500000, currency: 'PKR', status: 'pending_payment' });
   });
 
+  it('blocks new acceptance when a legacy open deal already references the proposal', async () => {
+    await testDatabase.prepare(
+      "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency) VALUES ('legacy-open-deal-http','business-http','proposal-http','open',4500000,'PKR')",
+    ).run();
+
+    const response = await acceptProposal(await accessToken('owner-http@test.invalid'));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'PROPOSAL_NOT_AVAILABLE_FOR_ACCEPTANCE' });
+
+    const deals = await testDatabase.prepare(
+      "SELECT id,status FROM deals WHERE proposal_id='proposal-http' ORDER BY id",
+    ).all<{id:string;status:string}>();
+    const events = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='customer_acceptance_recorded'",
+    ).first<{count:number}>();
+    const audits = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='deal_acceptance_recorded'",
+    ).first<{count:number}>();
+
+    expect(deals.results).toEqual([{ id: 'legacy-open-deal-http', status: 'open' }]);
+    expect(events?.count).toBe(0);
+    expect(audits?.count).toBe(0);
+  });
+
   it('blocks every non-owner workspace role from payment verification and requires the owner cleared-funds attestation', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const accepted = await acceptProposal(ownerToken);
