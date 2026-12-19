@@ -337,3 +337,27 @@ The 406 passing tests demonstrate code-path verification, not that the product i
 - PR #30 and PR #33 both change `.github/workflows/deploy.yml`; do not merge in an arbitrary order. Review/merge the Production-safety change first, then sync PR #30 from updated `main`, preserve PR #30's stricter exact merged-PR/source-commit release verification, and rerun exact-head CI.
 - The Production D1 schema remains a separate approval gate: the latest documented Production ledger snapshot is 0001–0009, while the candidate Production release preflight requires 0001–0010 and `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`. Migration 0010 was Preview-only in the existing approvals; no Production migration is authorized by this refresh.
 - No PR merge, Preview/Production deploy, remote D1 query/write/migration, branch-protection change, agent activation, live task enqueue, customer contact or AFSANA resource change occurred.
+
+## Access authentication hardening and API-edge release note — 19 December 2026
+
+### Exact candidate verification
+
+- Current PR #30 candidate head: `af8a42a4e3a7d52e2f14b0ed1b37c6476586d7be`.
+- Exact-head CI [#50469719614](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50469719614) passed: **66/66 test files and 412/412 tests**, Worker TypeScript/binding generation and build. GitHub Actions used `checkout@v7` and `setup-node@v7` with Node `22.23.0`.
+- Access JWT verification now rejects tokens larger than 16 KiB before parsing or fetching JWKS. The configured issuer must be an HTTPS root URL without credentials, query or fragment; audience must be nonblank and at most 1024 characters. New regression coverage confirms invalid issuer/audience/oversized token inputs are rejected before any JWKS fetch.
+- JWK validation now accepts only RSA signing keys, rejects invalid optional `alg`, `use`, and `key_ops` metadata and non-object JWKS entries, and treats malformed signature encoding / invalid key material as an invalid token instead of throwing. Tests cover encryption-purpose keys, malformed JWK metadata and signature encoding.
+- These checks harden the application verifier; they do not replace Cloudflare Access edge policy or guarantee a particular account's deployed Access configuration.
+
+### API abuse-control gap to close before wider exposure
+
+- The Worker implements a 65,536-byte streaming JSON-body ceiling and same-origin validation for authenticated state-changing requests.
+- A source review found no explicit per-user or per-endpoint API request rate limiter in the Worker. The `source_registry.rate_limit_per_minute` and `daily_limit` fields are source-adapter policy metadata; they do not throttle inbound HTTP requests.
+- Do not implement a simplistic per-isolate in-memory limiter or add a D1 write on every request as a substitute for a distributed edge control. Review/configure Cloudflare WAF or another supported edge rate-limit policy for sensitive routes (especially unauthenticated `/health` and authentication/bootstrap endpoints) and verify it separately before public exposure. No Cloudflare edge policy was changed or inspected as part of this code-only review.
+
+### Release gates rechecked
+
+- PR #30 remains Draft, open and unmerged; PR #33 remains Draft, open and unmerged. GitHub reports both mergeable/clean.
+- Current `main` remains `9aafbecafe9c7706754119d8029ae7785af1162a`, `protected=false`, with no required status checks. Its actual Production workflow still has a `push: branches: [main]` trigger.
+- PR #33's manual-only Production workflow change is not active until separately reviewed and merged. Because PR #30 and #33 both change `.github/workflows/deploy.yml`, the safety PR must be reviewed first, then PR #30 synced from updated main and exact-head CI rerun.
+- Production migration 0010 is not included in the existing Preview-only authorization. No Production database migration is approved or performed.
+- No PR merge, Preview/Production deployment, remote D1 query/write/migration, Cloudflare edge policy mutation, agent activation, live task execution, customer outreach or AFSANA change occurred during this hardening.
