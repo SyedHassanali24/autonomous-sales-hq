@@ -414,3 +414,29 @@ This addendum records the exact application/test commit and verification above. 
 - No Preview/Production deployment, remote D1 write/migration, branch-protection change, agent activation or customer outreach occurred. All D1 changes described above are confined to local automated test fixtures. AFSANA resources remain untouched.
 
 This addendum records the exact application/test head and CI run. Documentation-only changes after this commit must not be represented as independently re-tested application changes.
+
+
+## Reporting, task-monitor, scheduler and proposal-readiness HTTP verification — 19 December 2026
+
+### Exact application/test candidate
+
+- Candidate branch: `integration/sales-hq-owner-review-candidate`.
+- Exact application/test commit: `4c638a1763abfdf417adb809411ed35cd899a3ae`.
+- Exact-head CI: [run #50461005372](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50461005372) completed successfully.
+- Results: **63/63 test files and 398/398 tests passed**, including **42/42 Worker HTTP/D1 integration tests**. TypeScript/type generation and Worker build also passed.
+
+### Additional HTTP/D1 regression coverage
+
+- Dashboard analytics and BEACON: Owner/Admin can read the reports; Operator/Viewer are denied. PKR/USD totals include only deals in `won` plus `verified` payment state. The fixture includes an unverified Won deal and a pending-payment deal to prove neither enters verified revenue. Report calls leave tasks, agent runs, audits and lead events unchanged.
+- Task monitor: Owner/Admin access only. Running tasks sort before queued tasks and terminal history. The response contains typed summaries, not raw output/input JSON, customer message bodies, email addresses, lease/claim tokens, idempotency keys or internal error details. The route performs no writes.
+- Agent configuration and scheduler status: Operator/Viewer are denied. Owner can inspect the configured timezone, schedule and quota. Admin sees a redacted schedule/quota and the safe default timezone. Scheduler status is readable to Owner/Admin; the test keeps the global pause enabled and verifies no task, audit or lead-event mutation.
+- Proposal readiness: Owner/Admin can view only saved explicit proposal requests from confirmed decision-makers and active service packages. Operator/Viewer are denied. The readiness endpoint does not create a proposal, task, message, audit or lead event.
+
+### Release boundaries rechecked
+
+- PR #30 remains open, Draft and unmerged at the exact candidate commit above.
+- PR #33 remains a separate open, Draft and unmerged Production-safety change; it has not been merged or dispatched.
+- Current `main` remains `9aafbecafe9c7706754119d8029ae7785af1162a` and is still reported as `protected=false`. The push-triggered Production deploy workflow remains on `main` until an owner-authorized safety change is reviewed and merged.
+- No Preview/Production deployment, remote D1 write/migration, branch-protection change, agent activation or customer outreach occurred. These new D1 assertions run only against local automated test fixtures. AFSANA resources remain untouched.
+
+This addendum records the exact tested application/test head. Any following documentation-only commit is not an independently re-tested application change.
