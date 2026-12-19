@@ -362,6 +362,15 @@ The 406 passing tests demonstrate code-path verification, not that the product i
 - The manual Production workflow now validates Preview/Production namespace separation and both budgets from source before its dry run. After a separately approved Production deployment, it reads Worker settings back via the Cloudflare API and verifies Production D1, `APP_ENV`, Access audience and both exact Production rate-limit bindings. This is workflow code only; it has not been dispatched.
 - All these changes are candidate-branch source only until a separately approved Preview deployment. The live Worker/Production remains unchanged; this work did not change any Cloudflare binding, WAF policy or deployed environment.
 
+### Reproducible dependency and supply-chain baseline — 19 December 2026
+
+- A committed npm lockfile v3 now pins the complete dependency graph. The manifest uses Vitest `^5.1.2`; the lock currently resolves Vitest `5.1.2`, compatible with Vite 8 and Node 22.23.
+- CI, Preview and manual Production deployment workflows use `npm ci --no-audit --no-fund`, then `npm audit --audit-level=high`. The audit includes development/test dependencies as well as runtime dependencies.
+- Exact candidate head `da6cfdd06746ee1c23b2402a9331a7ceb7b15cfb` passed CI run [#50475246741](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50475246741), attempt 2: 69/69 test files, 440/440 tests, Worker TypeScript/binding generation and build; npm audit reported 0 vulnerabilities.
+- Added a static regression test to ensure the package manifest, lockfile version and pinned Vitest version stay aligned, and all three workflows keep the locked install and audit steps.
+- The first attempt of this exact SHA had one local Worker HTTP/D1 integration test terminate with an undici/MSW `EPIPE`. The same commit passed on rerun; retain this as a transient transport event to monitor, not a code/test pass for the first attempt.
+- This is source/CI hardening only. No Preview/Production deployment, database write/migration, agent activation, customer outreach or AFSANA change was performed.
+
 ### Release gates rechecked
 
 - PR #30 remains Draft, open and unmerged; PR #33 remains Draft, open and unmerged. GitHub reports both mergeable/clean.
