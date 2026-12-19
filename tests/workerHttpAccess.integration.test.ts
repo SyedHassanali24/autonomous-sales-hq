@@ -225,6 +225,122 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await response.json()).toMatchObject({ error: 'MEMBER_NOT_AUTHORIZED' });
   });
 
+  it('enforces owner-only team membership writes, normalizes email and audits member status changes', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const memberBody = {
+      email: ' New.Teammate@Example.Test ',
+      display_name: 'New Teammate',
+      role: 'operator',
+    };
+
+    const adminCreate = await apiRequest('/team/members', {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body: memberBody,
+    });
+    expect(adminCreate.status).toBe(403);
+    expect(await adminCreate.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const invalidRole = await apiRequest('/team/members', {
+      method: 'POST',
+      token: ownerToken,
+      body: { ...memberBody, role: 'owner' },
+    });
+    expect(invalidRole.status).toBe(400);
+    expect(await invalidRole.json()).toMatchObject({ error: 'INVALID_MEMBER_ROLE' });
+
+    const createdResponse = await apiRequest('/team/members', {
+      method: 'POST',
+      token: ownerToken,
+      body: memberBody,
+    });
+    expect(createdResponse.status).toBe(201);
+    const created = await createdResponse.json() as {
+      member: { id: string; email: string; display_name: string; role: string; status: string };
+    };
+    expect(created.member).toMatchObject({
+      email: 'new.teammate@example.test',
+      display_name: 'New Teammate',
+      role: 'operator',
+      status: 'active',
+    });
+
+    const duplicate = await apiRequest('/team/members', {
+      method: 'POST',
+      token: ownerToken,
+      body: { ...memberBody, email: 'NEW.TEAMMATE@example.test' },
+    });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ error: 'MEMBER_ALREADY_EXISTS' });
+
+    const operatorList = await apiRequest('/team/members', {
+      token: await accessToken('operator-http@test.invalid'),
+    });
+    expect(operatorList.status).toBe(403);
+    expect(await operatorList.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const adminList = await apiRequest('/team/members', {
+      token: await accessToken('admin-http@test.invalid'),
+    });
+    expect(adminList.status).toBe(200);
+    const members = await adminList.json() as { members: Array<{ id: string; email: string }> };
+    expect(members.members).toContainEqual(expect.objectContaining({
+      id: created.member.id,
+      email: 'new.teammate@example.test',
+    }));
+
+    const ownerProtected = await apiRequest('/team/members/owner-http', {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { status: 'disabled' },
+    });
+    expect(ownerProtected.status).toBe(400);
+    expect(await ownerProtected.json()).toMatchObject({ error: 'OWNER_ROLE_PROTECTED' });
+
+    const adminUpdate = await apiRequest('/team/members/' + created.member.id, {
+      method: 'PATCH',
+      token: await accessToken('admin-http@test.invalid'),
+      body: { status: 'disabled' },
+    });
+    expect(adminUpdate.status).toBe(403);
+    expect(await adminUpdate.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const disabled = await apiRequest('/team/members/' + created.member.id, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { status: 'disabled' },
+    });
+    expect(disabled.status).toBe(200);
+    const disabledLogin = await apiRequest('/auth/me', {
+      token: await accessToken('new.teammate@example.test'),
+    });
+    expect(disabledLogin.status).toBe(403);
+    expect(await disabledLogin.json()).toMatchObject({ error: 'MEMBER_NOT_AUTHORIZED' });
+
+    const reenabled = await apiRequest('/team/members/' + created.member.id, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { status: 'active', role: 'viewer' },
+    });
+    expect(reenabled.status).toBe(200);
+    const viewerLogin = await apiRequest('/auth/me', {
+      token: await accessToken('new.teammate@example.test'),
+    });
+    expect(viewerLogin.status).toBe(200);
+    expect(await viewerLogin.json()).toMatchObject({
+      member: { id: created.member.id, role: 'viewer', status: 'active' },
+    });
+
+    const db = testDatabase;
+    const audits = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE entity_type='member' AND entity_id=? AND action IN ('member_added','member_updated')",
+    ).bind(created.member.id).first<{count:number}>();
+    const row = await db.prepare('SELECT email,role,status FROM members WHERE id=?')
+      .bind(created.member.id).first<{email:string;role:string;status:string}>();
+    expect(row).toEqual({ email: 'new.teammate@example.test', role: 'viewer', status: 'active' });
+    expect(audits?.count).toBe(3);
+  });
+
   it('returns the authenticated workspace member for a valid signed Access JWT', async () => {
     const response = await apiRequest('/auth/me', { token: await accessToken('owner-http@test.invalid') });
     expect(response.status).toBe(200);
