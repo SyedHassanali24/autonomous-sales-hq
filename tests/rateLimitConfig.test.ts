@@ -10,7 +10,7 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
     expect(config).toContain('MEMBER_RATE_LIMITER: bindings.rateLimit({');
     expect(config).toContain("namespace: isPreview ? '91812001' : '91812002'");
     expect(config).toContain("namespace: isPreview ? '91812003' : '91812004'");
-    expect(config).toContain('simple: { limit: 600, period: 60 }');
+    expect(config).toContain('simple: { limit: 120, period: 60 }');
     expect(config).toContain('simple: { limit: 300, period: 60 }');
   });
 
