@@ -385,3 +385,32 @@ No branch was rebased or updated, no PR merged/closed, no workflow dispatched, n
 - No Preview/Production deployment, remote D1 write/migration, branch-protection change, agent activation or customer outreach occurred in this work. AFSANA resources remain untouched.
 
 This addendum records the exact application/test commit and verification above. Any later documentation-only commit must not be represented as an independently re-tested application change.
+
+
+## CRM duplicate protection and stale-update HTTP regression coverage — 19 December 2026
+
+### Exact application/test candidate
+
+- Candidate branch: `integration/sales-hq-owner-review-candidate`.
+- Exact application/test commit: `740e2df06e28ad112265707f206257d4213a83c6`.
+- Exact-head CI: [run #50457826217](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50457826217) completed successfully.
+- Results: **63/63 test files and 394/394 tests passed**, including **38/38 Worker HTTP/D1 integration tests**. Worker TypeScript/type generation and Worker build also passed.
+
+### CRM safeguards and regression scenarios
+
+- Business profile updates: HTTP/D1 coverage verifies permitted Operator updates, normalized business name, industry/city/priority, valid stage progression, one stage-change event and one audit. Viewer updates are denied; invalid priority changes are rejected without modifying the saved record or adding another audit.
+- Duplicate business identities: profile edits that collide with an existing domain or normalized-name/city/country identity return `POSSIBLE_DUPLICATE`; the existing business remains unchanged and no event/audit is written.
+- Stage compare-and-set: a local D1 trigger simulates a lost compare-and-set update. The route returns `PIPELINE_STAGE_CONFLICT` and writes neither a stage event nor an audit for the rejected transition. This is a local test-only trigger, not a migration or a live database change.
+- Contact duplicate guard: the contact insert checks the same business for an existing normalized email or exact phone inside the D1 insert statement. Concurrent/repeated duplicate requests return `CONTACT_ALREADY_EXISTS`; only one contact, lead event and audit are created, and no permission record is implied.
+- Blank channel normalization: empty/whitespace email and phone form values are stored as `NULL`, not empty strings. Regression coverage confirms distinct phone-only and email-only contacts can be recorded without false duplicate collisions.
+- CLOSER remains visible in CRM profiles after discovery, and PULSE remains a read-only Follow-ups view. Neither produces outbound messages or automatically creates tasks/proposals.
+
+### Release boundaries rechecked
+
+- PR #30 remains open, Draft and unmerged at the exact candidate commit above.
+- PR #33 remains open, Draft and unmerged; GitHub reports it mergeable/clean. Its exact-head safety CI #50452825244 passed.
+- PR #31 remains stale; do not merge it instead of #33.
+- Current `main` remains `9aafbecafe9c7706754119d8029ae7785af1162a` and reports `protected=false`. The push-triggered Production deploy workflow remains on `main` until an owner-authorized safety change is reviewed and merged.
+- No Preview/Production deployment, remote D1 write/migration, branch-protection change, agent activation or customer outreach occurred. All D1 changes described above are confined to local automated test fixtures. AFSANA resources remain untouched.
+
+This addendum records the exact application/test head and CI run. Documentation-only changes after this commit must not be represented as independently re-tested application changes.
