@@ -765,24 +765,29 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(incompleteTaxReview.status).toBe(409);
     expect(await incompleteTaxReview.json()).toMatchObject({ error: 'TAX_EVIDENCE_REVIEW_REQUIRED' });
 
-    const approved = await apiRequest(approvePath, {
-      method: 'POST',
-      token: ownerToken,
-      body: {
-        approval_note: 'Reviewed scope, exclusions, capacity and payment terms.',
-        tax_treatment_note: 'SRB written classification advice reviewed on 2026-12-18; treatment recorded for the exact listed service scope and supply period.',
-        tax_evidence_ref: 'https://www.srb.gos.pk/srb/acts-rules-amendments/',
-        tax_evidence_reviewed: true,
-      },
-    });
-    expect(approved.status).toBe(200);
-    expect(await approved.json()).toMatchObject({
+    const approvalBody = {
+      approval_note: 'Reviewed scope, exclusions, capacity and payment terms.',
+      tax_treatment_note: 'SRB written classification advice reviewed on 2026-12-18; treatment recorded for the exact listed service scope and supply period.',
+      tax_evidence_ref: 'https://www.srb.gos.pk/srb/acts-rules-amendments/',
+      tax_evidence_reviewed: true,
+    };
+    const [approved, competingApproval] = await Promise.all([
+      apiRequest(approvePath, { method: 'POST', token: ownerToken, body: approvalBody }),
+      apiRequest(approvePath, { method: 'POST', token: ownerToken, body: approvalBody }),
+    ]);
+    expect([approved.status, competingApproval.status].sort()).toEqual([200, 409]);
+    const successfulApproval = approved.status === 200 ? approved : competingApproval;
+    expect(await successfulApproval.json()).toMatchObject({
       success: true,
       status: 'approved',
       internal_only: true,
       message_sent: false,
       customer_notified: false,
     });
+    const rejectedApproval = approved.status === 409 ? approved : competingApproval;
+    expect(['PROPOSAL_NOT_DRAFT', 'PROPOSAL_APPROVAL_RACE']).toContain(
+      (await rejectedApproval.json() as { error: string }).error,
+    );
 
     const adminProposalList = await apiRequest('/proposals', {
       token: await accessToken('admin-http@test.invalid'),
