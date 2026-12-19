@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-const ACCESS_ISSUER = 'https://sales-hq-test.cloudflareaccess.com';
+const ACCESS_ISSUER = 'https://sparkling-hall-9f28.cloudflareaccess.com';
 const ACCESS_AUDIENCE = 'sales-hq-http-integration-test';
 const ACCESS_KID = 'sales-hq-http-test-key';
 const BASE_URL = 'http://sales-hq.test';
@@ -15,7 +15,6 @@ const server = createTestServer({
     projectDir: './',
     envOverrides: {
       DB: bindings.d1({ name: 'sales-hq-http-access-integration-test' }),
-      ACCESS_ISSUER: bindings.text(ACCESS_ISSUER),
       ACCESS_AUDIENCE: bindings.text(ACCESS_AUDIENCE),
     },
   }],
