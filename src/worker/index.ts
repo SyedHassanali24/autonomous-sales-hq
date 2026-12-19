@@ -23,6 +23,7 @@ import { buildOrbitQueueAudit, type OrbitTaskSnapshot } from '../shared/orbit';
 import { validateSourceReview } from '../shared/lens';
 import { verifyCloudflareAccessJwt } from '../shared/accessJwt';
 import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
+import { getIdentityRateLimitKey, isRateLimited, type RateLimitBinding } from '../shared/rateLimit';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
 type AccessExecutionContext = ExecutionContext & { access?: { getIdentity(): Promise<AccessIdentity | null> } };
@@ -44,7 +45,7 @@ type Member = {
   id: string; email: string; display_name: string; role: MemberRole;
   status: 'active' | 'disabled'; created_at: string;
 };
-type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> }; APP_ENV?: string; ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string };
+type Bindings = { DB: D1Database; ASSETS: { fetch(request: Request): Promise<Response> }; APP_ENV?: string; ACCESS_ISSUER?: string; ACCESS_AUDIENCE?: string; EDGE_RATE_LIMITER?: RateLimitBinding; MEMBER_RATE_LIMITER?: RateLimitBinding };
 type AgentRow = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type TaskRow = { id:string; agent_id:string; agent_role:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; idempotency_key:string; run_after:string; lease_until:string|null; attempts:number; last_error_code:string|null; claim_token:string|null; max_attempts:number; completed_at:string|null };
 type Variables = { identity: AccessIdentity; member: Member };
@@ -125,6 +126,10 @@ function permits(member: Member, roles: MemberRole[]): boolean { return roles.in
 
 api.get('/health', async (c) => {
   const environment = c.env.APP_ENV || 'production';
+  const clientIp = c.req.header('cf-connecting-ip') || 'unknown';
+  if (await isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)) {
+    return c.json({ error: 'RATE_LIMITED', message: 'Too many requests. Please retry shortly.' }, 429, { 'Retry-After': '60' });
+  }
   try {
     const [database, paused, enabledAgents] = await Promise.all([
       c.env.DB.prepare('SELECT 1 AS ready').first<{ready:number}>(),
@@ -150,6 +155,10 @@ api.get('/health', async (c) => {
 // Cloudflare Access is the identity provider. No request-supplied email is trusted.
 api.use('*', async (c, next) => {
   if (c.req.path === '/health') return next();
+  const clientIp = c.req.header('cf-connecting-ip') || 'unknown';
+  if (await isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)) {
+    return c.json({ error: 'RATE_LIMITED', message: 'Too many requests. Please retry shortly.' }, 429, { 'Retry-After': '60' });
+  }
   const access = (c.executionCtx as AccessExecutionContext).access;
   let identity: AccessIdentity | null = null;
   try {
@@ -162,6 +171,10 @@ api.use('*', async (c, next) => {
   }
   const email = identity?.email ? normalizeEmail(identity.email) : '';
   if (!validEmail(email)) return c.json({ error: 'ACCESS_IDENTITY_INVALID' }, 401);
+  const identityKey = await getIdentityRateLimitKey(identity.user_uuid, email);
+  if (await isRateLimited(c.env.MEMBER_RATE_LIMITER, identityKey)) {
+    return c.json({ error: 'RATE_LIMITED', message: 'Workspace request limit reached. Please retry shortly.' }, 429, { 'Retry-After': '60' });
+  }
   c.set('identity', { ...identity, email });
 
   if (c.req.path === '/auth/state' || c.req.path === '/auth/bootstrap') return next();
