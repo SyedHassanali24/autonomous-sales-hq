@@ -406,13 +406,19 @@ api.post('/services', async (c) => {
   const slug = (validText(body.slug, 2, 100) ? body.slug : body.name)
     .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   if (!slug) return c.json({ error: 'INVALID_SERVICE_SLUG' }, 400);
-  const priceMin = typeof body.price_min === 'number' && Number.isInteger(body.price_min) && body.price_min >= 0
-    ? body.price_min : null;
-  const priceMax = typeof body.price_max === 'number' && Number.isInteger(body.price_max) && body.price_max >= 0
-    ? body.price_max : null;
+  for (const field of ['price_min','price_max'] as const) {
+    const value = body[field];
+    if (value !== undefined && value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < 0)) {
+      return c.json({ error: 'INVALID_PRICE' }, 400);
+    }
+  }
+  const priceMin = body.price_min === undefined || body.price_min === null ? null : body.price_min as number;
+  const priceMax = body.price_max === undefined || body.price_max === null ? null : body.price_max as number;
   if (priceMin !== null && priceMax !== null && priceMax < priceMin) {
     return c.json({ error: 'INVALID_PRICE_RANGE' }, 400);
   }
+  const currency = body.currency === undefined ? 'PKR' : body.currency;
+  if (currency !== 'PKR' && currency !== 'USD') return c.json({ error: 'INVALID_CURRENCY' }, 400);
   const id = crypto.randomUUID();
   try {
     const serviceWrites = await c.env.DB.batch([
@@ -421,7 +427,7 @@ api.post('/services', async (c) => {
       ).bind(
         id, body.name.trim(), slug, body.category.trim(),
         typeof body.description === 'string' ? body.description.trim().slice(0,2000) : '',
-        body.currency === 'USD' ? 'USD' : 'PKR',
+        currency,
         priceMin,
         priceMax,
       ),
@@ -1699,17 +1705,28 @@ api.post('/services/:id/packages', async (c) => {
   if(!body || !validText(body.name,2,100)) return c.json({error:'PACKAGE_NAME_REQUIRED'},400);
   if(typeof body.price_minor!=='number' || !Number.isInteger(body.price_minor) || body.price_minor<0) return c.json({error:'VALID_PACKAGE_PRICE_REQUIRED'},400);
   if(body.description!==undefined && (typeof body.description!=='string' || body.description.length>1500)) return c.json({error:'INVALID_PACKAGE_DESCRIPTION'},400);
-  const scope=Array.isArray(body.scope) && body.scope.length<=30 && body.scope.every(v=>typeof v==='string' && v.trim().length>0 && v.length<=200)
-    ? body.scope.map(v=>(v as string).trim()) : [];
   if(body.scope!==undefined && !Array.isArray(body.scope)) return c.json({error:'PACKAGE_SCOPE_MUST_BE_AN_ARRAY'},400);
-  const minDays=Number.isInteger(body.delivery_days_min) && Number(body.delivery_days_min)>=0 ? Number(body.delivery_days_min) : null;
-  const maxDays=Number.isInteger(body.delivery_days_max) && Number(body.delivery_days_max)>=0 ? Number(body.delivery_days_max) : null;
+  const scopeInput=body.scope===undefined?[]:body.scope as unknown[];
+  if(scopeInput.length>30 || !scopeInput.every(v=>typeof v==='string' && v.trim().length>0 && v.length<=200)) {
+    return c.json({error:'INVALID_PACKAGE_SCOPE'},400);
+  }
+  const scope=scopeInput.map(v=>(v as string).trim());
+  for (const field of ['delivery_days_min','delivery_days_max'] as const) {
+    const value=body[field];
+    if(value!==undefined && value!==null && (!Number.isInteger(value) || Number(value)<0)) {
+      return c.json({error:'INVALID_DELIVERY_WINDOW'},400);
+    }
+  }
+  const minDays=body.delivery_days_min===undefined || body.delivery_days_min===null?null:Number(body.delivery_days_min);
+  const maxDays=body.delivery_days_max===undefined || body.delivery_days_max===null?null:Number(body.delivery_days_max);
   if(minDays!==null && maxDays!==null && maxDays<minDays) return c.json({error:'INVALID_DELIVERY_WINDOW'},400);
+  const currency=body.currency===undefined?'PKR':body.currency;
+  if(currency!=='PKR' && currency!=='USD') return c.json({error:'INVALID_PACKAGE_CURRENCY'},400);
   const id=crypto.randomUUID();
   const packageWrites = await c.env.DB.batch([
     c.env.DB.prepare(
       "INSERT INTO service_packages(id,service_id,name,description,scope_json,price_minor,currency,status,delivery_days_min,delivery_days_max) SELECT ?,id,?,?, ?,?,?,'draft',?,? FROM services WHERE id=?",
-    ).bind(id,body.name.trim(),typeof body.description==='string'?body.description.trim():'',JSON.stringify(scope),body.price_minor,body.currency==='USD'?'USD':'PKR',minDays,maxDays,serviceId),
+    ).bind(id,body.name.trim(),typeof body.description==='string'?body.description.trim():'',JSON.stringify(scope),body.price_minor,currency,minDays,maxDays,serviceId),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),actor.id,'service_package_created','service_package',id,JSON.stringify({service_id:serviceId})),
