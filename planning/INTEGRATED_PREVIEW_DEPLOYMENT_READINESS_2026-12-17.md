@@ -271,3 +271,28 @@ All of the above are automated against the local Cloudflare Worker test runtime 
 - The previously recorded operational blocker remains: default-branch workflow safety/availability must be separately owner-authorized before integrated Preview can be dispatched. A generic continue instruction does not authorize changing `main`, merging a workflow-only PR or deploying Production.
 
 This addendum changes documentation only; the application/test candidate referenced above is the exact commit validated by CI #50451248193.
+
+## Team, catalog and scheduler API hardening — 19 December 2026
+
+### Exact application/test candidate
+
+- Candidate branch: `integration/sales-hq-owner-review-candidate`
+- Exact application/test commit: `597323a786679aeac5fb61fd3bf0d4ceb6fb9083`.
+- Exact-head CI: [run #50451995935](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50451995935) completed successfully.
+- Result: **63/63 test files and 384/384 tests passed**; **28/28 Worker HTTP integration tests** passed.
+- Checks included dependency installation, Worker type generation/TypeScript check, Worker build, and the full test suite.
+
+### Additional scenarios verified against the Worker and local D1
+
+- Team membership lifecycle: only Owner can create/change/disable teammates; email is normalized; duplicate identities are rejected; the active Owner record is protected; disabled teammates cannot authenticate; role/status changes are audited.
+- Service catalogue: Admin can prepare drafts but cannot activate them or edit active services; Owner activation is required. Non-privileged users only see active services.
+- Service packages: Admin can prepare packages for an active service, but only Owner can activate them; non-privileged catalog reads filter draft packages.
+- Task cancellation: only Owner can cancel a queued task; the cancellation clears lease/claim fields; repeated cancellation conflicts and creates no duplicate audit record.
+- Agency profile: only Owner can read/edit it; invalid credential-bearing website URLs are rejected without writes; a valid profile edit resets `identity_verified` to zero and closes the proposal-creation gate until a new evidence-backed Owner attestation is recorded.
+- Pricing integrity: service creation and edits reject `price_min > price_max`. Service updates compare the stored status and price snapshot in the SQL UPDATE guard so stale concurrent edits conflict rather than silently overwriting a changed price range.
+
+### Current release boundaries
+
+This candidate remains on the integration branch. PR #30 is still Draft, open and unmerged. No workflow-only PR or `main` change was created; no Preview or Production deployment, remote D1 mutation, agent activation or customer contact was performed. The default-branch push-to-Production safety issue and Preview workflow availability remain the previously documented release blockers.
+
+This section records the application/test commit above. The following documentation-only commit, if any, must not be represented as an independently re-tested application change.
