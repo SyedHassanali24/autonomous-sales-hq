@@ -195,4 +195,20 @@ describe('Cloudflare Access JWT verification', () => {
     await expect(verifyCloudflareAccessJwt(tokenA, { issuer: issuerA, audience: 'app-a' }, jwksFetcher(pairA))).resolves.not.toBeNull();
     await expect(verifyCloudflareAccessJwt(tokenB, { issuer: issuerB, audience: 'app-b' }, jwksFetcher(pairB))).resolves.not.toBeNull();
   });
+  it('returns null when the issuer JWKS endpoint is unavailable or malformed', async () => {
+    const issuer = 'https://jwks-unavailable.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    const config = { issuer, audience: 'app' };
+    const failingFetchers: Array<typeof fetch> = [
+      async () => { throw new Error('simulated network failure'); },
+      async () => new Response('unavailable', { status: 503 }),
+      async () => new Response('{malformed json', { status: 200 }),
+    ];
+
+    for (const fetcher of failingFetchers) {
+      await expect(verifyCloudflareAccessJwt(token, config, fetcher)).resolves.toBeNull();
+    }
+  });
+
 });
