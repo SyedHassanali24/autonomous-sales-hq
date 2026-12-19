@@ -396,6 +396,55 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(businessAudits?.count).toBe(0);
   });
 
+  it('allows operator contact capture but never infers channel permission from contact details', async () => {
+    const path = '/crm/businesses/business-http/contacts';
+    const body = {
+      display_name: 'New Restaurant Decision Maker',
+      role_title: 'Owner',
+      business_email: 'new-owner@example.test',
+      public_source_url: 'https://business.example.test/team',
+    };
+
+    const viewerAttempt = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('viewer-http@test.invalid'),
+      body,
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const operatorCreate = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body,
+    });
+    expect(operatorCreate.status).toBe(201);
+    const created = await operatorCreate.json() as { id: string; business_id: string; contact_permission: string };
+    expect(created).toMatchObject({
+      business_id: 'business-http',
+      contact_permission: 'unknown',
+    });
+
+    const db = await worker.getEnv().then((env) => env.DB);
+    const contact = await db.prepare('SELECT business_email,business_phone,public_source_url FROM contacts WHERE id=?')
+      .bind(created.id).first<{business_email:string;business_phone:string|null;public_source_url:string}>();
+    const permissions = await db.prepare('SELECT COUNT(*) AS count FROM contact_permissions WHERE contact_id=?')
+      .bind(created.id).first<{count:number}>();
+    const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='contact_added'")
+      .first<{count:number}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='contact_added' AND entity_id=?")
+      .bind(created.id).first<{count:number}>();
+
+    expect(contact).toMatchObject({
+      business_email: 'new-owner@example.test',
+      business_phone: null,
+      public_source_url: 'https://business.example.test/team',
+    });
+    expect(permissions?.count).toBe(0);
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+  });
+
   it('records channel-specific permission and atomically audits owner grants and admin withdrawals', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const permissionPath = '/crm/contacts/contact-http/permissions';
