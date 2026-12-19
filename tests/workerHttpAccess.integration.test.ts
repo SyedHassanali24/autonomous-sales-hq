@@ -80,6 +80,7 @@ async function seedDatabase(): Promise<D1Database> {
   await env.DB.batch([
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('owner-http','owner-http@test.invalid','HTTP Owner','owner','active')"),
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('admin-http','admin-http@test.invalid','HTTP Admin','admin','active')"),
+    env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('operator-http','operator-http@test.invalid','HTTP Operator','operator','active')"),
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('viewer-http','viewer-http@test.invalid','HTTP Viewer','viewer','active')"),
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('disabled-http','disabled-http@test.invalid','Disabled Member','operator','disabled')"),
     env.DB.prepare("INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-http','HTTP Test Business','http test business','services','new')"),
@@ -190,10 +191,42 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await nonJson.json()).toMatchObject({ error: 'JSON_CONTENT_TYPE_REQUIRED' });
   });
 
-  it('blocks admins from accepting a customer proposal', async () => {
-    const response = await acceptProposal(await accessToken('admin-http@test.invalid'));
-    expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+  it('blocks every non-owner workspace role from accepting a customer proposal', async () => {
+    for (const role of ['admin', 'operator', 'viewer']) {
+      const response = await acceptProposal(await accessToken(role + '-http@test.invalid'));
+      expect(response.status, role).toBe(403);
+      expect(await response.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+    }
+
+    const db = await worker.getEnv().then((env) => env.DB);
+    const deals = await db.prepare("SELECT COUNT(*) AS count FROM deals WHERE proposal_id='proposal-http'").first<{count:number}>();
+    const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='customer_acceptance_recorded'").first<{count:number}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='deal_acceptance_recorded'").first<{count:number}>();
+    expect(deals?.count).toBe(0);
+    expect(events?.count).toBe(0);
+    expect(audits?.count).toBe(0);
+  });
+
+  it('rejects an owner acceptance without the explicit written-acceptance attestation and writes nothing', async () => {
+    const response = await apiRequest('/crm/businesses/business-http/deals', {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        proposal_id: 'proposal-http',
+        customer_acceptance_ref: 'customer-email-acceptance-reference-http',
+        owner_confirmed_written_acceptance: false,
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: 'OWNER_WRITTEN_ACCEPTANCE_ATTESTATION_REQUIRED' });
+
+    const db = await worker.getEnv().then((env) => env.DB);
+    const deals = await db.prepare("SELECT COUNT(*) AS count FROM deals WHERE proposal_id='proposal-http'").first<{count:number}>();
+    const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='customer_acceptance_recorded'").first<{count:number}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='deal_acceptance_recorded'").first<{count:number}>();
+    expect(deals?.count).toBe(0);
+    expect(events?.count).toBe(0);
+    expect(audits?.count).toBe(0);
   });
 
   it('serializes simultaneous HTTP acceptance requests into one deal and one audit trail', async () => {
@@ -213,7 +246,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(deal).toEqual({ value_minor: 4500000, currency: 'PKR', status: 'pending_payment' });
   });
 
-  it('blocks admins from payment verification and requires the owner cleared-funds attestation', async () => {
+  it('blocks every non-owner workspace role from payment verification and requires the owner cleared-funds attestation', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const accepted = await acceptProposal(ownerToken);
     expect(accepted.status).toBe(201);
@@ -224,13 +257,15 @@ describe('Worker HTTP Access and sale routes', () => {
       paid_at: '2026-12-18T10:00:00.000Z',
       owner_confirmed_payment_cleared: true,
     };
-    const adminAttempt = await apiRequest('/crm/deals/' + created.id + '/verify-payment', {
-      method: 'POST',
-      token: await accessToken('admin-http@test.invalid'),
-      body: paymentBody,
-    });
-    expect(adminAttempt.status).toBe(403);
-    expect(await adminAttempt.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+    for (const role of ['admin', 'operator', 'viewer']) {
+      const attempt = await apiRequest('/crm/deals/' + created.id + '/verify-payment', {
+        method: 'POST',
+        token: await accessToken(role + '-http@test.invalid'),
+        body: paymentBody,
+      });
+      expect(attempt.status, role).toBe(403);
+      expect(await attempt.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+    }
 
     const missingAttestation = await apiRequest('/crm/deals/' + created.id + '/verify-payment', {
       method: 'POST',
