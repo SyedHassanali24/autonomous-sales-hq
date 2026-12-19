@@ -381,9 +381,11 @@ The 406 passing tests demonstrate code-path verification, not that the product i
 - No PR merge, Preview/Production deployment, remote D1 query/write/migration, Cloudflare edge policy mutation, agent activation, live task execution, customer outreach or AFSANA change occurred during this hardening.
 
 
-## Latest auth regression verification — 19 December 2026
+## Latest Access JWT identity-claim hardening — 19 December 2026
 
-- Test-only candidate head `29b7dbcaae977474a66b98bf2795b5ca65313da8` passed exact-head CI [#50477927787](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50477927787): **69/69 test files and 445/445 tests passed**, dependency installation and high/critical npm audit, TypeScript/Worker binding generation and Worker build. The audit reported zero vulnerabilities.
-- Added two JWKS lifecycle regression tests: concurrent verifications against two different issuers each perform their own single fetch, and a transient 503 does not leave a rejected in-flight promise cached—the following verification retries and succeeds.
-- The production verifier code did not change in this test-only commit; the existing same-issuer eight-request coalescing, five-second timeout, 64 KiB response cap and 32-key cap remain covered by the passing suite.
+- Candidate application head `b6c9c0241f61f98720f91a933330addc0916fee1` passed exact-head CI [#50478581803](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50478581803): **69/69 test files and 446/446 tests passed**, dependency installation, high/critical npm audit, TypeScript/Worker binding generation and Worker build. The audit reported **0 vulnerabilities**.
+- The Access JWT payload type now treats optional `name`, `user_uuid` and `sub` claims as untrusted runtime data. The verifier trims and accepts `name` only as a nonblank string of at most 80 characters. It accepts `user_uuid` first, then `sub`, only when the selected value is a nonblank string of at most 128 characters; invalid custom IDs safely fall back to a valid `sub`, otherwise the stable ID is omitted.
+- Regression coverage verifies trimmed valid claims, object-valued malformed claims, malformed custom-ID fallback, oversized name/subject claims and numeric identifiers. This prevents malformed signed name claims from reaching the bootstrap route's `.trim()` fallback and avoids unbounded display-name values.
+- Previously verified JWKS protections remain covered: same-issuer concurrent request coalescing, independent in-flight fetches across issuers, retry after transient 503, five-second timeout signal, 64 KiB response ceiling and 32-key cap.
+- The run log confirms all CI steps passed, including `npm ci`, audit, Worker type/binding generation, Worker build and the full test suite. No EPIPE occurred in this run.
 - PR #30 remains Draft, open and unmerged. No Preview/Production deployment, D1 read/write/migration, branch protection update, agent activation, task enqueue, customer contact or AFSANA change occurred.
