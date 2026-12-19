@@ -220,12 +220,13 @@ This section supersedes the earlier blanket statement that all scheduler safety 
 - Task Monitor HTTP/D1 tests verify Owner/Admin-only reads, running/queued/history ordering, result-summary allowlisting and redaction of raw payloads, customer message text, claim/lease details, idempotency keys and internal error data.
 - Scheduler status and agent settings HTTP/D1 tests verify Operator/Viewer denial, Admin redaction of private schedule/quota values, Owner-only detailed configuration, and no side effects while the global pause remains true.
 - BEACON, PULSE, CLOSER, proposal-readiness and task monitor report reads are locally verified as non-mutating. All such checks use local isolated D1 fixtures.
+- New `tests/schedulerLeaseRecovery.integration.test.ts` invokes the actual exported Worker `scheduled()` entrypoint against isolated local D1: retryable expired leases requeue with the expected bounded backoff, the max-attempt boundary becomes terminal failure (including `lease_until === scheduledTime`), and a lease expiring 1 ms later remains untouched. These tests do not deploy or run any Preview/Production agent.
 
-The exact combined application/test verification is commit `1a8334d148a3c3d90350546f282456b4ed3035da`, CI [#50461538764](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50461538764): **399/399 tests, 63/63 files, 43/43 Worker HTTP/D1 tests**, plus TypeScript/type generation and Worker build.
+The exact combined application/test verification is commit `5cafa41b4fcb8461a2bd478c5aff9fa0fd32b97a`, CI [#50462453005](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50462453005): **402/402 tests, 64/64 files**, plus TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests remain green.
 
 ### Still pending / not implied by these tests
 
-- Deterministic end-to-end verification of retry exhaustion and repeated lease expiry at `max_attempts` in the integrated Preview Worker.
+- A repeated lease-expiry cycle after a real subsequent claim (attempts 1 → 2 → 3) and the same checks inside a deployed integrated Preview Worker remain unverified. CI now covers the actual Worker scheduled entrypoint on isolated local D1 for one retryable expiry, the terminal `max_attempts` boundary and a still-live lease.
 - Browser/UI verification of scheduler/task monitor and all ten role panels against the integrated Preview deployment.
 - Owner-approved deployment and separate authorization before any role activation. All ten Production roles remain disabled/paused in the last documented read-only Production snapshot; the global pause and outbound pause remain on.
 - ORBIT dependency-aware orchestration/handoffs, autonomous SIGNAL rescoring, external SCOUT/LENS provider-backed discovery/research, ECHO sending and all provider-backed customer contact are still not implemented/approved as autonomous activities.
