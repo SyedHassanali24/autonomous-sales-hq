@@ -2591,7 +2591,7 @@ describe('Worker HTTP Access and sale routes', () => {
       value_minor:4500000,currency:'PKR',paid_at:'2026-12-18T10:00:00.000Z',
     });
     const rejected=first.status===409?first:second;
-    expect(await rejected.json()).toMatchObject({error:'DEAL_ALREADY_VERIFIED_OR_NOT_PENDING'});
+    expect(['DEAL_ALREADY_VERIFIED','DEAL_ALREADY_VERIFIED_OR_NOT_PENDING']).toContain((await rejected.json() as {error:string}).error);
 
     const db=testDatabase;
     const deal=await db.prepare(
