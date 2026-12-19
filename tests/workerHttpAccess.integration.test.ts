@@ -1036,6 +1036,158 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('enforces owner approval for service and package activation with role-filtered catalog visibility', async () => {
+    const adminToken = await accessToken('admin-http@test.invalid');
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const operatorToken = await accessToken('operator-http@test.invalid');
+    const viewerToken = await accessToken('viewer-http@test.invalid');
+
+    const operatorCreate = await apiRequest('/services', {
+      method: 'POST',
+      token: operatorToken,
+      body: { name: 'Operator Service', category: 'web' },
+    });
+    expect(operatorCreate.status).toBe(403);
+    expect(await operatorCreate.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const createdServiceResponse = await apiRequest('/services', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Integration QA Service',
+        slug: 'integration-qa-service',
+        category: 'web',
+        description: 'Draft service used by Worker HTTP integration tests.',
+        currency: 'PKR',
+        price_min: 100000,
+        price_max: 250000,
+      },
+    });
+    expect(createdServiceResponse.status).toBe(201);
+    const createdService = await createdServiceResponse.json() as { id: string; status: string };
+    expect(createdService.status).toBe('draft');
+
+    const duplicateSlug = await apiRequest('/services', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Duplicate Integration QA Service',
+        slug: 'integration-qa-service',
+        category: 'web',
+      },
+    });
+    expect(duplicateSlug.status).toBe(409);
+    expect(await duplicateSlug.json()).toMatchObject({ error: 'SERVICE_SLUG_ALREADY_EXISTS' });
+
+    const adminActivation = await apiRequest('/services/' + createdService.id, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { status: 'active' },
+    });
+    expect(adminActivation.status).toBe(403);
+    expect(await adminActivation.json()).toMatchObject({ error: 'OWNER_APPROVAL_REQUIRED' });
+
+    const operatorServicesBefore = await apiRequest('/services', { token: operatorToken });
+    expect(operatorServicesBefore.status).toBe(200);
+    const operatorCatalogBefore = await operatorServicesBefore.json() as { services: Array<{ id: string }> };
+    expect(operatorCatalogBefore.services).not.toContainEqual(expect.objectContaining({ id: createdService.id }));
+
+    const ownerActivation = await apiRequest('/services/' + createdService.id, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { status: 'active' },
+    });
+    expect(ownerActivation.status).toBe(200);
+    expect(await ownerActivation.json()).toMatchObject({ success: true });
+
+    const adminEditActiveService = await apiRequest('/services/' + createdService.id, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { description: 'Attempted edit of active service.' },
+    });
+    expect(adminEditActiveService.status).toBe(403);
+    expect(await adminEditActiveService.json()).toMatchObject({ error: 'ACTIVE_SERVICE_OWNER_ONLY' });
+
+    const activeServiceOperatorView = await apiRequest('/services', { token: operatorToken });
+    expect(activeServiceOperatorView.status).toBe(200);
+    const visibleServices = await activeServiceOperatorView.json() as { services: Array<{ id: string; status: string }> };
+    expect(visibleServices.services).toContainEqual(expect.objectContaining({
+      id: createdService.id,
+      status: 'active',
+    }));
+
+    const packageCreate = await apiRequest('/services/' + createdService.id + '/packages', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Integration Starter Package',
+        description: 'Draft package requiring Owner activation.',
+        scope: ['Responsive landing page', 'Contact form'],
+        price_minor: 125000,
+        currency: 'PKR',
+        delivery_days_min: 7,
+        delivery_days_max: 12,
+      },
+    });
+    expect(packageCreate.status).toBe(201);
+    const createdPackage = await packageCreate.json() as { id: string; status: string };
+    expect(createdPackage.status).toBe('draft');
+
+    const adminPackages = await apiRequest('/services/' + createdService.id + '/packages', {
+      token: adminToken,
+    });
+    expect(adminPackages.status).toBe(200);
+    const adminPackageList = await adminPackages.json() as { packages: Array<{ id: string; status: string }> };
+    expect(adminPackageList.packages).toContainEqual(expect.objectContaining({
+      id: createdPackage.id,
+      status: 'draft',
+    }));
+
+    const adminPackageActivation = await apiRequest('/service-packages/' + createdPackage.id, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { status: 'active' },
+    });
+    expect(adminPackageActivation.status).toBe(403);
+    expect(await adminPackageActivation.json()).toMatchObject({ error: 'OWNER_APPROVAL_REQUIRED' });
+
+    const ownerPackageActivation = await apiRequest('/service-packages/' + createdPackage.id, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { status: 'active' },
+    });
+    expect(ownerPackageActivation.status).toBe(200);
+    expect(await ownerPackageActivation.json()).toMatchObject({ success: true });
+
+    const operatorPackages = await apiRequest('/services/' + createdService.id + '/packages', {
+      token: operatorToken,
+    });
+    expect(operatorPackages.status).toBe(200);
+    const operatorPackageList = await operatorPackages.json() as { packages: Array<{ id: string; status: string }> };
+    expect(operatorPackageList.packages).toContainEqual(expect.objectContaining({
+      id: createdPackage.id,
+      status: 'active',
+    }));
+
+    const viewerDraftServicePackages = await apiRequest('/services/service-http-inactive/packages', {
+      token: viewerToken,
+    });
+    expect(viewerDraftServicePackages.status).toBe(404);
+    expect(await viewerDraftServicePackages.json()).toMatchObject({ error: 'SERVICE_NOT_FOUND' });
+
+    const db = testDatabase;
+    const service = await db.prepare('SELECT status,price_min,price_max FROM services WHERE id=?')
+      .bind(createdService.id).first<{status:string;price_min:number;price_max:number}>();
+    const pkg = await db.prepare('SELECT status,price_minor,delivery_days_min,delivery_days_max FROM service_packages WHERE id=?')
+      .bind(createdPackage.id).first<{status:string;price_minor:number;delivery_days_min:number;delivery_days_max:number}>();
+    const audits = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE entity_id IN (?,?) AND action IN ('service_created','service_updated','service_package_created','service_package_updated')",
+    ).bind(createdService.id,createdPackage.id).first<{count:number}>();
+    expect(service).toEqual({ status: 'active', price_min: 100000, price_max: 250000 });
+    expect(pkg).toEqual({ status: 'active', price_minor: 125000, delivery_days_min: 7, delivery_days_max: 12 });
+    expect(audits?.count).toBe(4);
+  });
+
   it('requires owner review and documented HTTPS terms before source automation is enabled', async () => {
     const manualBody = {
       name: 'Manual Public Directory',
