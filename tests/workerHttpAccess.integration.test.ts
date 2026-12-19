@@ -233,6 +233,129 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('runs one bounded dry-run task and STOP ALL cancels it without outbound activity', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const runNowPath = '/agents/agent-scout/run-now';
+
+    const disabledAttempt = await apiRequest(runNowPath, {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(disabledAttempt.status).toBe(409);
+    expect(await disabledAttempt.json()).toMatchObject({ error: 'AGENT_NOT_ENABLED_FOR_DRY_RUN' });
+
+    const adminEnable = await apiRequest('/agents/agent-scout', {
+      method: 'PATCH',
+      token: await accessToken('admin-http@test.invalid'),
+      body: { enabled: true, timezone: 'Asia/Karachi', wake_time: '09:00' },
+    });
+    expect(adminEnable.status).toBe(403);
+    expect(await adminEnable.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const enabled = await apiRequest('/agents/agent-scout', {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { enabled: true, timezone: 'Asia/Karachi', wake_time: '09:00' },
+    });
+    expect(enabled.status).toBe(200);
+    expect(await enabled.json()).toMatchObject({
+      success: true,
+      enabled: true,
+      status: 'dry_run',
+      schedule: { mode: 'dry_run', wake_time: '09:00' },
+    });
+
+    const resumed = await apiRequest('/scheduler/resume', {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(resumed.status).toBe(200);
+    expect(await resumed.json()).toMatchObject({
+      success: true,
+      globally_paused: false,
+      agents_enabled: 1,
+    });
+
+    const status = await apiRequest('/scheduler/status', { token: ownerToken });
+    expect(status.status).toBe(200);
+    expect(await status.json()).toMatchObject({
+      globally_paused: false,
+      enabled_agents: 1,
+      queued: 0,
+      running: 0,
+    });
+
+    for (const role of ['admin', 'operator', 'viewer']) {
+      const denied = await apiRequest(runNowPath, {
+        method: 'POST',
+        token: await accessToken(role + '-http@test.invalid'),
+        body: {},
+      });
+      expect(denied.status, role).toBe(403);
+      expect(await denied.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+    }
+
+    const queued = await apiRequest(runNowPath, {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(queued.status).toBe(201);
+    const queuedBody = await queued.json() as { task: { id: string; status: string; task_type: string }; note: string };
+    expect(queuedBody.task).toMatchObject({
+      status: 'queued',
+      task_type: 'scout_source_readiness_digest',
+    });
+    expect(queuedBody.note).toContain('does not fetch websites or APIs');
+
+    const operatorTasks = await apiRequest('/tasks', { token: await accessToken('operator-http@test.invalid') });
+    expect(operatorTasks.status).toBe(403);
+    expect(await operatorTasks.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const adminTasks = await apiRequest('/tasks', { token: await accessToken('admin-http@test.invalid') });
+    expect(adminTasks.status).toBe(200);
+    const adminTaskBody = await adminTasks.json() as { tasks: Array<{ id: string; status: string; task_type: string }> };
+    expect(adminTaskBody.tasks).toContainEqual(expect.objectContaining({
+      id: queuedBody.task.id,
+      status: 'queued',
+      task_type: 'scout_source_readiness_digest',
+    }));
+
+    const stopped = await apiRequest('/scheduler/stop-all', {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(stopped.status).toBe(200);
+    expect(await stopped.json()).toMatchObject({ success: true, globally_paused: true, agents_enabled: 0 });
+
+    const db = testDatabase;
+    const task = await db.prepare('SELECT status,claim_token,lease_until FROM tasks WHERE id=?')
+      .bind(queuedBody.task.id).first<{status:string;claim_token:string|null;lease_until:string|null}>();
+    const agent = await db.prepare("SELECT enabled,status FROM agents WHERE id='agent-scout'")
+      .first<{enabled:number;status:string}>();
+    const globalPause = await db.prepare("SELECT value_json FROM workspace_settings WHERE setting_key='agents_globally_paused'")
+      .first<{value_json:string}>();
+    const outboundPause = await db.prepare("SELECT value_json FROM workspace_settings WHERE setting_key='outbound_globally_paused'")
+      .first<{value_json:string}>();
+    const runs = await db.prepare('SELECT COUNT(*) AS count FROM agent_runs WHERE task_id=?')
+      .bind(queuedBody.task.id).first<{count:number}>();
+    const queueAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='agent_task_queued' AND entity_id='agent-scout'")
+      .first<{count:number}>();
+    const stopAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='scheduler_stop_all'")
+      .first<{count:number}>();
+
+    expect(task).toEqual({ status: 'cancelled', claim_token: null, lease_until: null });
+    expect(agent).toEqual({ enabled: 0, status: 'paused' });
+    expect(globalPause?.value_json).toBe('true');
+    expect(outboundPause?.value_json).toBe('true');
+    expect(runs?.count).toBe(0);
+    expect(queueAudits?.count).toBe(1);
+    expect(stopAudits?.count).toBe(1);
+  });
+
   it('keeps agents and outbound paused when the owner resumes the internal scheduler', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const viewerStatus = await apiRequest('/scheduler/status', {
