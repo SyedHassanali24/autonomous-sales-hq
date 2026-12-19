@@ -1040,12 +1040,12 @@ api.post('/crm/businesses/:id/contacts', async (c) => {
   try {
     contactWrites = await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) SELECT ?,id,?,?,?,?,? FROM businesses WHERE id=?',
+        'INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) SELECT ?,id,?,?,?,?,? FROM businesses WHERE id=? AND NOT EXISTS (SELECT 1 FROM contacts WHERE business_id=? AND ((? IS NOT NULL AND lower(business_email)=lower(?)) OR (? IS NOT NULL AND business_phone=?)))',
       ).bind(
         id,
         typeof body.display_name === 'string' ? body.display_name.trim() : null,
         typeof body.role_title === 'string' ? body.role_title.trim() : null,
-        email,phone,sourceUrl,businessId,
+        email,phone,sourceUrl,businessId,businessId,email,email,phone,phone,
       ),
       c.env.DB.prepare(
         "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'contact_added',? WHERE changes() > 0",
@@ -1054,8 +1054,14 @@ api.post('/crm/businesses/:id/contacts', async (c) => {
         "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
       ).bind(crypto.randomUUID(),actor.id,'contact_added','contact',id,JSON.stringify({business_id:businessId})),
     ]);
-  } catch { return c.json({ error: 'CONTACT_ALREADY_EXISTS_OR_INVALID' }, 409); }
-  if ((contactWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
+  } catch { return c.json({ error: 'CONTACT_CREATE_CONFLICT' }, 409); }
+  if ((contactWrites[0]?.meta?.changes ?? 0) === 0) {
+    const duplicate = await c.env.DB.prepare(
+      'SELECT id FROM contacts WHERE business_id=? AND ((? IS NOT NULL AND lower(business_email)=lower(?)) OR (? IS NOT NULL AND business_phone=?)) LIMIT 1',
+    ).bind(businessId,email,email,phone,phone).first<{id:string}>();
+    if (duplicate) return c.json({error:'CONTACT_ALREADY_EXISTS'},409);
+    return c.json({error:'BUSINESS_NOT_FOUND'},404);
+  }
   return c.json({id,business_id:businessId,contact_permission:'unknown'},201);
 });
 
