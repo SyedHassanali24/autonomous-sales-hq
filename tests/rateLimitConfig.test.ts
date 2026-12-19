@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const config = readFileSync(new URL('../cloudflare.config.ts', import.meta.url), 'utf8');
+const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+
+describe('Cloudflare Worker request rate-limit configuration', () => {
+  it('uses separate Preview and Production namespaces for edge ingress and members', () => {
+    expect(config).toContain('EDGE_RATE_LIMITER: bindings.rateLimit({');
+    expect(config).toContain('MEMBER_RATE_LIMITER: bindings.rateLimit({');
+    expect(config).toContain("namespace: isPreview ? '91812001' : '91812002'");
+    expect(config).toContain("namespace: isPreview ? '91812003' : '91812004'");
+    expect(config).toContain('simple: { limit: 600, period: 60 }');
+    expect(config).toContain('simple: { limit: 300, period: 60 }');
+  });
+
+  it('applies the coarse edge guard before attempting Access identity verification', () => {
+    const middlewareStart = worker.indexOf("api.use('*', async (c, next) => {");
+    const edgeGuard = worker.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)", middlewareStart);
+    const accessVerification = worker.indexOf('const access = (c.executionCtx', middlewareStart);
+    expect(middlewareStart).toBeGreaterThan(-1);
+    expect(edgeGuard).toBeGreaterThan(middlewareStart);
+    expect(accessVerification).toBeGreaterThan(edgeGuard);
+  });
+
+  it('applies the member budget only after validating the signed Access identity', () => {
+    const middlewareStart = worker.indexOf("api.use('*', async (c, next) => {");
+    const validEmail = worker.indexOf("if (!validEmail(email))", middlewareStart);
+    const memberGuard = worker.indexOf("isRateLimited(c.env.MEMBER_RATE_LIMITER, identityKey)", middlewareStart);
+    const authStateBootstrapBypass = worker.indexOf("if (c.req.path === '/auth/state' || c.req.path === '/auth/bootstrap')", middlewareStart);
+    expect(validEmail).toBeGreaterThan(middlewareStart);
+    expect(memberGuard).toBeGreaterThan(validEmail);
+    expect(authStateBootstrapBypass).toBeGreaterThan(memberGuard);
+  });
+
+  it('protects the public health endpoint with the edge budget before its D1 readiness reads', () => {
+    const healthStart = worker.indexOf("api.get('/health'");
+    const firstDatabaseRead = worker.indexOf("c.env.DB.prepare('SELECT 1 AS ready')", healthStart);
+    const edgeGuard = worker.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)", healthStart);
+    expect(edgeGuard).toBeGreaterThan(healthStart);
+    expect(firstDatabaseRead).toBeGreaterThan(edgeGuard);
+  });
+
+  it('returns HTTP 429 with Retry-After when either budget is exhausted', () => {
+    expect(worker.match(/\}, 429, \{ 'Retry-After': '60' \}\)/g)).toHaveLength(3);
+    expect(worker).toContain("error: 'RATE_LIMITED'");
+  });
+});
