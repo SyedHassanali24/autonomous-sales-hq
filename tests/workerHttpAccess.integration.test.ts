@@ -827,6 +827,205 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(approvalAudits?.count).toBe(1);
   });
 
+  it('updates CRM business details with an atomic audit and rejects invalid or unauthorized edits', async () => {
+    const operatorToken = await accessToken('operator-http@test.invalid');
+    const updated = await apiRequest('/crm/businesses/business-http', {
+      method: 'PATCH',
+      token: operatorToken,
+      body: {
+        name: 'HTTP Test Hospitality',
+        industry: 'Hospitality',
+        city: 'Lahore',
+        priority: 'high',
+        pipeline_stage: 'qualified',
+      },
+    });
+    expect(updated.status).toBe(200);
+    expect(await updated.json()).toMatchObject({ success: true });
+
+    const db = testDatabase;
+    const business = await db.prepare(
+      'SELECT name,normalized_name,industry,city,country_code,pipeline_stage,priority FROM businesses WHERE id=?',
+    ).bind('business-http').first<{
+      name:string;normalized_name:string;industry:string;city:string;country_code:string;pipeline_stage:string;priority:string;
+    }>();
+    expect(business).toEqual({
+      name: 'HTTP Test Hospitality',
+      normalized_name: 'http test hospitality',
+      industry: 'Hospitality',
+      city: 'Lahore',
+      country_code: 'PK',
+      pipeline_stage: 'qualified',
+      priority: 'high',
+    });
+
+    const stageEvents = await db.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='stage_changed' AND business_id='business-http'",
+    ).first<{count:number}>();
+    const audits = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='business_updated' AND entity_id='business-http'",
+    ).first<{count:number}>();
+    const event = await db.prepare(
+      "SELECT payload_json FROM lead_events WHERE event_type='stage_changed' AND business_id='business-http'",
+    ).first<{payload_json:string}>();
+    expect(stageEvents?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+    expect(JSON.parse(event!.payload_json)).toMatchObject({ from: 'new', to: 'qualified' });
+
+    const viewerAttempt = await apiRequest('/crm/businesses/business-http', {
+      method: 'PATCH',
+      token: await accessToken('viewer-http@test.invalid'),
+      body: { city: 'Karachi' },
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const invalidAttempt = await apiRequest('/crm/businesses/business-http', {
+      method: 'PATCH',
+      token: operatorToken,
+      body: { priority: 'urgent' },
+    });
+    expect(invalidAttempt.status).toBe(400);
+    expect(await invalidAttempt.json()).toMatchObject({ error: 'INVALID_PRIORITY' });
+
+    const unchanged = await db.prepare('SELECT city,priority,pipeline_stage FROM businesses WHERE id=?')
+      .bind('business-http').first<{city:string;priority:string;pipeline_stage:string}>();
+    expect(unchanged).toEqual({ city: 'Lahore', priority: 'high', pipeline_stage: 'qualified' });
+    const finalAudits = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='business_updated' AND entity_id='business-http'",
+    ).first<{count:number}>();
+    expect(finalAudits?.count).toBe(1);
+  });
+
+  it('rejects concurrent stale business-stage edits with exactly one stage event and audit', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const [first, second] = await Promise.all([
+      apiRequest('/crm/businesses/business-http', {
+        method: 'PATCH', token: ownerToken, body: { pipeline_stage: 'qualified' },
+      }),
+      apiRequest('/crm/businesses/business-http', {
+        method: 'PATCH', token: ownerToken, body: { pipeline_stage: 'researched' },
+      }),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const conflict = first.status === 409 ? first : second;
+    expect(await conflict.json()).toMatchObject({ error: 'PIPELINE_STAGE_CONFLICT' });
+
+    const db = testDatabase;
+    const business = await db.prepare('SELECT pipeline_stage FROM businesses WHERE id=?')
+      .bind('business-http').first<{pipeline_stage:string}>();
+    expect(['qualified','researched']).toContain(business?.pipeline_stage);
+    const events = await db.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='stage_changed' AND business_id='business-http'",
+    ).first<{count:number}>();
+    const audits = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='business_updated' AND entity_id='business-http'",
+    ).first<{count:number}>();
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+  });
+
+  it('blocks business profile edits that collide with another domain or normalized name/city identity', async () => {
+    await testDatabase.prepare(
+      "INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority) VALUES ('business-duplicate-http','Duplicate Business','duplicate business','duplicate.example.test','https://duplicate.example.test','services','Karachi','PK','new','low')",
+    ).run();
+
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const duplicateDomain = await apiRequest('/crm/businesses/business-http', {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { website_url: 'https://duplicate.example.test' },
+    });
+    expect(duplicateDomain.status).toBe(409);
+    expect(await duplicateDomain.json()).toMatchObject({ error: 'POSSIBLE_DUPLICATE' });
+
+    const duplicateNameAndCity = await apiRequest('/crm/businesses/business-http', {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { name: 'Duplicate Business', city: 'Karachi' },
+    });
+    expect(duplicateNameAndCity.status).toBe(409);
+    expect(await duplicateNameAndCity.json()).toMatchObject({ error: 'POSSIBLE_DUPLICATE' });
+
+    const unchanged = await testDatabase.prepare(
+      'SELECT name,normalized_name,domain,website_url,city FROM businesses WHERE id=?',
+    ).bind('business-http').first<{
+      name:string;normalized_name:string;domain:string|null;website_url:string|null;city:string|null;
+    }>();
+    expect(unchanged).toEqual({
+      name: 'HTTP Test Business',
+      normalized_name: 'http test business',
+      domain: null,
+      website_url: null,
+      city: null,
+    });
+    const audits = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='business_updated' AND entity_id='business-http'",
+    ).first<{count:number}>();
+    const events = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE business_id='business-http'",
+    ).first<{count:number}>();
+    expect(audits?.count).toBe(0);
+    expect(events?.count).toBe(0);
+  });
+
+  it('serializes duplicate contact creation by email or phone and writes one event/audit only', async () => {
+    const path = '/crm/businesses/business-http/contacts';
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const body = {
+      display_name: 'Duplicate-Protected Contact',
+      role_title: 'Owner',
+      business_email: 'Same.Contact@example.test',
+      business_phone: '+923001112233',
+      public_source_url: 'https://business.example.test/team',
+    };
+    const [first, second] = await Promise.all([
+      apiRequest(path, { method: 'POST', token: ownerToken, body }),
+      apiRequest(path, { method: 'POST', token: ownerToken, body }),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([201, 409]);
+    const rejected = first.status === 409 ? first : second;
+    expect(await rejected.json()).toMatchObject({ error: 'CONTACT_ALREADY_EXISTS' });
+    const created = await (first.status === 201 ? first : second).json() as {id:string;business_id:string;contact_permission:string};
+    expect(created).toMatchObject({ business_id: 'business-http', contact_permission: 'unknown' });
+
+    const repeatedEmail = await apiRequest(path, {
+      method: 'POST', token: ownerToken,
+      body: { ...body, business_email: 'SAME.CONTACT@EXAMPLE.TEST', business_phone: null },
+    });
+    expect(repeatedEmail.status).toBe(409);
+    expect(await repeatedEmail.json()).toMatchObject({ error: 'CONTACT_ALREADY_EXISTS' });
+
+    const repeatedPhone = await apiRequest(path, {
+      method: 'POST', token: ownerToken,
+      body: { ...body, business_email: 'another-contact@example.test' },
+    });
+    expect(repeatedPhone.status).toBe(409);
+    expect(await repeatedPhone.json()).toMatchObject({ error: 'CONTACT_ALREADY_EXISTS' });
+
+    const db = testDatabase;
+    const contacts = await db.prepare(
+      "SELECT COUNT(*) AS count FROM contacts WHERE business_id='business-http' AND lower(business_email)=lower(?)",
+    ).bind(body.business_email).first<{count:number}>();
+    const permissions = await db.prepare(
+      'SELECT COUNT(*) AS count FROM contact_permissions WHERE contact_id=?',
+    ).bind(created.id).first<{count:number}>();
+    const events = await db.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='contact_added' AND business_id='business-http'",
+    ).first<{count:number}>();
+    const audits = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='contact_added' AND entity_id=?",
+    ).bind(created.id).first<{count:number}>();
+    const duplicateAudits = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='contact_added' AND entity_id != ? AND metadata_json LIKE '%business-http%'",
+    ).bind(created.id).first<{count:number}>();
+    expect(contacts?.count).toBe(1);
+    expect(permissions?.count).toBe(0);
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+    expect(duplicateAudits?.count).toBe(0);
+  });
+
   it('prevents manual Proposal and Won stage changes without their evidence-backed workflows', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const proposalAttempt = await apiRequest('/crm/businesses/business-http', {
