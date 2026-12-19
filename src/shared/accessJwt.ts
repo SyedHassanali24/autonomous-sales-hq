@@ -4,6 +4,10 @@ type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
 type AccessJwtConfig = { issuer: string; audience: string };
 let accessJwksCache: { issuer: string; expiresAt: number; keys: AccessJwk[] } | null = null;
 
+const ACCESS_JWKS_TIMEOUT_MS = 5_000;
+const ACCESS_JWKS_MAX_BYTES = 64 * 1024;
+const ACCESS_JWKS_MAX_KEYS = 32;
+
 function decodeBase64Url(value: string): Uint8Array {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
   const binary = atob(base64);
@@ -16,14 +20,56 @@ function decodeJwtPart<T>(value: string): T {
 
 async function getAccessJwks(issuer: string, fetcher: typeof fetch): Promise<AccessJwk[]> {
   if (accessJwksCache && accessJwksCache.issuer === issuer && accessJwksCache.expiresAt > Date.now()) return accessJwksCache.keys;
-  const response = await fetcher(issuer + '/cdn-cgi/access/certs', { headers: { accept: 'application/json' } });
-  if (!response.ok) throw new Error('ACCESS_JWKS_UNAVAILABLE');
-  const body = await response.json() as { keys?: AccessJwk[] };
-  if (!Array.isArray(body.keys) || body.keys.length === 0) throw new Error('ACCESS_JWKS_INVALID');
-  accessJwksCache = { issuer, keys: body.keys, expiresAt: Date.now() + 5 * 60 * 1000 };
-  return body.keys;
-}
 
+  const response = await fetcher(issuer + '/cdn-cgi/access/certs', {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(ACCESS_JWKS_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error('ACCESS_JWKS_UNAVAILABLE');
+
+  const contentLength = response.headers.get('content-length');
+  if (contentLength !== null) {
+    if (!/^\d+$/.test(contentLength) || Number(contentLength) > ACCESS_JWKS_MAX_BYTES) {
+      throw new Error('ACCESS_JWKS_TOO_LARGE');
+    }
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('ACCESS_JWKS_INVALID');
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > ACCESS_JWKS_MAX_BYTES) {
+        await reader.cancel();
+        throw new Error('ACCESS_JWKS_TOO_LARGE');
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    try { await reader.cancel(); } catch { /* response stream may already be closed */ }
+    throw error;
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const body = JSON.parse(new TextDecoder().decode(bytes)) as { keys?: unknown };
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.keys) ||
+    body.keys.length === 0 || body.keys.length > ACCESS_JWKS_MAX_KEYS) {
+    throw new Error('ACCESS_JWKS_INVALID');
+  }
+
+  const keys = body.keys as AccessJwk[];
+  accessJwksCache = { issuer, keys, expiresAt: Date.now() + 5 * 60 * 1000 };
+  return keys;
+}
 function normalizeAccessIssuer(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 512) return null;
   try {
