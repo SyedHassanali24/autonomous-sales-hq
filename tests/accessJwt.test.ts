@@ -69,6 +69,25 @@ describe('Cloudflare Access JWT verification', () => {
       .resolves.toEqual({ email: 'owner@example.com', name: undefined, user_uuid: undefined });
   });
 
+  it('maps the signed Cloudflare Access sub claim to the stable user identifier', async () => {
+    const issuer = 'https://subject-check.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair, { sub: 'access-user-subject-123' });
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, jwksFetcher(pair)))
+      .resolves.toEqual({ email: 'owner@example.com', name: undefined, user_uuid: 'access-user-subject-123' });
+  });
+
+  it('prefers an explicit user_uuid claim over the standard sub claim', async () => {
+    const issuer = 'https://user-uuid-precedence.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair, {
+      user_uuid: 'custom-access-user-uuid',
+      sub: 'standard-access-subject',
+    });
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, jwksFetcher(pair)))
+      .resolves.toEqual({ email: 'owner@example.com', name: undefined, user_uuid: 'custom-access-user-uuid' });
+  });
+
   it('rejects malformed token structure, JSON shapes and unsupported signing algorithms', async () => {
     const issuer = 'https://preview.example.cloudflareaccess.com';
     const pair = await keyPair();
