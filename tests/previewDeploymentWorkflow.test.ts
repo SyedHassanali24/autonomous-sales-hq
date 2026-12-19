@@ -50,6 +50,20 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.text == $audience');
   });
 
+  it('verifies isolated Preview edge and member rate-limit bindings', () => {
+    expect(previewWorkflow).toContain("EDGE_RATE_LIMITER: bindings.rateLimit({");
+    expect(previewWorkflow).toContain("MEMBER_RATE_LIMITER: bindings.rateLimit({");
+    expect(previewWorkflow).toContain("namespace: isPreview ? '91812001' : '91812002'");
+    expect(previewWorkflow).toContain("namespace: isPreview ? '91812003' : '91812004'");
+    expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.type == "ratelimit"');
+    expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.namespace_id == "91812001"');
+    expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.simple.limit == 600');
+    expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.type == "ratelimit"');
+    expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.namespace_id == "91812003"');
+    expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.simple.limit == 300');
+    expect(previewWorkflow).toContain('["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"]');
+  });
+
   it('does not apply migrations and verifies the deployed Preview health payload', () => {
     expect(previewWorkflow).not.toMatch(/d1\s+migrations\s+apply/i);
     expect(previewWorkflow).toContain('"$PREVIEW_URL/health"');
