@@ -119,6 +119,23 @@ describe('Cloudflare Access JWT verification', () => {
     await expect(verifyCloudflareAccessJwt(malformed, { issuer, audience: 'app' }, jwksFetcher(pair))).resolves.toBeNull();
   });
 
+  it('rejects empty or malformed optional JWK metadata and ignores non-object JWKS entries', async () => {
+    const issuer = 'https://malformed-jwk-metadata.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    const exported = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const invalidMetadataFetcher = async () => new Response(JSON.stringify({
+      keys: [
+        null,
+        'not-a-key',
+        { ...exported, kid: 'shared-kid', alg: '', use: 'sig', key_ops: ['verify'] },
+        { ...exported, kid: 'shared-kid', alg: 'RS256', use: '', key_ops: ['verify'] },
+        { ...exported, kid: 'shared-kid', alg: 'RS256', use: 'sig', key_ops: 'verify' },
+      ],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, invalidMetadataFetcher)).resolves.toBeNull();
+  });
+
   it('does not reuse cached signing keys across Access issuers', async () => {
     const issuerA = 'https://org-a.example.cloudflareaccess.com';
     const issuerB = 'https://org-b.example.cloudflareaccess.com';
