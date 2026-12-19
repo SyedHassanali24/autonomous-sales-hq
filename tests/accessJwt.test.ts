@@ -313,4 +313,46 @@ describe('Cloudflare Access JWT verification', () => {
     }
   });
 
+  it('normalizes and bounds optional name and stable-identifier claims', async () => {
+    const issuer = 'https://identity-claim-bounds.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const config = { issuer, audience: 'app' };
+
+    const normalized = await signedToken(issuer, 'app', pair, {
+      name: '  Workspace Owner  ',
+      user_uuid: '  owner-uuid  ',
+      sub: 'ignored-subject',
+    });
+    await expect(verifyCloudflareAccessJwt(normalized, config, jwksFetcher(pair)))
+      .resolves.toEqual({
+        email: 'owner@example.com',
+        name: 'Workspace Owner',
+        user_uuid: 'owner-uuid',
+      });
+
+    const malformed = await signedToken(issuer, 'app', pair, {
+      name: { display: 'not a string' },
+      user_uuid: { id: 'not a string' },
+      sub: '  stable-subject  ',
+    });
+    await expect(verifyCloudflareAccessJwt(malformed, config, jwksFetcher(pair)))
+      .resolves.toEqual({
+        email: 'owner@example.com',
+        name: undefined,
+        user_uuid: 'stable-subject',
+      });
+
+    const oversized = await signedToken(issuer, 'app', pair, {
+      name: 'n'.repeat(81),
+      user_uuid: 42,
+      sub: 's'.repeat(129),
+    });
+    await expect(verifyCloudflareAccessJwt(oversized, config, jwksFetcher(pair)))
+      .resolves.toEqual({
+        email: 'owner@example.com',
+        name: undefined,
+        user_uuid: undefined,
+      });
+  });
+
 });
