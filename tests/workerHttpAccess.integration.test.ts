@@ -1002,6 +1002,84 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('keeps agency profile owner-only and invalidates prior identity attestation after edits', async () => {
+    const before = await testDatabase.prepare('SELECT identity_verified FROM agency_profile WHERE id=1')
+      .first<{identity_verified:number}>();
+    expect(before?.identity_verified).toBe(1);
+
+    const payload = {
+      display_name: 'Updated Sales HQ Studio',
+      legal_name: 'Sales HQ Test Agency (Updated)',
+      website_url: 'https://sales-hq.example.test',
+      business_email: 'CONTACT@SALES-HQ.EXAMPLE.TEST',
+      business_phone: '+923001234567',
+    };
+
+    const adminRead = await apiRequest('/agency/profile', {
+      token: await accessToken('admin-http@test.invalid'),
+    });
+    expect(adminRead.status).toBe(403);
+    expect(await adminRead.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const adminUpdate = await apiRequest('/agency/profile', {
+      method: 'PATCH',
+      token: await accessToken('admin-http@test.invalid'),
+      body: payload,
+    });
+    expect(adminUpdate.status).toBe(403);
+    expect(await adminUpdate.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const invalidWebsite = await apiRequest('/agency/profile', {
+      method: 'PATCH',
+      token: await accessToken('owner-http@test.invalid'),
+      body: { ...payload, website_url: 'https://user:password@sales-hq.example.test' },
+    });
+    expect(invalidWebsite.status).toBe(400);
+    expect(await invalidWebsite.json()).toMatchObject({ error: 'INVALID_WEBSITE_URL' });
+    const unchangedAfterInvalid = await testDatabase.prepare('SELECT identity_verified,legal_name FROM agency_profile WHERE id=1')
+      .first<{identity_verified:number;legal_name:string}>();
+    expect(unchangedAfterInvalid).toEqual({ identity_verified: 1, legal_name: 'Sales HQ Test Agency' });
+
+    const ownerUpdate = await apiRequest('/agency/profile', {
+      method: 'PATCH',
+      token: await accessToken('owner-http@test.invalid'),
+      body: payload,
+    });
+    expect(ownerUpdate.status).toBe(200);
+    const response = await ownerUpdate.json() as {
+      profile: {
+        display_name: string;
+        legal_name: string;
+        website_url: string;
+        business_email: string;
+        business_phone: string;
+        country_code: string;
+        timezone: string;
+        identity_verified: number;
+      };
+      note: string;
+    };
+    expect(response.profile).toMatchObject({
+      display_name: 'Updated Sales HQ Studio',
+      legal_name: 'Sales HQ Test Agency (Updated)',
+      website_url: 'https://sales-hq.example.test',
+      business_email: 'contact@sales-hq.example.test',
+      business_phone: '+923001234567',
+      country_code: 'PK',
+      timezone: 'Asia/Karachi',
+      identity_verified: 0,
+    });
+    expect(response.note).toContain('remains unverified');
+
+    const verificationGate = await apiRequest('/proposals', {
+      token: await accessToken('owner-http@test.invalid'),
+    });
+    expect(verificationGate.status).toBe(200);
+    const audit = await testDatabase.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='agency_profile_updated'")
+      .first<{count:number}>();
+    expect(audit?.count).toBe(1);
+  });
+
   it('records agency identity only after owner HTTPS evidence attestation and audits it once', async () => {
     await testDatabase.prepare("UPDATE agency_profile SET identity_verified=0,legal_name='Sales HQ Test Agency' WHERE id=1").run();
 
