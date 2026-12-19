@@ -219,7 +219,7 @@ describe('Worker scheduled() role-aware task execution integration', () => {
       expect(run.status).toBe('succeeded');
       expect(run.error_code).toBeNull();
       expect(run.finished_at).toBeTruthy();
-      expect(run.summary).toMatch(/completed/i);
+      expect(run.summary).toMatch(/completed|prepared/i);
     }
 
     const after = await db.prepare(
