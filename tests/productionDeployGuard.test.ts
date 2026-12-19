@@ -83,6 +83,31 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).not.toContain('/d1/database/$PRODUCTION_DATABASE_ID/export');
   });
 
+  it('preflights the exact Preview/Production rate-limit namespaces and budgets before dry run', () => {
+    expect(deployWorkflow).toContain('Verify Production rate-limit configuration before deploy');
+    expect(deployWorkflow).toContain("namespace: isPreview ? '91812001' : '91812002'");
+    expect(deployWorkflow).toContain("namespace: isPreview ? '91812003' : '91812004'");
+    expect(deployWorkflow).toContain('simple: { limit: 120, period: 60 }');
+    expect(deployWorkflow).toContain('simple: { limit: 300, period: 60 }');
+    expect(deployWorkflow.indexOf('Verify Production rate-limit configuration before deploy')).toBeLessThan(
+      deployWorkflow.indexOf('Validate deployment (dry run)'),
+    );
+  });
+
+  it('reads back the deployed Production Worker and verifies exact D1, Access and rate-limit bindings', () => {
+    expect(deployWorkflow).toContain('Verify deployed Production settings and rate-limit bindings through Cloudflare API');
+    expect(deployWorkflow).toContain('/workers/scripts/$WORKER_NAME/settings');
+    expect(deployWorkflow).toContain('.name == "APP_ENV" and .type == "plain_text" and .text == "production"');
+    expect(deployWorkflow).toContain('.name == "ACCESS_AUDIENCE" and .type == "plain_text" and .text == $audience');
+    expect(deployWorkflow).toContain('.name == "EDGE_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812002"');
+    expect(deployWorkflow).toContain('.name == "MEMBER_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812004"');
+    expect(deployWorkflow).toContain('.simple.limit == 120 and .simple.period == 60');
+    expect(deployWorkflow).toContain('.simple.limit == 300 and .simple.period == 60');
+    expect(deployWorkflow.indexOf('Deploy Worker')).toBeLessThan(
+      deployWorkflow.indexOf('Verify deployed Production settings and rate-limit bindings'),
+    );
+  });
+
   it('keeps production deployment behind a dry run and does not auto-apply D1 migrations', () => {
     expect(deployWorkflow).toContain('npx cf deploy --prebuilt --dry-run');
     expect(deployWorkflow).toContain('npx cf deploy --prebuilt');
