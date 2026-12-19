@@ -23,6 +23,16 @@ export default defineConfig(({ isPreview }) => ({
       ASSETS: bindings.assets(),
       APP_ENV: bindings.text(isPreview ? 'preview' : 'production'),
       ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_ACCESS_AUDIENCE : PRODUCTION_ACCESS_AUDIENCE),
+      // Approximate per-location ingress guard; separate namespaces isolate Preview and Production.
+      EDGE_RATE_LIMITER: bindings.rateLimit({
+        namespace: isPreview ? '91812001' : '91812002',
+        simple: { limit: 600, period: 60 },
+      }),
+      // Verified workspace identity gets a separate, higher-frequency member budget.
+      MEMBER_RATE_LIMITER: bindings.rateLimit({
+        namespace: isPreview ? '91812003' : '91812004',
+        simple: { limit: 300, period: 60 },
+      }),
     },
     assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
     observability: { enabled: true, logs: { enabled: true, headSamplingRate: 1, persist: true }, traces: { enabled: true, headSamplingRate: 0.1, persist: true } },
