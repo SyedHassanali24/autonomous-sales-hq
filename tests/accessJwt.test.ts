@@ -100,6 +100,25 @@ describe('Cloudflare Access JWT verification', () => {
     await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, jwksFetcher(unrelatedPair))).resolves.toBeNull();
   });
 
+  it('rejects a matching RSA JWK that is marked for encryption rather than signatures', async () => {
+    const issuer = 'https://key-use-check.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    const exported = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const fetcher = async () => new Response(JSON.stringify({
+      keys: [{ ...exported, kid: 'shared-kid', alg: 'RS256', use: 'enc', key_ops: ['verify'] }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+  });
+
+  it('returns null for malformed signature encoding instead of throwing', async () => {
+    const issuer = 'https://malformed-signature.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    const malformed = token.slice(0, token.lastIndexOf('.') + 1) + '%%%';
+    await expect(verifyCloudflareAccessJwt(malformed, { issuer, audience: 'app' }, jwksFetcher(pair))).resolves.toBeNull();
+  });
+
   it('does not reuse cached signing keys across Access issuers', async () => {
     const issuerA = 'https://org-a.example.cloudflareaccess.com';
     const issuerB = 'https://org-b.example.cloudflareaccess.com';
