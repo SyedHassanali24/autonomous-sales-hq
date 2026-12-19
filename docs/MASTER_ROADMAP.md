@@ -270,10 +270,10 @@ This is the newest roadmap status. Earlier dated snapshots remain history and ar
 
 ### Application candidate and verification
 
-- PR #30 remains open, Draft and unmerged. Current PR head: `e519d27a04cdb725af22e4914088b43ab79eb7f2`.
-- Exact latest application/test commit: `e519d27a04cdb725af22e4914088b43ab79eb7f2`.
-- Exact-head CI [#50463183315](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50463183315) passed: **64/64 test files, 404/404 tests**, TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests also remain green.
-- Latest regression coverage verifies concurrent payment verification creates exactly one Won sale/event/audit, concurrent proposal approval creates exactly one internal approval/event/audit, analytics/BEACON verified-revenue rules, task-monitor payload redaction, scheduler/agent-configuration role redaction, proposal-readiness read-only behavior, and actual Worker `scheduled()` lease recovery on isolated local D1. Lease tests include repeated simulated process crashes across three claims, bounded +5/+10-minute retry backoff, terminal retry exhaustion, a missing/NULL lease, the still-live lease boundary, and accurate retry-versus-exhausted agent-run summaries.
+- PR #30 remains open, Draft and unmerged. Current PR head: `ca28ab245a5c0697890d8d92816e4ec0f21aa763`.
+- Exact latest application/test commit: `ca28ab245a5c0697890d8d92816e4ec0f21aa763`.
+- Exact-head CI [#50463642576](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50463642576) passed: **65/65 test files, 405/405 tests**, TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests also remain green.
+- Latest regression coverage verifies concurrent payment verification creates exactly one Won sale/event/audit, concurrent proposal approval creates exactly one internal approval/event/audit, analytics/BEACON verified-revenue rules, task-monitor payload redaction, scheduler/agent-configuration role redaction, proposal-readiness read-only behavior, and actual Worker `scheduled()` execution/recovery on isolated local D1. Lease tests include repeated simulated process crashes across three claims, bounded +5/+10-minute retry backoff, terminal retry exhaustion, a missing/NULL lease, the still-live lease boundary and accurate retry-versus-exhausted run summaries. The scheduler execution test completes ORBIT and BEACON tasks with matching successful run histories and confirms no messages, deals, events or audit rows are added.
 - Ten seeded agent roles have bounded internal task handlers/readiness checks only. This is not a completed autonomous agent engine: ORBIT dependency orchestration, external SCOUT/LENS provider-backed research, automatic SIGNAL rescoring, ECHO sending and customer-contact automation remain gated/not enabled.
 
 ### Release safety and Preview status
@@ -289,4 +289,4 @@ The latest documented read-only Production sales snapshot is from 17 December 20
 
 Before a real quote or first-sale pilot, the owner must complete identity/legal-detail verification, tax classification advice for the actual service mix, exact scope/exclusions/capacity/pricing/payment/cancellation/support decisions and owner approval of the service/package. Then a real customer discovery conversation must take place, customer-confirmed needs and explicit proposal request evidence must be recorded, and any follow-up permission must be specific to channel/purpose. Current proposals are internal-only; approving a proposal does not send or deliver it to a customer. Customer acceptance and independently verified cleared payment remain separate later milestones.
 
-The 404 passing tests demonstrate code-path verification, not that the product is deployed, prospects have been contacted, customers have requested proposals, a sale has occurred, or agents are operational.
+The 405 passing tests demonstrate code-path verification, not that the product is deployed, prospects have been contacted, customers have requested proposals, a sale has occurred, or agents are operational.
