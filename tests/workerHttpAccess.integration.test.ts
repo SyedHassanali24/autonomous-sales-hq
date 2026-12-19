@@ -721,6 +721,82 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('records agency identity only after owner HTTPS evidence attestation and audits it once', async () => {
+    await testDatabase.prepare("UPDATE agency_profile SET identity_verified=0,legal_name='Sales HQ Test Agency' WHERE id=1").run();
+
+    const path = '/agency/profile/verify';
+    const payload = {
+      evidence_ref: 'https://www.srb.gos.pk/srb/acts-rules-amendments/',
+      legal_name_matches_document: true,
+      owner_authorized_to_attest: true,
+    };
+
+    const adminAttempt = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body: payload,
+    });
+    expect(adminAttempt.status).toBe(403);
+    expect(await adminAttempt.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const noEvidence = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: { legal_name_matches_document: true, owner_authorized_to_attest: true },
+    });
+    expect(noEvidence.status).toBe(400);
+    expect(await noEvidence.json()).toMatchObject({ error: 'AGENCY_IDENTITY_EVIDENCE_REQUIRED' });
+
+    const missingConfirmation = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: { ...payload, legal_name_matches_document: false },
+    });
+    expect(missingConfirmation.status).toBe(400);
+    expect(await missingConfirmation.json()).toMatchObject({ error: 'AGENCY_IDENTITY_EVIDENCE_REQUIRED' });
+
+    const verified = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: payload,
+    });
+    expect(verified.status).toBe(200);
+    const response = await verified.json() as {
+      profile: { legal_name: string; identity_verified: number };
+      note: string;
+    };
+    expect(response.profile).toMatchObject({
+      legal_name: 'Sales HQ Test Agency',
+      identity_verified: 1,
+    });
+    expect(response.note).toContain('not third-party certification');
+
+    const duplicate = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: payload,
+    });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ error: 'AGENCY_IDENTITY_ALREADY_ATTESTED' });
+
+    const db = testDatabase;
+    const evidence = await db.prepare("SELECT identity_verified,legal_name FROM agency_profile WHERE id=1")
+      .first<{identity_verified:number;legal_name:string}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='agency_identity_owner_attested'")
+      .first<{count:number}>();
+    const audit = await db.prepare("SELECT metadata_json FROM audit_log WHERE action='agency_identity_owner_attested'")
+      .first<{metadata_json:string}>();
+
+    expect(evidence).toEqual({ identity_verified: 1, legal_name: 'Sales HQ Test Agency' });
+    expect(audits?.count).toBe(1);
+    expect(JSON.parse(audit?.metadata_json || '{}')).toMatchObject({
+      evidence_ref: payload.evidence_ref,
+      legal_name_matches_document: true,
+      owner_authorized_to_attest: true,
+      verification_level: 'owner_attested_only',
+    });
+  });
+
   it('requires owner review and documented HTTPS terms before source automation is enabled', async () => {
     const manualBody = {
       name: 'Manual Public Directory',
