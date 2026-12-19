@@ -84,7 +84,7 @@ async function seedDatabase(): Promise<D1Database> {
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('disabled-http','disabled-http@test.invalid','Disabled Member','operator','disabled')"),
     env.DB.prepare("INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-http','HTTP Test Business','http test business','services','new')"),
     env.DB.prepare("INSERT INTO proposals(id,business_id,status,currency,total_minor) VALUES ('proposal-http','business-http','approved','PKR',4500000)"),
-    env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES ('agents_globally_paused','true')"),
+    env.DB.prepare("INSERT INTO workspace_settings(setting_key,value_json) VALUES ('agents_globally_paused','true') ON CONFLICT(setting_key) DO UPDATE SET value_json='true',updated_at=CURRENT_TIMESTAMP"),
   ]);
   return env.DB;
 }
