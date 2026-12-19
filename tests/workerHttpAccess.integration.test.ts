@@ -1175,6 +1175,23 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(operatorCreate.status).toBe(403);
     expect(await operatorCreate.json()).toMatchObject({ error: 'FORBIDDEN' });
 
+    const invalidPriceRange = await apiRequest('/services', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Invalid Price Range Service',
+        slug: 'invalid-price-range-service',
+        category: 'web',
+        price_min: 250000,
+        price_max: 100000,
+      },
+    });
+    expect(invalidPriceRange.status).toBe(400);
+    expect(await invalidPriceRange.json()).toMatchObject({ error: 'INVALID_PRICE_RANGE' });
+    const invalidServiceCount = await testDatabase.prepare("SELECT COUNT(*) AS count FROM services WHERE slug='invalid-price-range-service'")
+      .first<{count:number}>();
+    expect(invalidServiceCount?.count).toBe(0);
+
     const createdServiceResponse = await apiRequest('/services', {
       method: 'POST',
       token: adminToken,
@@ -1203,6 +1220,17 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(duplicateSlug.status).toBe(409);
     expect(await duplicateSlug.json()).toMatchObject({ error: 'SERVICE_SLUG_ALREADY_EXISTS' });
+
+    const invalidPriceEdit = await apiRequest('/services/' + createdService.id, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { price_min: 300000, price_max: 250000 },
+    });
+    expect(invalidPriceEdit.status).toBe(400);
+    expect(await invalidPriceEdit.json()).toMatchObject({ error: 'INVALID_PRICE_RANGE' });
+    const unchangedRange = await testDatabase.prepare('SELECT price_min,price_max FROM services WHERE id=?')
+      .bind(createdService.id).first<{price_min:number;price_max:number}>();
+    expect(unchangedRange).toEqual({ price_min: 100000, price_max: 250000 });
 
     const adminActivation = await apiRequest('/services/' + createdService.id, {
       method: 'PATCH',
