@@ -98,6 +98,12 @@ describe('integrated owner-reviewed release candidate', () => {
       expect(workflow).toContain('npm audit --audit-level=high');
       expect(workflow).not.toContain('npm install --no-audit --no-fund');
     }
+
+    expect(ci.indexOf('npm audit --audit-level=high')).toBeLessThan(ci.indexOf('npm run typecheck'));
+    expect(deployment.indexOf('npm audit --audit-level=high'))
+      .toBeLessThan(deployment.indexOf('npx cf deploy --prebuilt --dry-run'));
+    expect(previewWorkflow.indexOf('npm audit --audit-level=high'))
+      .toBeLessThan(previewWorkflow.indexOf('cf previews deploy --preview-name harbour-table-demo'));
   });
 
 });
