@@ -239,6 +239,36 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(audits?.count).toBe(0);
   });
 
+  it('prevents manual Proposal and Won stage changes without their evidence-backed workflows', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const proposalAttempt = await apiRequest('/crm/businesses/business-http', {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { pipeline_stage: 'proposal' },
+    });
+    expect(proposalAttempt.status).toBe(409);
+    expect(await proposalAttempt.json()).toMatchObject({ error: 'CUSTOMER_ACCEPTANCE_REQUIRED' });
+
+    const wonAttempt = await apiRequest('/crm/businesses/business-http', {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { pipeline_stage: 'won' },
+    });
+    expect(wonAttempt.status).toBe(409);
+    expect(await wonAttempt.json()).toMatchObject({ error: 'PAYMENT_VERIFICATION_REQUIRED' });
+
+    const db = await worker.getEnv().then((env) => env.DB);
+    const business = await db.prepare("SELECT pipeline_stage FROM businesses WHERE id='business-http'")
+      .first<{pipeline_stage:string}>();
+    const stageEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='stage_changed'")
+      .first<{count:number}>();
+    const businessAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='business_updated' AND entity_id='business-http'")
+      .first<{count:number}>();
+    expect(business?.pipeline_stage).toBe('new');
+    expect(stageEvents?.count).toBe(0);
+    expect(businessAudits?.count).toBe(0);
+  });
+
   it('records channel-specific permission and atomically audits owner grants and admin withdrawals', async () => {
     const ownerToken = await accessToken('owner-http@test.invalid');
     const permissionPath = '/crm/contacts/contact-http/permissions';
