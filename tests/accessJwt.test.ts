@@ -251,6 +251,52 @@ describe('Cloudflare Access JWT verification', () => {
     expect(signal?.aborted).toBe(false);
   });
 
+  it('keeps concurrent JWKS refreshes isolated by issuer', async () => {
+    const issuerA = 'https://jwks-parallel-a.example.cloudflareaccess.com';
+    const issuerB = 'https://jwks-parallel-b.example.cloudflareaccess.com';
+    const pairA = await keyPair();
+    const pairB = await keyPair();
+    const tokenA = await signedToken(issuerA, 'app-a', pairA);
+    const tokenB = await signedToken(issuerB, 'app-b', pairB);
+    let fetchCountA = 0;
+    let fetchCountB = 0;
+    const fetcherA: typeof fetch = async () => {
+      fetchCountA += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return jwksFetcher(pairA)();
+    };
+    const fetcherB: typeof fetch = async () => {
+      fetchCountB += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return jwksFetcher(pairB)();
+    };
+
+    const [resultA, resultB] = await Promise.all([
+      verifyCloudflareAccessJwt(tokenA, { issuer: issuerA, audience: 'app-a' }, fetcherA),
+      verifyCloudflareAccessJwt(tokenB, { issuer: issuerB, audience: 'app-b' }, fetcherB),
+    ]);
+    expect(resultA).not.toBeNull();
+    expect(resultB).not.toBeNull();
+    expect(fetchCountA).toBe(1);
+    expect(fetchCountB).toBe(1);
+  });
+
+  it('retries after a transient JWKS failure instead of retaining a rejected in-flight request', async () => {
+    const issuer = 'https://jwks-retry.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    let fetchCount = 0;
+    const fetcher: typeof fetch = async () => {
+      fetchCount += 1;
+      if (fetchCount === 1) return new Response('temporarily unavailable', { status: 503 });
+      return jwksFetcher(pair)();
+    };
+
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, fetcher)).resolves.not.toBeNull();
+    expect(fetchCount).toBe(2);
+  });
+
   it('returns null when the issuer JWKS endpoint is unavailable or malformed', async () => {
     const issuer = 'https://jwks-unavailable.example.cloudflareaccess.com';
     const pair = await keyPair();
