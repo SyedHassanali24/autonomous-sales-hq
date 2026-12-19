@@ -111,7 +111,9 @@ export async function verifyCloudflareAccessJwt(
       new TextEncoder().encode(parts[0] + '.' + parts[1]),
     );
     if (!valid) return null;
-    const userUuid = typeof payload.user_uuid === 'string' && payload.user_uuid.trim().length > 0
+    const userUuid = typeof payload.user_uuid === 'string' &&
+      payload.user_uuid.trim().length > 0 &&
+      payload.user_uuid.length <= 128
       ? payload.user_uuid
       : payload.sub;
     return { email: payload.email, name: payload.name, user_uuid: userUuid };
