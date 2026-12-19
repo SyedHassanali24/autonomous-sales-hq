@@ -2401,7 +2401,7 @@ describe('Worker HTTP Access and sale routes', () => {
         "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on) VALUES ('pulse-new-http','business-pulse-http','owner-http',?,'in_person','confirmed','high','Latest recorded need','Latest requested scope',0,'','Latest agreed next step',?)",
       ).bind(shiftedDate(-2), shiftedDate(2)),
       testDatabase.prepare(
-        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on) VALUES ('pulse-today-http','business-pulse-today-http','owner-http',?,'phone','confirmed','medium','Due today need','Due today scope',0,'','Agreed follow-up today',?)",
+        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on) VALUES ('pulse-today-http','business-pulse-today-http','owner-http',?,'phone_call','confirmed','medium','Due today need','Due today scope',0,'','Agreed follow-up today',?)",
       ).bind(shiftedDate(-1), today),
     ]);
 
