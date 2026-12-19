@@ -1604,6 +1604,249 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(after).toEqual(before);
   });
 
+  it('records a factual discovery atomically without automatically creating a proposal or sending a message', async () => {
+    const path = '/crm/businesses/business-http/discoveries';
+    const input = {
+      interaction_date: '2026-12-18',
+      interaction_type: 'in_person',
+      decision_maker_status: 'confirmed',
+      interest_level: 'high',
+      existing_digital_setup: 'Instagram page; no official website confirmed.',
+      confirmed_need: 'Manager says menu prices are often out of date online.',
+      requested_scope: 'Mobile-friendly menu and location page.',
+      timeline: 'Within one month',
+      budget_context: 'Not discussed',
+      proposal_requested: true,
+      proposal_request_evidence: 'Manager verbally asked for a written proposal during the meeting.',
+      next_step: 'Prepare a scope draft after verifying menu and branch details.',
+      follow_up_on: '2026-12-21',
+    };
+
+    const viewerAttempt = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('viewer-http@test.invalid'),
+      body: input,
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const invalidFutureDate = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { ...input, interaction_date: '2026-12-20' },
+    });
+    expect(invalidFutureDate.status).toBe(400);
+    expect(await invalidFutureDate.json()).toMatchObject({ error: 'INVALID_DISCOVERY_RECORD' });
+
+    const missingProposalEvidence = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { ...input, proposal_request_evidence: '' },
+    });
+    expect(missingProposalEvidence.status).toBe(400);
+    expect(await missingProposalEvidence.json()).toMatchObject({ error: 'INVALID_DISCOVERY_RECORD' });
+
+    const before = await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM discovery_records WHERE business_id='business-http') AS discoveries," +
+      "(SELECT COUNT(*) FROM proposals WHERE business_id='business-http') AS proposals," +
+      "(SELECT COUNT(*) FROM messages) AS messages," +
+      "(SELECT COUNT(*) FROM lead_events WHERE event_type='customer_discovery_recorded') AS events," +
+      "(SELECT COUNT(*) FROM audit_log WHERE action='customer_discovery_recorded') AS audits",
+    ).first<{discoveries:number;proposals:number;messages:number;events:number;audits:number}>();
+
+    const createdResponse = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: input,
+    });
+    expect(createdResponse.status).toBe(201);
+    const created = await createdResponse.json() as {
+      id: string;
+      business_id: string;
+      proposal_created: boolean;
+      message_sent: boolean;
+    };
+    expect(created).toMatchObject({
+      business_id: 'business-http',
+      proposal_created: false,
+      message_sent: false,
+    });
+
+    const after = await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM discovery_records WHERE business_id='business-http') AS discoveries," +
+      "(SELECT COUNT(*) FROM proposals WHERE business_id='business-http') AS proposals," +
+      "(SELECT COUNT(*) FROM messages) AS messages," +
+      "(SELECT COUNT(*) FROM lead_events WHERE event_type='customer_discovery_recorded') AS events," +
+      "(SELECT COUNT(*) FROM audit_log WHERE action='customer_discovery_recorded') AS audits",
+    ).first<{discoveries:number;proposals:number;messages:number;events:number;audits:number}>();
+    expect(after).toEqual({
+      discoveries: (before?.discoveries ?? 0) + 1,
+      proposals: before?.proposals ?? 0,
+      messages: before?.messages ?? 0,
+      events: (before?.events ?? 0) + 1,
+      audits: (before?.audits ?? 0) + 1,
+    });
+
+    const row = await testDatabase.prepare(
+      'SELECT recorded_by_member_id,proposal_requested,proposal_request_evidence,follow_up_on FROM discovery_records WHERE id=?',
+    ).bind(created.id).first<{recorded_by_member_id:string;proposal_requested:number;proposal_request_evidence:string;follow_up_on:string}>();
+    expect(row).toEqual({
+      recorded_by_member_id: 'operator-http',
+      proposal_requested: 1,
+      proposal_request_evidence: input.proposal_request_evidence,
+      follow_up_on: input.follow_up_on,
+    });
+  });
+
+  it('keeps newly captured source evidence unverified until one Owner review is atomically recorded', async () => {
+    const createPath = '/crm/businesses/business-http/sources';
+    const input = {
+      source_name: 'Official Business Contact Page',
+      collection_method: 'permitted_public_page',
+      source_url: 'https://business.example.test/about',
+      evidence_summary: 'Official business website lists the contact page and branch information.',
+    };
+
+    const viewerCapture = await apiRequest(createPath, {
+      method: 'POST',
+      token: await accessToken('viewer-http@test.invalid'),
+      body: input,
+    });
+    expect(viewerCapture.status).toBe(403);
+    expect(await viewerCapture.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const captured = await apiRequest(createPath, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: input,
+    });
+    expect(captured.status).toBe(201);
+    const source = await captured.json() as { id: string; status: string };
+    expect(source.status).toBe('unverified');
+
+    const db = testDatabase;
+    const beforeReview = await db.prepare('SELECT status,source_url,collection_method FROM sources WHERE id=?')
+      .bind(source.id).first<{status:string;source_url:string;collection_method:string}>();
+    expect(beforeReview).toEqual({
+      status: 'unverified',
+      source_url: input.source_url,
+      collection_method: input.collection_method,
+    });
+
+    const path = '/crm/businesses/business-http/sources/' + source.id + '/review';
+    const reviewBody = {
+      status: 'verified',
+      review_note: 'Owner checked the source and confirmed it supports this specific fact.',
+    };
+    const adminReview = await apiRequest(path, {
+      method: 'PATCH',
+      token: await accessToken('admin-http@test.invalid'),
+      body: reviewBody,
+    });
+    expect(adminReview.status).toBe(403);
+    expect(await adminReview.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const invalidReview = await apiRequest(path, {
+      method: 'PATCH',
+      token: await accessToken('owner-http@test.invalid'),
+      body: { ...reviewBody, review_note: 'ok' },
+    });
+    expect(invalidReview.status).toBe(400);
+    expect(await invalidReview.json()).toMatchObject({ error: 'INVALID_SOURCE_REVIEW' });
+
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const [first, second] = await Promise.all([
+      apiRequest(path, { method: 'PATCH', token: ownerToken, body: reviewBody }),
+      apiRequest(path, { method: 'PATCH', token: ownerToken, body: reviewBody }),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const verified = await db.prepare('SELECT status,evidence_summary FROM sources WHERE id=?')
+      .bind(source.id).first<{status:string;evidence_summary:string}>();
+    expect(verified).toEqual({ status: 'verified', evidence_summary: input.evidence_summary });
+
+    const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='source_reviewed' AND business_id='business-http'")
+      .first<{count:number}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_reviewed' AND entity_id=?")
+      .bind(source.id).first<{count:number}>();
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+  });
+
+  it('requires five evidence-backed factors before scoring a lead and never grants contact permission', async () => {
+    const path = '/crm/businesses/business-http/score';
+    const payload = {
+      needFit: 100,
+      businessPotential: 80,
+      digitalGap: 70,
+      contactability: 60,
+      marketFit: 90,
+      evidence: {
+        needFit: 'Customer explicitly described a website and menu need.',
+        businessPotential: 'Three branch locations are listed by the business.',
+        digitalGap: 'Official site has no mobile menu page.',
+        contactability: 'Business contact form is published online.',
+        marketFit: 'Independent restaurant in Karachi fits the stated service niche.',
+      },
+    };
+
+    const viewerAttempt = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('viewer-http@test.invalid'),
+      body: payload,
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const invalidEvidence = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { ...payload, evidence: { ...payload.evidence, marketFit: 'unknown' } },
+    });
+    expect(invalidEvidence.status).toBe(400);
+    expect(await invalidEvidence.json()).toMatchObject({ error: 'EVIDENCE_REQUIRED_FOR_EACH_SCORE_FACTOR' });
+
+    const invalidFactor = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { ...payload, contactability: 101 },
+    });
+    expect(invalidFactor.status).toBe(400);
+    expect(await invalidFactor.json()).toMatchObject({ error: 'ALL_SCORE_FACTORS_MUST_BE_NUMBERS_FROM_0_TO_100' });
+
+    const before = await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM lead_scores WHERE business_id='business-http') AS scores," +
+      "(SELECT COUNT(*) FROM lead_events WHERE event_type='lead_scored' AND business_id='business-http') AS events," +
+      "(SELECT COUNT(*) FROM audit_log WHERE action='lead_scored' AND entity_id='business-http') AS audits," +
+      "(SELECT COUNT(*) FROM contact_permissions WHERE contact_id='contact-http') AS permissions",
+    ).first<{scores:number;events:number;audits:number;permissions:number}>();
+
+    const created = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: payload,
+    });
+    expect(created.status).toBe(201);
+    const result = await created.json() as { score:number;priority:string;explanation:string };
+    expect(result).toMatchObject({ score:82,priority:'high' });
+    expect(result.explanation).toContain('Contactability is not marketing consent');
+
+    const after = await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM lead_scores WHERE business_id='business-http') AS scores," +
+      "(SELECT COUNT(*) FROM lead_events WHERE event_type='lead_scored' AND business_id='business-http') AS events," +
+      "(SELECT COUNT(*) FROM audit_log WHERE action='lead_scored' AND entity_id='business-http') AS audits," +
+      "(SELECT COUNT(*) FROM contact_permissions WHERE contact_id='contact-http') AS permissions",
+    ).first<{scores:number;events:number;audits:number;permissions:number}>();
+    expect(after).toEqual({
+      scores:(before?.scores??0)+1,
+      events:(before?.events??0)+1,
+      audits:(before?.audits??0)+1,
+      permissions:before?.permissions??0,
+    });
+    const business = await testDatabase.prepare('SELECT priority FROM businesses WHERE id=?')
+      .bind('business-http').first<{priority:string}>();
+    expect(business?.priority).toBe('high');
+  });
+
   it('redacts payment and consent evidence by CRM role on business detail reads', async () => {
     await testDatabase.batch([
       testDatabase.prepare(
