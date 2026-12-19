@@ -7,6 +7,7 @@ const app = read('../src/client/App.tsx');
 const preview = read('../cloudflare.config.ts');
 const deployment = read('../.github/workflows/deploy.yml');
 const ci = read('../.github/workflows/ci.yml');
+const vitestConfig = read('../vitest.config.ts');
 const previewWorkflow = read('../.github/workflows/preview-harbour-table.yml');
 const demo = read('../src/client/HarbourTableDemo.tsx');
 
@@ -92,6 +93,7 @@ describe('integrated owner-reviewed release candidate', () => {
     expect(packageLock.lockfileVersion).toBe(3);
     expect(packageLock.packages[''].devDependencies.vitest).toBe(packageJson.devDependencies.vitest);
     expect(packageLock.packages['node_modules/vitest'].version).toBe('5.1.2');
+    expect(vitestConfig).toContain('maxWorkers: 4');
 
     for (const workflow of [ci, previewWorkflow, deployment]) {
       expect(workflow).toContain('npm ci --no-audit --no-fund');
