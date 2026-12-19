@@ -1128,6 +1128,7 @@ api.patch('/crm/businesses/:id/sources/:sourceId/review', async (c) => {
   if (!source) return c.json({ error: 'SOURCE_NOT_FOUND' }, 404);
   const body = await readJsonObject(c.req.raw);
   if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  if (body.status === source.status) return c.json({ error: 'SOURCE_REVIEW_ALREADY_RECORDED' }, 409);
   const review = validateSourceReview({status:body.status,review_note:body.review_note,evidence_summary:source.evidence_summary});
   if (!review) return c.json({ error: 'INVALID_SOURCE_REVIEW', message: 'Choose verified or rejected, write a review note of at least 12 characters, and provide a specific evidence summary of at least 20 characters before marking verified.' }, 400);
   const reviewWrites = await c.env.DB.batch([
