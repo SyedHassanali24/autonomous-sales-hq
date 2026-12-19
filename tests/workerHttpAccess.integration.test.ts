@@ -1026,13 +1026,15 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(channelMismatch.status).toBe(400);
     expect(await channelMismatch.json()).toMatchObject({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' });
 
-    const granted = await apiRequest(permissionPath, { method: 'POST', token: ownerToken, body: permissionBody });
-    expect(granted.status).toBe(201);
+    const [grantOne, grantTwo] = await Promise.all([
+      apiRequest(permissionPath, { method: 'POST', token: ownerToken, body: permissionBody }),
+      apiRequest(permissionPath, { method: 'POST', token: ownerToken, body: permissionBody }),
+    ]);
+    expect([grantOne.status, grantTwo.status].sort()).toEqual([201, 409]);
+    const granted = grantOne.status === 201 ? grantOne : grantTwo;
+    const duplicate = grantOne.status === 409 ? grantOne : grantTwo;
     const record = await granted.json() as { id: string; status: string };
     expect(record.status).toBe('granted');
-
-    const duplicate = await apiRequest(permissionPath, { method: 'POST', token: ownerToken, body: permissionBody });
-    expect(duplicate.status).toBe(409);
     expect(await duplicate.json()).toMatchObject({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED' });
 
     const withdrawalPath = permissionPath + '/' + record.id + '/withdraw';
@@ -1044,20 +1046,15 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(viewerWithdrawal.status).toBe(403);
     expect(await viewerWithdrawal.json()).toMatchObject({ error: 'FORBIDDEN' });
 
-    const adminWithdrawal = await apiRequest(withdrawalPath, {
-      method: 'PATCH',
-      token: await accessToken('admin-http@test.invalid'),
-      body: {},
-    });
-    expect(adminWithdrawal.status).toBe(200);
+    const adminToken = await accessToken('admin-http@test.invalid');
+    const [withdrawOne, withdrawTwo] = await Promise.all([
+      apiRequest(withdrawalPath, { method: 'PATCH', token: adminToken, body: {} }),
+      apiRequest(withdrawalPath, { method: 'PATCH', token: adminToken, body: {} }),
+    ]);
+    expect([withdrawOne.status, withdrawTwo.status].sort()).toEqual([200, 409]);
+    const adminWithdrawal = withdrawOne.status === 200 ? withdrawOne : withdrawTwo;
+    const repeatedWithdrawal = withdrawOne.status === 409 ? withdrawOne : withdrawTwo;
     expect(await adminWithdrawal.json()).toMatchObject({ success: true });
-
-    const repeatedWithdrawal = await apiRequest(withdrawalPath, {
-      method: 'PATCH',
-      token: await accessToken('admin-http@test.invalid'),
-      body: {},
-    });
-    expect(repeatedWithdrawal.status).toBe(409);
     expect(await repeatedWithdrawal.json()).toMatchObject({ error: 'PERMISSION_ALREADY_WITHDRAWN' });
 
     const db = testDatabase;
