@@ -195,6 +195,24 @@ describe('Cloudflare Access JWT verification', () => {
     await expect(verifyCloudflareAccessJwt(tokenA, { issuer: issuerA, audience: 'app-a' }, jwksFetcher(pairA))).resolves.not.toBeNull();
     await expect(verifyCloudflareAccessJwt(tokenB, { issuer: issuerB, audience: 'app-b' }, jwksFetcher(pairB))).resolves.not.toBeNull();
   });
+  it('shares one in-flight JWKS refresh across concurrent Access verifications', async () => {
+    const issuer = 'https://jwks-concurrent.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'app', pair);
+    let fetchCount = 0;
+    const fetcher: typeof fetch = async () => {
+      fetchCount += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return jwksFetcher(pair)();
+    };
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, fetcher)),
+    );
+    expect(results.every((result) => result !== null)).toBe(true);
+    expect(fetchCount).toBe(1);
+  });
+
   it('bounds JWKS response size and signing-key count', async () => {
     const issuer = 'https://jwks-bounds.example.cloudflareaccess.com';
     const pair = await keyPair();
