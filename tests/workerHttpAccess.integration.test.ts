@@ -2322,4 +2322,148 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(events?.count).toBe(1);
     expect(audits?.count).toBe(1);
   });
+
+  it('serves CLOSER summaries only to CRM roles and fails closed when discovery is absent', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const summary = await apiRequest('/crm/businesses/business-http/closer-summary', { token: ownerToken });
+    expect(summary.status).toBe(200);
+    expect(await summary.json()).toMatchObject({
+      business: { id: 'business-http', name: 'HTTP Test Business' },
+      summary: {
+        basis: 'recorded_customer_discovery',
+        interaction_date: '2026-12-19',
+        qualification: 'discovery_recorded',
+        recorded_facts: {
+          decision_maker_status: 'confirmed',
+          interest_level: 'high',
+          proposal_requested: true,
+          proposal_request_evidence: 'Customer explicitly requested written proposal during owner meeting.',
+        },
+        limitations: expect.arrayContaining([
+          'Internal guidance only; it does not contact customers, create tasks, send messages or create proposals.',
+          'A proposal request is not general marketing consent.',
+        ]),
+      },
+    });
+
+    for (const role of ['admin', 'operator']) {
+      const allowed = await apiRequest('/crm/businesses/business-http/closer-summary', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(allowed.status, role).toBe(200);
+    }
+    const forbidden = await apiRequest('/crm/businesses/business-http/closer-summary', {
+      token: await accessToken('viewer-http@test.invalid'),
+    });
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    await testDatabase.prepare(
+      "INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-no-discovery-http','No Discovery Business','no discovery business','services','new')",
+    ).run();
+    const missing = await apiRequest('/crm/businesses/business-no-discovery-http/closer-summary', {
+      token: ownerToken,
+    });
+    expect(missing.status).toBe(409);
+    expect(await missing.json()).toMatchObject({ error: 'DISCOVERY_REQUIRED' });
+
+    const events = await testDatabase.prepare('SELECT COUNT(*) AS count FROM lead_events')
+      .first<{count:number}>();
+    const audits = await testDatabase.prepare('SELECT COUNT(*) AS count FROM audit_log')
+      .first<{count:number}>();
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(0);
+  });
+
+  it('serves PULSE reminders by role using only the latest discovery per business and performs no writes', async () => {
+    const todayParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date());
+    const today = todayParts.find(part => part.type === 'year')!.value + '-' +
+      todayParts.find(part => part.type === 'month')!.value + '-' +
+      todayParts.find(part => part.type === 'day')!.value;
+    const shiftedDate = (days: number) => {
+      const date = new Date(today + 'T00:00:00.000Z');
+      date.setUTCDate(date.getUTCDate() + days);
+      return date.toISOString().slice(0, 10);
+    };
+
+    await testDatabase.prepare("UPDATE discovery_records SET follow_up_on=? WHERE id='discovery-http'")
+      .bind(shiftedDate(-1)).run();
+    await testDatabase.prepare(
+      "INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-pulse-http','Pulse Latest Discovery','pulse latest discovery','services','new'),('business-pulse-today-http','Pulse Due Today','pulse due today','services','new')",
+    ).run();
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on) VALUES ('pulse-old-http','business-pulse-http','owner-http',?,'in_person','confirmed','medium','Older recorded need','Older scope',0,'','Older next step',?)",
+      ).bind(shiftedDate(-3), shiftedDate(7)),
+      testDatabase.prepare(
+        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on) VALUES ('pulse-new-http','business-pulse-http','owner-http',?,'in_person','confirmed','high','Latest recorded need','Latest requested scope',0,'','Latest agreed next step',?)",
+      ).bind(shiftedDate(-2), shiftedDate(2)),
+      testDatabase.prepare(
+        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on) VALUES ('pulse-today-http','business-pulse-today-http','owner-http',?,'phone','confirmed','medium','Due today need','Due today scope',0,'','Agreed follow-up today',?)",
+      ).bind(shiftedDate(-1), today),
+    ]);
+
+    const beforeEvents = await testDatabase.prepare('SELECT COUNT(*) AS count FROM lead_events')
+      .first<{count:number}>();
+    const beforeAudits = await testDatabase.prepare('SELECT COUNT(*) AS count FROM audit_log')
+      .first<{count:number}>();
+
+    for (const role of ['owner', 'admin', 'operator']) {
+      const response = await apiRequest('/agents/pulse/reminders', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(response.status, role).toBe(200);
+      const body = await response.json() as {
+        report: {
+          as_of: string;
+          total: number;
+          overdue: number;
+          due_today: number;
+          upcoming: number;
+          reminders: Array<{discovery_record_id:string;business_id:string;status:string}>;
+          notes: string[];
+        };
+      };
+      expect(body.report.as_of).toBe(today);
+      expect(body.report.total).toBe(3);
+      expect(body.report.overdue).toBe(1);
+      expect(body.report.due_today).toBe(1);
+      expect(body.report.upcoming).toBe(1);
+      expect(body.report.reminders).toContainEqual(expect.objectContaining({
+        discovery_record_id: 'discovery-http',
+        business_id: 'business-http',
+        status: 'overdue',
+      }));
+      expect(body.report.reminders).toContainEqual(expect.objectContaining({
+        discovery_record_id: 'pulse-new-http',
+        business_id: 'business-pulse-http',
+        status: 'upcoming',
+      }));
+      expect(body.report.reminders).toContainEqual(expect.objectContaining({
+        discovery_record_id: 'pulse-today-http',
+        business_id: 'business-pulse-today-http',
+        status: 'due_today',
+      }));
+      expect(body.report.reminders.some(item => item.discovery_record_id === 'pulse-old-http')).toBe(false);
+      expect(body.report.notes).toContain(
+        'This report creates no additional reminder or task and no customer is contacted or notified.',
+      );
+    }
+
+    const forbidden = await apiRequest('/agents/pulse/reminders', {
+      token: await accessToken('viewer-http@test.invalid'),
+    });
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const afterEvents = await testDatabase.prepare('SELECT COUNT(*) AS count FROM lead_events')
+      .first<{count:number}>();
+    const afterAudits = await testDatabase.prepare('SELECT COUNT(*) AS count FROM audit_log')
+      .first<{count:number}>();
+    expect(afterEvents?.count).toBe(beforeEvents?.count);
+    expect(afterAudits?.count).toBe(beforeAudits?.count);
+  });
+
 });
