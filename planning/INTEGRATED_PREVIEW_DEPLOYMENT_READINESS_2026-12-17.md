@@ -341,3 +341,14 @@ No branch was rebased or updated, no PR merged/closed, no workflow dispatched, n
 - Service-package creation now rejects malformed scope arrays/items, non-integer/negative delivery-day values, inverted delivery windows and unsupported currencies before any D1 insert/audit.
 - The HTTP/D1 integration test verifies these invalid requests return 400 and create no service/package row.
 - PR #30 remains Draft/open/unmerged; this work is candidate-branch-only. No deployment, remote D1 write, agent activation or customer outreach occurred.
+
+## Discovery, source review and lead scoring HTTP/D1 verification — 19 December 2026
+
+- Exact application/test commit: `f7b27049f1ada66d198e6e8ac600245e3bc25db6`.
+- Exact-head CI: [run #50453442045](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50453442045) passed.
+- Results: **63/63 test files and 387/387 tests passed**, including **31/31 Worker HTTP integration tests**; typecheck and Worker build passed.
+- Discovery: operator can record an interaction; invalid/future dates and missing proposal-request evidence are rejected. A valid discovery only writes the discovery/event/audit records; no proposal or message is created.
+- Source evidence: operator capture creates an `unverified` source. Viewer capture is denied; only Owner may review it. Concurrent review retries and later repeated identical reviews cannot create duplicate review events/audits.
+- Lead scoring: every factor must be numeric 0–100 and all five evidence notes must be present. Invalid requests make no writes. A successful score writes the score, priority, event and audit, while creating no contact permission; contactability is explicitly not marketing consent.
+- Source review race identified and fixed: an identical review status now returns `SOURCE_REVIEW_ALREADY_RECORDED` before any new audit/event write; the SQL update still checks the prior status to protect concurrent changes.
+- PR #30 remains Draft/open/unmerged and this candidate has not been deployed. No remote D1 write, Production/Preview deployment, agent activation or customer outreach occurred.
