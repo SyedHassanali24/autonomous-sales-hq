@@ -100,6 +100,7 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain('.name == "APP_ENV" and .type == "plain_text" and .text == "production"');
     expect(deployWorkflow).toContain('.name == "ACCESS_AUDIENCE" and .type == "plain_text" and .text == $audience');
     expect(deployWorkflow).toContain('.name == "EDGE_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812002"');
+    expect(deployWorkflow).toContain('([.result.bindings[]? | .name] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"]');
     expect(deployWorkflow).toContain('.name == "MEMBER_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812004"');
     expect(deployWorkflow).toContain('.simple.limit == 120 and .simple.period == 60');
     expect(deployWorkflow).toContain('.simple.limit == 300 and .simple.period == 60');
