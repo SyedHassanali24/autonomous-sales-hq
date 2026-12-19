@@ -64,20 +64,32 @@ export async function verifyCloudflareAccessJwt(
     typeof payload.email !== 'string'
   ) return null;
 
-  const jwk = (await getAccessJwks(issuer, fetcher)).find((key) => key.kid === header.kid && (!key.alg || key.alg === 'RS256'));
+  const jwk = (await getAccessJwks(issuer, fetcher)).find((key) =>
+    key.kid === header.kid &&
+    key.kty === 'RSA' &&
+    (!key.alg || key.alg === 'RS256') &&
+    (!key.use || key.use === 'sig') &&
+    (!key.key_ops || key.key_ops.includes('verify'))
+  );
   if (!jwk) return null;
-  const publicKey = await crypto.subtle.importKey(
-    'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
-  );
-  const signatureBytes = decodeBase64Url(parts[2]);
-  const signatureBuffer = new ArrayBuffer(signatureBytes.byteLength);
-  new Uint8Array(signatureBuffer).set(signatureBytes);
-  const valid = await crypto.subtle.verify(
-    'RSASSA-PKCS1-v1_5',
-    publicKey,
-    signatureBuffer,
-    new TextEncoder().encode(parts[0] + '.' + parts[1]),
-  );
-  if (!valid) return null;
-  return { email: payload.email, name: payload.name, user_uuid: payload.user_uuid };
+
+  try {
+    const publicKey = await crypto.subtle.importKey(
+      'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
+    );
+    const signatureBytes = decodeBase64Url(parts[2]);
+    const signatureBuffer = new ArrayBuffer(signatureBytes.byteLength);
+    new Uint8Array(signatureBuffer).set(signatureBytes);
+    const valid = await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5',
+      publicKey,
+      signatureBuffer,
+      new TextEncoder().encode(parts[0] + '.' + parts[1]),
+    );
+    if (!valid) return null;
+    return { email: payload.email, name: payload.name, user_uuid: payload.user_uuid };
+  } catch {
+    // Invalid JWK material or malformed signature bytes are an invalid token, not an auth outage.
+    return null;
+  }
 }
