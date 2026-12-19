@@ -1628,7 +1628,7 @@ api.post('/crm/businesses/:id/deals', async (c) => {
   // The deal value and currency are read from the approved proposal, never the client request.
   const acceptanceWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) SELECT ?,p.business_id,p.id,'pending_payment',p.total_minor,p.currency,?,'unverified',CURRENT_TIMESTAMP FROM proposals p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=? AND p.status='approved' AND p.total_minor=? AND p.currency=? AND (p.valid_until IS NULL OR p.valid_until >= date('now','+5 hours')) AND b.pipeline_stage NOT IN ('won','lost','suppressed') AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id AND d.status IN ('pending_payment','won'))",
+      "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) SELECT ?,p.business_id,p.id,'pending_payment',p.total_minor,p.currency,?,'unverified',CURRENT_TIMESTAMP FROM proposals p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=? AND p.status='approved' AND p.total_minor=? AND p.currency=? AND (p.valid_until IS NULL OR p.valid_until >= date('now','+5 hours')) AND b.pipeline_stage NOT IN ('won','lost','suppressed') AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id)",
     ).bind(id,body.customer_acceptance_ref.trim(),proposal.id,businessId,proposal.total_minor,proposal.currency),
     c.env.DB.prepare(
       "UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0",
