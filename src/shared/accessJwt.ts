@@ -3,6 +3,7 @@ type AccessJwtPayload = { iss?: string; aud?: string | string[]; exp?: number; n
 type AccessJwk = JsonWebKey & { kid?: string; alg?: string; use?: string };
 type AccessJwtConfig = { issuer: string; audience: string };
 let accessJwksCache: { issuer: string; expiresAt: number; keys: AccessJwk[] } | null = null;
+const accessJwksInFlight = new Map<string, Promise<AccessJwk[]>>();
 
 const ACCESS_JWKS_TIMEOUT_MS = 5_000;
 const ACCESS_JWKS_MAX_BYTES = 64 * 1024;
@@ -18,9 +19,7 @@ function decodeJwtPart<T>(value: string): T {
   return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as T;
 }
 
-async function getAccessJwks(issuer: string, fetcher: typeof fetch): Promise<AccessJwk[]> {
-  if (accessJwksCache && accessJwksCache.issuer === issuer && accessJwksCache.expiresAt > Date.now()) return accessJwksCache.keys;
-
+async function fetchAccessJwks(issuer: string, fetcher: typeof fetch): Promise<AccessJwk[]> {
   const response = await fetcher(issuer + '/cdn-cgi/access/certs', {
     headers: { accept: 'application/json' },
     signal: AbortSignal.timeout(ACCESS_JWKS_TIMEOUT_MS),
@@ -66,9 +65,26 @@ async function getAccessJwks(issuer: string, fetcher: typeof fetch): Promise<Acc
     throw new Error('ACCESS_JWKS_INVALID');
   }
 
-  const keys = body.keys as AccessJwk[];
-  accessJwksCache = { issuer, keys, expiresAt: Date.now() + 5 * 60 * 1000 };
-  return keys;
+  return body.keys as AccessJwk[];
+}
+
+async function getAccessJwks(issuer: string, fetcher: typeof fetch): Promise<AccessJwk[]> {
+  if (accessJwksCache && accessJwksCache.issuer === issuer && accessJwksCache.expiresAt > Date.now()) {
+    return accessJwksCache.keys;
+  }
+
+  const currentRequest = accessJwksInFlight.get(issuer);
+  if (currentRequest) return currentRequest;
+
+  const pending = fetchAccessJwks(issuer, fetcher);
+  accessJwksInFlight.set(issuer, pending);
+  try {
+    const keys = await pending;
+    accessJwksCache = { issuer, keys, expiresAt: Date.now() + 5 * 60 * 1000 };
+    return keys;
+  } finally {
+    if (accessJwksInFlight.get(issuer) === pending) accessJwksInFlight.delete(issuer);
+  }
 }
 function normalizeAccessIssuer(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 512) return null;
