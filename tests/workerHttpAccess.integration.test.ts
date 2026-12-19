@@ -586,6 +586,38 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(result.note).toContain('No message was sent; contact permissions remain unknown.');
 
+    const viewerImportList = await apiRequest('/crm/imports', {
+      token: await accessToken('viewer-http@test.invalid'),
+    });
+    expect(viewerImportList.status).toBe(403);
+    expect(await viewerImportList.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const ownerImportList = await apiRequest('/crm/imports', {
+      token: await accessToken('owner-http@test.invalid'),
+    });
+    expect(ownerImportList.status).toBe(200);
+    const importListBody = await ownerImportList.json() as { imports: Array<{ id: string; created_rows: number; duplicate_rows: number; invalid_rows: number }> };
+    expect(importListBody.imports).toContainEqual(expect.objectContaining({
+      id: result.id,
+      created_rows: 2,
+      duplicate_rows: 1,
+      invalid_rows: 1,
+    }));
+
+    const tooManyRows = await apiRequest('/crm/import/manual', {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        file_name: 'too-many.csv',
+        rows: Array.from({ length: 16 }, (_, index) => ({
+          name: 'Imported Business ' + index,
+          industry: 'Restaurant',
+        })),
+      },
+    });
+    expect(tooManyRows.status).toBe(400);
+    expect(await tooManyRows.json()).toMatchObject({ error: 'CSV_ROWS_MUST_BE_BETWEEN_1_AND_15' });
+
     const db = testDatabase;
     const batch = await db.prepare('SELECT file_name,source_description,total_rows,created_rows,duplicate_rows,invalid_rows,imported_by_member_id FROM lead_import_batches WHERE id=?')
       .bind(result.id).first<{file_name:string;source_description:string;total_rows:number;created_rows:number;duplicate_rows:number;invalid_rows:number;imported_by_member_id:string}>();
