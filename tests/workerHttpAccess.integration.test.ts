@@ -265,13 +265,24 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(adminAttempt.status).toBe(403);
     expect(await adminAttempt.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
 
-    const created = await apiRequest('/proposals', {
+    const database = await worker.getEnv().then((env) => env.DB);
+    await database.prepare('UPDATE agency_profile SET identity_verified=0 WHERE id=1').run();
+    const unverifiedAgencyAttempt = await apiRequest('/proposals', {
       method: 'POST',
       token: ownerToken,
       body: draftBody,
     });
-    expect(created.status).toBe(201);
-    const createdBody = await created.json() as { id: string; status: string; internal_only: boolean; message_sent: boolean; customer_notified: boolean };
+    expect(unverifiedAgencyAttempt.status).toBe(409);
+    expect(await unverifiedAgencyAttempt.json()).toMatchObject({ error: 'AGENCY_IDENTITY_OWNER_ATTESTATION_REQUIRED' });
+    await database.prepare('UPDATE agency_profile SET identity_verified=1 WHERE id=1').run();
+
+    const [created, competingCreate] = await Promise.all([
+      apiRequest('/proposals', { method: 'POST', token: ownerToken, body: draftBody }),
+      apiRequest('/proposals', { method: 'POST', token: ownerToken, body: draftBody }),
+    ]);
+    expect([created.status, competingCreate.status].sort()).toEqual([201, 409]);
+    const successfulCreate = created.status === 201 ? created : competingCreate;
+    const createdBody = await successfulCreate.json() as { id: string; status: string; internal_only: boolean; message_sent: boolean; customer_notified: boolean };
     expect(createdBody).toMatchObject({
       status: 'draft',
       internal_only: true,
@@ -284,6 +295,19 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await duplicate.json()).toMatchObject({ error: 'PROPOSAL_ALREADY_EXISTS_FOR_DISCOVERY' });
 
     const approvePath = '/proposals/' + createdBody.id + '/approve';
+    const adminApproval = await apiRequest(approvePath, {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body: {
+        approval_note: 'Reviewed scope, exclusions, capacity and payment terms.',
+        tax_treatment_note: 'SRB written classification advice reviewed on 2026-12-18; treatment recorded for exact scope and supply period.',
+        tax_evidence_ref: 'https://www.srb.gos.pk/srb/acts-rules-amendments/',
+        tax_evidence_reviewed: true,
+      },
+    });
+    expect(adminApproval.status).toBe(403);
+    expect(await adminApproval.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
     const incompleteTaxReview = await apiRequest(approvePath, {
       method: 'POST',
       token: ownerToken,
