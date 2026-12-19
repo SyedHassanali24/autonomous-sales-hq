@@ -721,6 +721,76 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('redacts payment and consent evidence by CRM role on business detail reads', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,paid_at,customer_acceptance_ref,payment_evidence_ref,verification_status,verified_by_member_id,verified_at,created_at) VALUES ('deal-private-http','business-http','proposal-http','won',4500000,'PKR','2026-12-19T05:00:00.000Z','customer-email-acceptance-evidence-ref','bank-transfer-owner-evidence-reference','verified','owner-http',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('permission-private-http','contact-http','email','customer_requested_service_response','private-customer-consent-evidence-ref','granted')",
+      ),
+    ]);
+
+    const ownerResponse = await apiRequest('/crm/businesses/business-http', {
+      token: await accessToken('owner-http@test.invalid'),
+    });
+    expect(ownerResponse.status).toBe(200);
+    const ownerData = await ownerResponse.json() as {
+      deals: Array<Record<string, unknown>>;
+      permissions: Array<Record<string, unknown>>;
+    };
+    expect(ownerData.deals).toContainEqual(expect.objectContaining({
+      id: 'deal-private-http',
+      customer_acceptance_ref: 'customer-email-acceptance-evidence-ref',
+      payment_evidence_ref: 'bank-transfer-owner-evidence-reference',
+      verified_by_member_id: 'owner-http',
+    }));
+    expect(ownerData.permissions).toContainEqual(expect.objectContaining({
+      id: 'permission-private-http',
+      evidence_ref: 'private-customer-consent-evidence-ref',
+    }));
+
+    const adminResponse = await apiRequest('/crm/businesses/business-http', {
+      token: await accessToken('admin-http@test.invalid'),
+    });
+    expect(adminResponse.status).toBe(200);
+    const adminData = await adminResponse.json() as {
+      deals: Array<Record<string, unknown>>;
+      permissions: Array<Record<string, unknown>>;
+    };
+    const adminDeal = adminData.deals.find(item => item.id === 'deal-private-http');
+    expect(adminDeal).toMatchObject({
+      status: 'won',
+      value_minor: 4500000,
+      verification_status: 'verified',
+    });
+    expect(adminDeal).not.toHaveProperty('customer_acceptance_ref');
+    expect(adminDeal).not.toHaveProperty('payment_evidence_ref');
+    expect(adminDeal).not.toHaveProperty('verified_by_member_id');
+    const adminPermission = adminData.permissions.find(item => item.id === 'permission-private-http');
+    expect(adminPermission).toMatchObject({ channel: 'email', status: 'granted' });
+    expect(adminPermission).not.toHaveProperty('evidence_ref');
+
+    const operatorResponse = await apiRequest('/crm/businesses/business-http', {
+      token: await accessToken('operator-http@test.invalid'),
+    });
+    expect(operatorResponse.status).toBe(200);
+    const operatorData = await operatorResponse.json() as {
+      deals: Array<Record<string, unknown>>;
+      permissions: Array<Record<string, unknown>>;
+    };
+    expect(operatorData.deals).toEqual([]);
+    const operatorPermission = operatorData.permissions.find(item => item.id === 'permission-private-http');
+    expect(operatorPermission).toMatchObject({ channel: 'email', status: 'granted' });
+    expect(operatorPermission).not.toHaveProperty('evidence_ref');
+
+    const viewerResponse = await apiRequest('/crm/businesses/business-http', {
+      token: await accessToken('viewer-http@test.invalid'),
+    });
+    expect(viewerResponse.status).toBe(403);
+    expect(await viewerResponse.json()).toMatchObject({ error: 'FORBIDDEN' });
+  });
+
   it('restricts inbound message reads and requires exact active permission before ECHO drafts', async () => {
     const inbound = await apiRequest('/crm/businesses/business-http/conversations/inbound', {
       method: 'POST',
