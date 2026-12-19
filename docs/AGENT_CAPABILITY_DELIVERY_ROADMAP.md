@@ -204,3 +204,33 @@ These are ten bounded internal task handlers/readiness checks, not a completed a
 - SIGNAL evidence-bound rescore handler.
 - ORBIT currently provides read-only queue audit only; dependency-aware orchestration/handoffs remain pending. All ten roles have bounded internal handlers/readiness checks, but browser QA and separate owner approval are still required before any role activation.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
+
+
+## Scheduler verification refresh — 19 December 2026
+
+This section supersedes the earlier blanket statement that all scheduler safety coverage remains pending. The coverage is local automated testing only; it is not evidence of live Preview or Production agent execution.
+
+### Verified in the integration candidate
+
+- Role-to-task mapping and unknown-role rejection: `tests/taskPolicy.test.ts`.
+- Owner-only schedule edits, idempotent manual queueing, queued-task cancellation, atomic audit, and STOP ALL pause/disable/cancel reconciliation: `tests/schedulerAtomicity.test.ts`.
+- Sequential lease claims and one-task-at-a-time execution ordering: `tests/schedulerSequentialLease.test.ts`.
+- Manual Run now pause-race rechecks and conflict behavior: `tests/manualRunPauseRace.test.ts`.
+- Worker HTTP/D1 checks confirm only Owner can cancel a queued task; disabled agents cannot be run; STOP ALL cancels the test task, clears its claim/lease, disables agents and leaves outbound paused. The test suite does not invoke a real provider or contact a customer.
+- Task Monitor HTTP/D1 tests verify Owner/Admin-only reads, running/queued/history ordering, result-summary allowlisting and redaction of raw payloads, customer message text, claim/lease details, idempotency keys and internal error data.
+- Scheduler status and agent settings HTTP/D1 tests verify Operator/Viewer denial, Admin redaction of private schedule/quota values, Owner-only detailed configuration, and no side effects while the global pause remains true.
+- BEACON, PULSE, CLOSER, proposal-readiness and task monitor report reads are locally verified as non-mutating. All such checks use local isolated D1 fixtures.
+
+The exact combined application/test verification is commit `1a8334d148a3c3d90350546f282456b4ed3035da`, CI [#50461538764](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50461538764): **399/399 tests, 63/63 files, 43/43 Worker HTTP/D1 tests**, plus TypeScript/type generation and Worker build.
+
+### Still pending / not implied by these tests
+
+- Deterministic end-to-end verification of retry exhaustion and repeated lease expiry at `max_attempts` in the integrated Preview Worker.
+- Browser/UI verification of scheduler/task monitor and all ten role panels against the integrated Preview deployment.
+- Owner-approved deployment and separate authorization before any role activation. All ten Production roles remain disabled/paused in the last documented read-only Production snapshot; the global pause and outbound pause remain on.
+- ORBIT dependency-aware orchestration/handoffs, autonomous SIGNAL rescoring, external SCOUT/LENS provider-backed discovery/research, ECHO sending and all provider-backed customer contact are still not implemented/approved as autonomous activities.
+
+### Release boundary correction
+
+- PR #32 merged on 18 December 2026, so the manual owner-gated Preview workflow is now present on `main`. It has not been dispatched for this integrated candidate.
+- PR #33 remains the Draft/unmerged Production-safety change. `main` is still unprotected and its actual Production workflow still includes a push-to-main trigger. No deployment, remote D1 mutation, agent activation or customer outreach occurred in the verification above.
