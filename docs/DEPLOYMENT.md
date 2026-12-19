@@ -31,6 +31,8 @@ The following steps describe only the hardened candidate workflow on PR #30. The
 5. Set `production_schema_verified` to true only after checking that the live Production D1 schema and application migration ledger match the Worker version being released.
 6. Confirm type-check, tests, build, dry run and deployment all pass.
 7. Verify the Production Worker URL, owner-only sign-in and relevant read-only health checks after deployment.
+8. In the PR #30 candidate workflow, the final step reads the deployed Worker settings from the Cloudflare API and verifies the Production D1 binding, `APP_ENV=production`, Access audience, and both Production Rate Limiting bindings (namespaces `91812002` / `91812004`, budgets 120 / 300 per 60 seconds). This is a read-only settings check; it does not alter bindings or data.
+9. If the post-deploy settings check fails, treat the Worker as potentially already deployed: inspect the actual Worker settings and health before retrying. Do not assume a failed verification means the deployment was rolled back.
 
 In the PR #30 candidate, deployment is manual-only. Routine pushes do not publish Production; dispatch from a feature branch is skipped. The job also skips unless the dispatch and re-run actors are both `SyedHassanali24` and both owner/schema attestations are true. It rejects blank or overlong release references. These safeguards are candidate-branch code, not the current `main` configuration.
 
@@ -68,6 +70,7 @@ This procedure is specific to migration 0010. Future migrations require a new re
 ## GitHub secret and token handling
 
 - The workflow uses the repository Actions secret `CLOUDFLARE_API_TOKEN`.
+- The post-deploy Worker-settings readback requires a Cloudflare API token with an accepted Worker Scripts Read or Worker Scripts Write permission, in addition to the existing deployment and D1 read permissions.
 - Never commit an API token, put it in source code, or send it in chat.
 - The Cloudflare account ID is pinned in `cloudflare.config.ts`; a separate account-ID secret is not required.
 - Use the least-privilege token that supports the existing Worker deployment. Do not grant R2, KV, zone/DNS, billing or unrelated permissions.
