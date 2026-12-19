@@ -1,0 +1,238 @@
+# Agent Capability Delivery Roadmap
+
+Prepared: 15 December 2026
+Repository: SyedHassanali24/autonomous-sales-hq
+Status: implementation plan; it does not enable agents, connect providers, or authorize customer contact.
+
+## Verified production baseline
+
+The production Worker is deployed and serving 100% traffic. It has a 15-minute Cron trigger and D1 / Static Assets bindings. The latest deployment after documentation-only PR #7 succeeded. The live D1 database has all nine migrations recorded, one active owner, five business prospects, ten seeded agent roles, no queued tasks, no agent runs, and all agents disabled.
+
+Workspace settings:
+- agents_globally_paused = true
+- outbound_globally_paused = true
+- automation_mode = assisted
+- default timezone = Asia/Karachi
+
+The scheduler supports a fail-closed role-to-task map for all ten seeded roles: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest; sales_support runs deterministic closer_digest; conversations runs relay_handover_digest; qualification runs signal_review_digest; proposals runs studio_readiness_digest; lead_discovery runs scout_source_readiness_digest; research runs lens_evidence_digest; outreach runs permission-gated internal echo_draft_digest; and manager runs read-only orbit_queue_audit. ORBIT does not orchestrate or hand off tasks. These handlers do not call AI, browse external websites, discover prospects, send messages or contact customers.
+
+## Design principles
+
+1. One lightweight orchestrator; ten bounded role handlers, not ten always-on processes.
+2. Every handler has a documented task contract, input/output schema, idempotency key, retry policy, quota and timeout.
+3. Every task is scoped to one workspace and uses least-privilege data access.
+4. AI-generated claims must link to source evidence or be marked as unverified hypotheses.
+5. No customer-facing message, proposal delivery, contract acceptance, payment collection or payment verification is autonomous.
+6. Public contact details are not consent. Channel-specific permission and suppression are checked at send time.
+7. STOP ALL cancels queued work and prevents new claims. Outbound pause remains an independent hard gate.
+8. Start with internal/read-only capabilities; external research and communications require separate approvals.
+9. Every task writes a concise run record, output reference, usage/cost counters and auditable failure reason.
+10. Do not enable scheduled runs until the relevant handler is deployed and its tests pass.
+
+## Role-by-role target
+
+| Agent | Intended real job | First safe capability | Dependencies / hard gates |
+|---|---|---|---|
+| ORBIT | Coordinate tasks, approvals and handoffs | Validate task dependencies and queue only eligible internal tasks | Scheduler tests, idempotency, STOP ALL, owner controls |
+| SCOUT | Find suitable businesses | Import/review from one explicitly approved source adapter; retain source URL and timestamp | Source terms review, permitted API/access, quota, dedupe, provenance |
+| LENS | Research a business | Research a user-selected or approved public business website and store source-backed observations | SSRF/private-IP blocking, redirect validation, size/time limits, robots/terms review |
+| SIGNAL | Qualify opportunities | Re-score only records with sufficient evidence and show factor-level explanations | Defined signal inputs, stale-score handling, no invented needs/budget |
+| ECHO | Prepare outreach | Draft a clearly AI-assisted, personalized message for owner review | Verified business need, permitted source, channel and purpose checks before any future send |
+| RELAY | Manage conversations | Record manually supplied inbound interactions and prepare a human handover summary | Inbox integration or manual entry; no automatic replies |
+| CLOSER | Support sales | Suggest discovery questions and next steps from recorded customer statements | Confirmed discovery record; no negotiation or promises |
+| PULSE | Manage follow-ups | Create internal reminders only where a customer-approved next step and date exist | Explicit follow-up permission, correct channel, opt-out/suppression check before any send |
+| STUDIO | Prepare proposals | Draft internal proposals only after explicit proposal request by a confirmed decision-maker and active approved package | Existing Proposal Desk gate; owner approval; tax/scope/price checks |
+| BEACON | Report performance | Read-only daily funnel and verified-revenue snapshot | Count revenue only from owner-verified paid deals |
+
+## Delivery sequence
+
+### Stage A — make the task engine role-aware (internal only)
+
+- Replace the single dry_run-only executor with an explicit allowlist of task types and role-to-task mapping. **Implemented in draft PR #30 for BEACON only.**
+- Keep dry-run as a no-side-effect test task for the remaining roles.
+- Add a read-only BEACON snapshot first: counts for businesses by stage, discovery records, proposals by status, deals by payment state, verified revenue, task failures and agent activity. **The shared report builder is now also callable as an internal scheduled/manual task for the analytics role.**
+- Add SIGNAL scoring only after the exact source fields and scoring factors are documented. Store the factors and explanation; never invent a customer need or contactability.
+- Validate claim-token ownership on every completion and failure path.
+- Add unit tests for role/task mismatch, global pause, agent disabled, retry exhaustion, duplicate task keys and STOP ALL.
+
+Acceptance: BEACON produces a factual read-only report from live D1; SIGNAL can only score records with explicit input evidence; no network calls, AI calls or customer contact occur.
+
+### Stage B — internal customer-workflow assistance
+
+- CLOSER: discovery preparation and follow-up recommendations from saved, customer-confirmed records.
+- PULSE: internal reminder creation from an agreed next action and follow-up date; no send action.
+- STUDIO: continue using the existing proposal desk and its explicit-request / confirmed-decision-maker / active-package / owner-approval gates.
+- RELAY: manual inbound interaction logging and handover summaries before any inbox connector is considered.
+
+Acceptance: tasks create only internal records and recommendations, with source record IDs and audit events. No outbound messages.
+
+### Stage C — approved research
+
+- SCOUT: one source at a time, owner-reviewed registry entry, documented terms, permitted access method, explicit automation approval, daily quota and dedupe.
+- LENS: public website research only for approved hostnames. Block localhost, private, link-local, reserved and metadata IP ranges; re-check every redirect and DNS resolution; enforce response size, content type, timeout and request limits.
+- Store factual observations separately from model interpretation and keep captured-at timestamps.
+- Never scrape login-protected sites, bypass CAPTCHAs, or ignore source terms.
+
+Acceptance: every record has verifiable provenance, source approval and quota evidence; disallowed hosts and access methods are blocked.
+
+### Stage D — AI drafting and inbound conversations
+
+- Add an approved AI provider only after owner selects a provider, budget/quota and secret-management route.
+- ECHO creates drafts only; disclose AI assistance in the draft workflow.
+- RELAY may summarize inbound messages only after an authorized inbox connector and privacy review.
+- Require owner review before any future send. A send must pass current permission, channel, purpose, suppression, opt-out, platform policy, rate limit and audit checks.
+- Never infer consent from a published phone number or email address.
+
+Acceptance: no message is sent by default; the app records the exact approver and permission evidence for any separately approved send.
+
+### Stage E — first-sale pilot
+
+- Only after legal/tax identity, service scope, costing, delivery capacity, support, cancellation terms and package price are owner-approved.
+- Pilot with a small number of real Karachi restaurant prospects.
+- Count the first sale only after real customer acceptance and independently verified payment evidence.
+- Review delivery outcome, actual hours, gross margin and customer feedback before scaling.
+
+## Required implementation test matrix
+
+- Agent disabled; global pause true; outbound pause true.
+- Agent enabled but scheduler globally paused.
+- Unknown task type and role/task mismatch.
+- Duplicate daily and manual idempotency keys.
+- Expired lease, retry backoff and max-attempt exhaustion.
+- STOP ALL during queued and running tasks.
+- Source registry under review / blocked / approved.
+- SSRF redirect, private IP, oversized body, unsupported content type and timeout.
+- No discovery record; no confirmed decision-maker; no explicit proposal request.
+- No permission; wrong channel; expired permission; revoked permission; suppression entry.
+- Proposal package inactive or service inactive.
+- Deal accepted but payment unverified; revenue remains zero.
+- Owner-verified payment; revenue counted exactly once.
+
+## Current non-negotiable status
+
+- All ten agents stay disabled until their role-specific handler exists and passes the test matrix.
+- agents_globally_paused stays true during implementation.
+- outbound_globally_paused stays true; no customer-facing automation is enabled.
+- No new provider, paid queue, paid storage or external integration is assumed.
+- The AFSANA repository, Worker, database and website remain completely separate and untouched.
+
+## Delivery status refresh — 16 December 2026
+
+### Stage A: BEACON read-only snapshot — implemented in draft PR #30
+
+The integrated release candidate now includes:
+- Worker endpoint: `GET /agents/beacon/report`.
+- Analytics screen with a clearly labelled BEACON read-only report.
+- Business count and pipeline-stage breakdown.
+- Discovery-record count, proposal statuses, deal/payment-verification states and currency-grouped verified revenue. Revenue counts only deals with `status='won'` and `verification_status='verified'`.
+- Task and agent-run counts, total agent roles, enabled-agent count, and active services/packages.
+- **First-sale readiness:** setup gates for legal-name presence, verified agency identity and active service/package; separate milestone counts for confirmed decision-maker discoveries, proposals, accepted projects and verified paid deals.
+- A generated-at timestamp and explicit notes that no task is enqueued, no AI is called, no external source is read and no customer is contacted.
+
+The first-sale metrics are SELECT-only and are not a readiness approval. A recorded legal name does not verify identity; a proposal is not acceptance; a pending-payment deal is not revenue. The UI presents these milestones separately and reports only independently owner-verified cleared-payment deals as paid sales.
+
+The owner-only Agency Profile form now includes an optional legal-name field, blank by default. It accepts only a value entered by the owner, stores no assumed legal identity, and every profile save keeps `identity_verified=0` until a separate evidence-verification process is completed.
+
+BEACON and the legal-name form are part of draft, unmerged PR #30. Latest application/test head is `32af2899cbcedd6a9c2e4e07417a2fdf42bacc7c`; CI #479 (`49760354962`) passed **31 test files / 175 tests**, Worker/TypeScript type-check and Cloudflare build. Current docs head `4a3844673c1b9a0a412eafd4d2329369782efced` passed CI #484 (`49761301614`) with 31 test files / 175 tests and the same build/type-check gates.
+
+### Still pending in Stage A
+
+BEACON was the first bounded capability; the integration branch now has ten bounded internal task handlers/readiness checks, not a completed autonomous agent engine. All remain code-only until release gates pass. The following are not implemented/approved as autonomous operations:
+- ORBIT dependency-aware task orchestration and handoffs beyond the queue-audit capability.
+- Automatic SIGNAL rescoring remains pending; the current SIGNAL task only audits the latest stored score for consistency/evidence completeness.
+- Autonomous actions beyond the ten bounded internal handlers remain gated: ORBIT dependency orchestration/handoffs, SCOUT external discovery, LENS external research, ECHO sending, and all provider-backed customer contact.
+- End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
+
+### Actual runtime state — unchanged
+
+- Ten agent role records are seeded; all remain `enabled=0` and `status='paused'`.
+- `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode='assisted'`.
+- No agent runs or queued tasks are present in the latest read-only production audit.
+- The report does not activate any agent or change runtime state.
+- Do not describe seeded roles as operational AI agents. The owner subsequently requested a separate visual-only Live Agent Office; it is included in draft PR #30 and shows the ten existing roles with live read-only scheduler status. Its motion indicator requires a persisted running task while STOP ALL is off. This UI does not enable a role, execute a task, or make any role operational.
+
+### Release boundary
+
+The BEACON report and Analytics UI are not yet in production. PR #30 remains draft and unmerged. Preview ledger is missing 0002_migration_tracking and has pending checksums for 0003–0009; those eight records require explicit owner-approved reconciliation. Migration 0010 requires a separate approval, and integrated Preview deployment requires a third explicit approval via the manual owner-gated workflow. No production deployment or database writes are authorized by this roadmap update.
+
+
+### Existing SIGNAL input path — human-entered, not autonomous
+
+The CRM currently exposes an owner/admin/operator-entered SIGNAL score form. It requires all five weighted factors and a separate evidence note/reference for each factor. The UI and API both state that evidence notes are user-entered and not independently verified, contactability is not marketing consent, and the score is not verified buying intent.
+
+The score is a deterministic weighted calculation, not an AI model or autonomous research result. Its write path is now atomic in PR #30: lead score, business priority, lead event and audit row are committed through one D1 batch, with regression coverage in `tests/scoring.test.ts`.
+
+This does **not** implement autonomous SIGNAL rescoring. Automatic rescoring remains blocked until the product defines which stored evidence is sufficiently current, how stale or conflicting evidence is handled, and how an owner can inspect/reject a proposed score. No agent handler or scheduled run is enabled by this update.
+
+
+### Recent reliability hardening — draft PR #30
+
+The integrated candidate now commits the CRM record and its dependent event/audit rows together for business creation/update, manual CSV import, contacts, source evidence and review, customer discovery, SIGNAL scoring, inbound conversations, service/package catalog changes, agency profile, team-member changes, proposal creation/approval/acceptance/payment verification, and scheduler controls.
+
+The CSV import rechecks business identity inside each insert so concurrent imports cannot create a second matching domain/name-city record. Dependent contact/source/event rows are skipped if that business insert did not succeed; returned import counts and the audit snapshot are derived from the actual committed batch state.
+
+Scheduler task/run transitions are reconciled so STOP ALL and expired leases cannot leave a cancelled task represented as a successful agent run. The executor now uses an explicit role-to-task allowlist for all ten seeded roles. BEACON, PULSE, CLOSER, RELAY, SIGNAL, STUDIO, SCOUT, LENS, ECHO and ORBIT have bounded internal task handlers/readiness checks; ORBIT remains a queue audit, not an orchestrator. The executor does not call an LLM or contact customers.
+
+These changes are code and tests in draft PR #30 only. No live CRM data, Preview D1 or production D1 was changed. PULSE currently summarizes saved follow-up dates only; it does not create internal reminder rows or send any notification.
+
+
+### Role-aware internal scheduled handlers — implemented in draft PR #30
+
+- `analytics` maps to `beacon_snapshot`; `follow_up` maps to `pulse_digest`; `sales_support` maps to `closer_digest`; `conversations` maps to `relay_handover_digest`; `qualification` maps to `signal_review_digest`; `proposals` maps to `studio_readiness_digest`; `lead_discovery` maps to `scout_source_readiness_digest`; `research` maps to `lens_evidence_digest`; `outreach` maps to `echo_draft_digest`; and `manager` maps to `orbit_queue_audit`.
+- The shared BEACON report builder performs SELECT-only queries and is reused by both the authenticated Analytics endpoint and the scheduled/manual task handler.
+- The PULSE digest reads only the latest discovery record per business and its recorded follow-up date and next step. It labels upcoming, due-today and overdue items; it does not invent dates, create extra reminders or notify a customer.
+- The CLOSER digest reads only each business's latest saved discovery record and uses the deterministic `buildCloserSummary` helper to highlight recorded facts, unknown fields and safe next-step suggestions. It does not infer buying intent, budget or consent, and does not create a proposal.
+- The RELAY digest reads the latest inbound message in each open conversation, preserves the body verbatim, and labels it as owner-review-required. It does not interpret intent/urgency, reply, notify or grant consent.
+- The SIGNAL review reads only the latest stored score per business, recalculates the deterministic weighted total, checks priority consistency and counts evidence notes without rewriting the stored score or CRM priority.
+- The STUDIO digest reads only explicit proposal requests from confirmed decision-makers and currently active packages, and flags missing need/scope/request evidence. It never selects a package, creates a quote or draft, or sends a proposal.
+- The SCOUT readiness task reads only Source Registry metadata and identifies owner-reviewed documented APIs with HTTPS terms and quotas. It does not fetch any source or discover leads.
+- The LENS digest reads only saved business source rows and the latest owner-review event. It separates owner-reviewed, rejected and unverified evidence and never fetches or refreshes a website/API.
+- The ECHO digest uses the existing deterministic `buildEchoDraft` helper only when a linked contact, supported exact channel, current evidence-backed `customer_requested_service_response` permission, required contact detail and no prior outbound reply are present. Drafts are internal-only and never sent/queued.
+
+- The ECHO digest prepares deterministic internal drafts only for the latest inbound message in an open conversation with a linked contact, current evidence-backed permission for that exact channel, required contact details, and no prior outbound reply. Drafts are not sent or queued; no customer is contacted.
+- The ORBIT task reads queued/running/failed task metadata, agent enabled/status flags and the global pause state, then flags expired leases, incomplete claims, paused/disabled-agent queues, failures and role/task mismatches. It performs no claim, enqueue, retry, repair or cancellation.
+- All ten role-task results are stored in task results and agent-run history; task status and run status are committed together under the existing claim-token check.
+- The scheduler rechecks the global pause at task insertion and again at claim time. Claim SQL permits each task type only for its mapped role; unknown role/task combinations fail closed.
+- Manual Run now uses the same role mapping and idempotency; it does not bypass owner-only controls.
+- The scheduler remains internal-only: no AI provider, external website fetch, lead discovery, outbound message or customer contact was added.
+
+These are ten bounded internal task handlers/readiness checks, not a completed autonomous agent engine. They are code in draft PR #30; all production roles remain disabled and the global pause remains active.
+
+### Still pending in Stage A
+
+- ORBIT dependency-aware task orchestration and handoffs.
+- SIGNAL evidence-bound rescore handler.
+- ORBIT currently provides read-only queue audit only; dependency-aware orchestration/handoffs remain pending. All ten roles have bounded internal handlers/readiness checks, but browser QA and separate owner approval are still required before any role activation.
+- End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
+
+
+## Scheduler verification refresh — 19 December 2026
+
+This section supersedes the earlier blanket statement that all scheduler safety coverage remains pending. The coverage is local automated testing only; it is not evidence of live Preview or Production agent execution.
+
+### Verified in the integration candidate
+
+- Role-to-task mapping and unknown-role rejection: `tests/taskPolicy.test.ts`.
+- Owner-only schedule edits, idempotent manual queueing, queued-task cancellation, atomic audit, and STOP ALL pause/disable/cancel reconciliation: `tests/schedulerAtomicity.test.ts`.
+- Sequential lease claims and one-task-at-a-time execution ordering: `tests/schedulerSequentialLease.test.ts`.
+- Manual Run now pause-race rechecks and conflict behavior: `tests/manualRunPauseRace.test.ts`.
+- Worker HTTP/D1 checks confirm only Owner can cancel a queued task; disabled agents cannot be run; STOP ALL cancels the test task, clears its claim/lease, disables agents and leaves outbound paused. The test suite does not invoke a real provider or contact a customer.
+- Task Monitor HTTP/D1 tests verify Owner/Admin-only reads, running/queued/history ordering, result-summary allowlisting and redaction of raw payloads, customer message text, claim/lease details, idempotency keys and internal error data.
+- Scheduler status and agent settings HTTP/D1 tests verify Operator/Viewer denial, Admin redaction of private schedule/quota values, Owner-only detailed configuration, and no side effects while the global pause remains true.
+- BEACON, PULSE, CLOSER, proposal-readiness and task monitor report reads are locally verified as non-mutating. All such checks use local isolated D1 fixtures.
+- New `tests/schedulerLeaseRecovery.integration.test.ts` invokes the actual exported Worker `scheduled()` entrypoint against isolated local D1. It verifies: one retryable expiry with bounded backoff; a three-attempt crash/recovery sequence with +5/+10 minute backoff then terminal failure at `max_attempts`; an expiry exactly at scheduler time; a lease expiring 1 ms later remaining untouched; and a `running` task with a NULL lease being recovered instead of remaining stuck. The repeated-crash scenario simulates the persisted claim/lease/attempt increment in the local fixture, then invokes the actual Worker reaper after each simulated process crash. It is not evidence of a deployed Preview execution or of a live worker crashing.
+- New `tests/schedulerExecution.integration.test.ts` executes the actual Worker `scheduled()` entrypoint against isolated local D1. One test executes ORBIT and BEACON; a second enables only the ten seeded roles inside the local fixture and processes all ten role-mapped tasks across five scheduler ticks (two claims per tick). All ten tasks and matching `agent_runs` succeed; each task is claimed once, outputs record zero AI calls/outbound messages, and message/deal/event/audit row counts remain unchanged. This validates local internal handlers only; no live role was activated and no customer data was contacted.
+
+The exact combined application/test verification is commit `534d2793c2081d3f05f8a2d7859c7f275991712c`, CI [#50464304706](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50464304706): **406/406 tests, 65/65 files**, plus TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests remain green. Lease-run history records distinct summaries for retry requeue versus terminal exhaustion.
+
+### Still pending / not implied by these tests
+
+- A repeated lease-expiry cycle following live scheduler claims, and the same checks inside a deployed integrated Preview Worker, remain unverified. CI covers the actual Worker `scheduled()` reaper on isolated local D1, with test-fixture claim-state simulation for three successive process-crash attempts.
+- Browser/UI verification of scheduler/task monitor and all ten role panels against the integrated Preview deployment.
+- Owner-approved deployment and separate authorization before any role activation. All ten Production roles remain disabled/paused in the last documented read-only Production snapshot; the global pause and outbound pause remain on.
+- ORBIT dependency-aware orchestration/handoffs, autonomous SIGNAL rescoring, external SCOUT/LENS provider-backed discovery/research, ECHO sending and all provider-backed customer contact are still not implemented/approved as autonomous activities.
+
+### Release boundary correction
+
+- PR #32 merged on 18 December 2026, so the manual owner-gated Preview workflow is now present on `main`. It has not been dispatched for this integrated candidate.
+- PR #33 remains the Draft/unmerged Production-safety change. `main` is still unprotected and its actual Production workflow still includes a push-to-main trigger. No deployment, remote D1 mutation, agent activation or customer outreach occurred in the verification above.

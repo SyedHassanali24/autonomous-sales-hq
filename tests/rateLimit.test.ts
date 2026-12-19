@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from 'vitest';
+import { getIdentityRateLimitKey, isRateLimited, type RateLimitBinding } from '../src/shared/rateLimit';
+
+describe('Cloudflare Worker Rate Limiting helper', () => {
+  it('does not block local/test environments where no binding is configured', async () => {
+    await expect(isRateLimited(undefined, 'edge:127.0.0.1')).resolves.toBe(false);
+  });
+
+  it('allows a request when the Cloudflare binding reports success', async () => {
+    const limit = vi.fn(async () => ({ success: true }));
+    await expect(isRateLimited({ limit }, 'edge:127.0.0.1')).resolves.toBe(false);
+    expect(limit).toHaveBeenCalledWith({ key: 'edge:127.0.0.1' });
+  });
+
+  it('blocks a request when the Cloudflare binding reports that the budget is exhausted', async () => {
+    const limit = vi.fn(async () => ({ success: false }));
+    await expect(isRateLimited({ limit }, 'member:owner-1')).resolves.toBe(true);
+    expect(limit).toHaveBeenCalledWith({ key: 'member:owner-1' });
+  });
+
+  it('fails open when the optional Cloudflare rate-limit binding throws', async () => {
+    const binding: RateLimitBinding = {
+      limit: async () => { throw new Error('simulated binding outage'); },
+    };
+    await expect(isRateLimited(binding, 'member:owner-1')).resolves.toBe(false);
+  });
+});
+
+describe('stable opaque identity rate-limit keys', () => {
+  it('prefers the stable Cloudflare Access user UUID', async () => {
+    await expect(getIdentityRateLimitKey('access-user-123', 'owner@example.test')).resolves.toBe('user:access-user-123');
+  });
+
+  it('uses a deterministic opaque digest when the Access JWT has no user UUID', async () => {
+    const first = await getIdentityRateLimitKey(undefined, 'owner@example.test');
+    const second = await getIdentityRateLimitKey(undefined, 'owner@example.test');
+    expect(first).toBe(second);
+    expect(first).toMatch(/^email:[a-f0-9]{64}$/);
+    expect(first).not.toContain('owner@example.test');
+  });
+
+  it('does not accept an oversized user UUID as a raw limiter key', async () => {
+    const key = await getIdentityRateLimitKey('x'.repeat(129), 'owner@example.test');
+    expect(key).toMatch(/^email:[a-f0-9]{64}$/);
+  });
+});

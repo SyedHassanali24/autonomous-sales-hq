@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+
+function routeBlock(start: string, end: string): string {
+  const startAt = worker.indexOf(start);
+  const endAt = worker.indexOf(end, startAt + start.length);
+  if (startAt < 0 || endAt < 0) throw new Error(`Could not locate route block: ${start}`);
+  return worker.slice(startAt, endAt);
+}
+
+const manualDraftRoute = routeBlock(
+  "api.get('/crm/messages/:messageId/echo-draft'",
+  "api.get('/crm/conversations'",
+);
+const scheduledDigest = routeBlock(
+  'async function loadEchoDraftDigest',
+  'async function loadLensEvidenceDigest',
+);
+
+describe('manual ECHO draft eligibility', () => {
+  it('requires an open conversation, matching the scheduled digest policy', () => {
+    expect(manualDraftRoute).toContain("c.status AS conversation_status");
+    expect(manualDraftRoute).toContain("message.conversation_status !== 'open'");
+    expect(scheduledDigest).toContain("m.direction='inbound' AND c.status='open'");
+  });
+
+  it('rejects an older inbound message when a newer inbound message exists', () => {
+    expect(manualDraftRoute).toContain(
+      "SELECT id FROM messages WHERE conversation_id=? AND direction='inbound' ORDER BY created_at DESC,id DESC LIMIT 1",
+    );
+    expect(manualDraftRoute).toContain("latestInbound?.id !== message.message_id");
+    expect(scheduledDigest).toContain(
+      "ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY m.created_at DESC,m.id DESC) AS message_rank",
+    );
+  });
+
+  it('still requires an exact-channel, active, unexpired response permission', () => {
+    expect(manualDraftRoute).toContain("status='granted' AND revoked_at IS NULL");
+    expect(manualDraftRoute).toContain("(expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)");
+    expect(manualDraftRoute).toContain('permissionChannel,ECHO_PERMISSION_PURPOSE');
+    expect(manualDraftRoute).toContain('EXPLICIT_RESPONSE_PERMISSION_REQUIRED');
+  });
+
+  it('keeps manual draft preparation read-only and never sends or queues a message', () => {
+    expect(manualDraftRoute).toContain('draft });');
+    expect(manualDraftRoute).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
+    expect(manualDraftRoute).not.toMatch(/sendEmail|sendMessage|messages\.create/i);
+    expect(manualDraftRoute).toContain('buildEchoDraft(');
+  });
+});

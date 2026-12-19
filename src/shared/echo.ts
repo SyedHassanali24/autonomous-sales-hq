@@ -11,11 +11,11 @@ export type EchoDraftInput = {
 export function buildEchoDraft(input: EchoDraftInput) {
   const greeting = input.contact_name?.trim() ? input.contact_name.trim() : 'there';
   const quotedMessage = input.customer_message.trim();
-  const subject = input.channel === 'email' ? 'Re: your message to Brandwala Digital Studio' : null;
+  const subject = input.channel === 'email' ? 'Re: your message to ' + input.business_name : null;
   const body = [
     'Assalam-o-Alaikum ' + greeting + ',',
     '',
-    'Thank you for contacting Brandwala Digital Studio. We have received your message:',
+    'Thank you for contacting ' + input.business_name + '. We have received your message:',
     '“' + quotedMessage + '”',
     '',
     'We will review the details you shared and prepare a response relevant to your request.',

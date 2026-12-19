@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import deployWorkflow from '../.github/workflows/deploy.yml?raw';
+
+describe('production deployment workflow safety', () => {
+  const dispatchBlock =
+    deployWorkflow.match(/^on:\s*\n([\s\S]*?)(?=^permissions:)/m)?.[1] ?? '';
+
+  it('does not deploy automatically on pushes or pull requests', () => {
+    expect(dispatchBlock).toContain('workflow_dispatch:');
+    expect(dispatchBlock).not.toMatch(/^\s+(push|pull_request|pull_request_target):/m);
+  });
+
+  it('requires a release reference, merged PR, exact commit and explicit owner attestations', () => {
+    expect(dispatchBlock).toMatch(/release_reference:[\s\S]*?required:\s*true[\s\S]*?type:\s*string/);
+    expect(dispatchBlock).toMatch(/release_pr_number:[\s\S]*?required:\s*true[\s\S]*?type:\s*number/);
+    expect(dispatchBlock).toMatch(/source_commit:[\s\S]*?required:\s*true[\s\S]*?type:\s*string/);
+    expect(dispatchBlock).toMatch(/owner_approved:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
+    expect(dispatchBlock).toMatch(/production_schema_verified:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
+    expect(deployWorkflow).toContain("if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.owner_approved == true && inputs.production_schema_verified == true");
+  });
+
+  it('restricts release dispatches and re-runs to the repository owner account', () => {
+    expect(deployWorkflow).toContain("github.actor == 'SyedHassanali24'");
+    expect(deployWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
+  });
+
+  it('allows the deploy job to run only for the main branch', () => {
+    expect(deployWorkflow).toMatch(/^\s+if:\s*github\.ref\s*==\s*['"]refs\/heads\/main['"]/m);
+  });
+
+  it('verifies that the selected PR is merged into main at the exact requested commit', () => {
+    expect(deployWorkflow).toContain('pull-requests: read');
+    expect(deployWorkflow).toContain('/pulls/$RELEASE_PR_NUMBER');
+    expect(deployWorkflow).toContain('.state == "closed"');
+    expect(deployWorkflow).toContain('.merged == true');
+    expect(deployWorkflow).toContain('.base.ref == "main"');
+    expect(deployWorkflow).toContain('.merge_commit_sha == $commit');
+    expect(deployWorkflow).toContain('(.base.repo.full_name == .head.repo.full_name)');
+    expect(deployWorkflow).toContain('^ [0-9a-f]{40}$'.replace(' ', ''));
+  });
+
+  it('enforces a non-empty release reference with a 200-character maximum', () => {
+    expect(deployWorkflow).toContain("if [ -z \"$(printf '%s' \"$RELEASE_REFERENCE\" | tr -d '[:space:]')\" ] || [ \"${#RELEASE_REFERENCE}\" -gt 200 ]; then");
+    expect(deployWorkflow).toContain('A non-empty release reference of at most 200 characters is required.');
+  });
+  it('checks out and verifies the exact approved production commit before building', () => {
+    expect(deployWorkflow).toContain('ref: ${{ inputs.source_commit }}');
+    expect(deployWorkflow).toContain('git rev-parse HEAD');
+    expect(deployWorkflow).toContain('Checked-out source does not match the approved production commit.');
+  });
+
+  it('verifies the live Production D1 ledger and required schema read-only before dry-run or deploy', () => {
+    expect(deployWorkflow).toContain('Read-only verify Production D1 migration ledger and required column');
+    expect(deployWorkflow).toContain('dfbfb388-1e4a-454c-975f-9d66e3dc8428');
+    expect(deployWorkflow).toContain('/d1/database/$PRODUCTION_DATABASE_ID/query');
+    expect(deployWorkflow).toContain('SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id');
+    for (const migration of [
+      '0001_initial',
+      '0002_migration_tracking',
+      '0003_access_membership',
+      '0004_source_registry',
+      '0005_sale_verification_and_packages',
+      '0006_scheduler_leases_and_retries',
+      '0007_manual_csv_import_provenance',
+      '0008_discovery_records',
+      '0009_owner_reviewed_proposals',
+      '0010_proposal_tax_evidence',
+    ]) {
+      expect(deployWorkflow).toContain(migration);
+    }
+    expect(deployWorkflow).toContain("pragma_table_info('proposals')");
+    expect(deployWorkflow).toContain('tax_evidence_ref');
+    expect(deployWorkflow).toContain('type == "TEXT"');
+    expect(deployWorkflow).toContain('not_null == 1');
+    expect(deployWorkflow).toContain("default_value == \"''\"");
+    expect(deployWorkflow.indexOf('Read-only verify Production D1')).toBeLessThan(
+      deployWorkflow.indexOf('Validate deployment (dry run)'),
+    );
+    expect(deployWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(2);
+    expect(deployWorkflow).toContain('ledger_sql="SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id"');
+    expect(deployWorkflow).toContain('column_sql="SELECT name, type,');
+    expect(deployWorkflow).not.toMatch(/(?:INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+TABLE)/i);
+    expect(deployWorkflow).not.toContain('/d1/database/$PRODUCTION_DATABASE_ID/export');
+  });
+
+  it('preflights the exact Preview/Production rate-limit namespaces and budgets before dry run', () => {
+    expect(deployWorkflow).toContain('Verify Production rate-limit configuration before deploy');
+    expect(deployWorkflow).toContain("namespace: isPreview ? '91812001' : '91812002'");
+    expect(deployWorkflow).toContain("namespace: isPreview ? '91812003' : '91812004'");
+    expect(deployWorkflow).toContain('simple: { limit: 120, period: 60 }');
+    expect(deployWorkflow).toContain('simple: { limit: 300, period: 60 }');
+    expect(deployWorkflow.indexOf('Verify Production rate-limit configuration before deploy')).toBeLessThan(
+      deployWorkflow.indexOf('Validate deployment (dry run)'),
+    );
+  });
+
+  it('reads back the deployed Production Worker and verifies exact D1, Access and rate-limit bindings', () => {
+    expect(deployWorkflow).toContain('Verify deployed Production settings and rate-limit bindings through Cloudflare API');
+    expect(deployWorkflow).toContain('/workers/scripts/$WORKER_NAME/settings');
+    expect(deployWorkflow).toContain('.name == "APP_ENV" and .type == "plain_text" and .text == "production"');
+    expect(deployWorkflow).toContain('.name == "ACCESS_AUDIENCE" and .type == "plain_text" and .text == $audience');
+    expect(deployWorkflow).toContain('.name == "EDGE_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812002"');
+    expect(deployWorkflow).toContain('([.result.bindings[]? | .name] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"]');
+    expect(deployWorkflow).toContain('.name == "MEMBER_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812004"');
+    expect(deployWorkflow).toContain('.simple.limit == 120 and .simple.period == 60');
+    expect(deployWorkflow).toContain('.simple.limit == 300 and .simple.period == 60');
+    expect(deployWorkflow.indexOf('Deploy Worker')).toBeLessThan(
+      deployWorkflow.indexOf('Verify deployed Production settings and rate-limit bindings'),
+    );
+  });
+
+  it('keeps production deployment behind a dry run and does not auto-apply D1 migrations', () => {
+    expect(deployWorkflow).toContain('npx cf deploy --prebuilt --dry-run');
+    expect(deployWorkflow).toContain('npx cf deploy --prebuilt');
+    expect(deployWorkflow).not.toMatch(/d1\s+migrations\s+apply/i);
+  });
+});

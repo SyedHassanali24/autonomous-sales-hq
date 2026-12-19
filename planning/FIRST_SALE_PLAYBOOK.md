@@ -18,6 +18,8 @@ Complete these before promising a deliverable or sending a quote:
 2. Confirm ownership and access for the agency email, phone/WhatsApp and public website/domain. Do not publish unverified details as verified.
 3. Have the service-tax classification and invoice treatment checked for the actual service mix. Until then, do not state a tax rate, tax exemption or tax-inclusive amount.
 4. Finalize the Restaurant Digital Starter scope, price, delivery window, revision limit, support period, customer inputs, payment milestones, exclusions and cancellation/refund terms.
+
+For the tax discussion, use the [Owner Approval Checklist — preliminary SRB Rule 42I research](RESTAURANT_OFFER_APPROVAL_CHECKLIST.md#6a-preliminary-sindh-revenue-board-classification-research). It is only a research aid: the 15% standard rate / possible 3% Form S option applies only if the actual service and CPC classification qualify. The normal FY 2026–27 election window has passed; the first-time-activity timing needs written adviser/SRB confirmation. Do not quote a rate, apply for an election or commence a taxable service on the basis of this note alone.
 5. Confirm available delivery capacity and who will do design, development, testing, client review and handover.
 
 **Owner decision gate:** activate the relevant service and publish the package only after the above are approved. Until then, the CRM and proposal desk must continue to show the package as draft.
@@ -57,7 +59,7 @@ A conversation is **not** a proposal request unless the customer/authorized deci
 
 ### Permission before follow-up
 
-Ask separately whether the customer agrees to follow-up, and record the exact channel (for example, WhatsApp or email), purpose, date/time and evidence in the CRM. Permission for one channel or purpose does not authorize another. If permission is declined or unclear, do not send a follow-up message. A public business contact detail alone is not permission.
+Ask separately whether the customer agrees to follow-up, and record the exact channel (for example, WhatsApp or email), purpose, date/time and evidence in the CRM. Permission for one channel or purpose does not authorize another. If permission is declined or unclear, do not send a follow-up message. A public business contact detail alone is not permission. For the existing 16 source rows, use the [Source Evidence Review Runbook](SOURCE_EVIDENCE_REVIEW_RUNBOOK_2026-12-17.md) before changing any source status. It separates individual claim review from source-provider registry approval and identifies two CSV-import provenance rows that must not be treated as independent business evidence.
 
 ### Save the discovery record
 
@@ -87,6 +89,10 @@ Proceed only when all are true:
 If one is missing, record the actual next step (for example, speak to owner, customer to review internally, or no current need). Do not create a proposal just to make the dashboard look active.
 
 ## Stage 4 — approve the offer before quoting
+
+Before finalizing the offer, use the internal [Restaurant Digital Starter Scope Template](RESTAURANT_DIGITAL_STARTER_SCOPE_TEMPLATE.md) to record exact deliverables, acceptance criteria, customer responsibilities, exclusions, capacity, payment and support terms. Every unresolved field remains an owner decision; the template is not a customer quote or approved package.
+
+
 
 The Restaurant Digital Starter is currently a draft. The following is an offer hypothesis, not a binding promise:
 
@@ -171,3 +177,42 @@ The next real-world action is **one respectful customer discovery conversation w
 ## First verified sale definition
 
 A first sale is achieved only when the customer has accepted the written scope and commercial terms, the agreed payment has cleared and been independently verified, and the owner has recorded the deal as Won. Everything before that is a lead, conversation, proposal or pending deal—not revenue.
+
+
+## First-visit field card
+
+For a short mobile-friendly prompt during an actual restaurant visit, use [RESTAURANT_FIRST_VISIT_FIELD_CARD_2026-12-16.md](prospects/RESTAURANT_FIRST_VISIT_FIELD_CARD_2026-12-16.md). It preserves the same rules: public observations are not customer-confirmed needs, proposal request is separate from follow-up permission, and no quote is given before the owner approves the offer.
+
+## Updated prospect and readiness snapshot — 16 December 2026
+
+The live production CRM still contains five Karachi restaurant/cafe prospects: Cafe Momin (Rampart Row), Cafe Mubarak, Cafe Karam Khan, Hotel Al-Khairabad & Tea House and Cafe Darakhshan. A separate public-directory verification note is saved at `planning/prospects/RESTAURANT_PROSPECT_PUBLIC_VERIFICATION_2026-12-16.md`.
+
+The public-listing check supports plausible name/location matches, but does not confirm owner identity, customer need, decision-maker, budget, a request for a proposal or channel permission. Published hours conflict for some records and must be confirmed on the visit date. The CRM website fields are blank, but no official domain was verified by the directory check; say **“website not verified in our records”**, not **“the restaurant has no website.”**
+
+A read-only production D1 check on 16 December 2026 found:
+- Agency legal name and public website are blank; identity remains unverified.
+- No service or package is active/published.
+- No confirmed discovery, permission grant, conversation, proposal, accepted project or verified paid deal is recorded.
+- All ten production agent roles remain disabled; global pause remains true; outbound remains paused.
+
+Draft PR #30 adds an owner-only optional legal-name field and BEACON's read-only first-sale setup/milestone panel. Neither is deployed. The legal-name field is blank by default; saving a name does not verify it. These are product changes, not proof of readiness or approval to quote.
+
+No phone/WhatsApp/email contact or CRM update was made as part of the public-listing research. The next valid commercial milestone remains one real, respectful discovery conversation with an owner/authorized manager, followed by a separately recorded channel-specific permission only where the customer explicitly grants it. Do not quote any draft package until the owner approval checklist and tax/identity gates are complete.
+
+## Current first-sale readiness refresh — 17 December 2026
+
+Public-listing cross-check refreshed on 17 December 2026: see [RESTAURANT_PUBLIC_LISTING_REFRESH_2026-12-17.md](prospects/RESTAURANT_PUBLIC_LISTING_REFRESH_2026-12-17.md). It adds branch-level location checks, flags the Cafe Karam Khan address conflict, and keeps all third-party findings unverified until owner review.
+
+This refresh supersedes the 16 December aggregate snapshot above where it differs. The production D1 checks were read-only and reported zero rows written.
+
+- Five businesses and five contacts are present; all five businesses remain at the `researched` stage.
+- Sixteen saved source records exist, but all sixteen are `unverified`; the source registry has zero entries.
+- No contact-permission records, discovery records, conversations, proposals or deals exist.
+- Agency legal name and website are blank; identity remains unverified.
+- Five services and one package remain Draft; no active/published offer exists.
+- All ten Production roles remain disabled and paused. Global agent pause and outbound pause are both true; no scheduler tasks are present.
+- Existing public-directory research establishes plausible business/location matches only. It does not prove a need, decision-maker, budget, permission or proposal request.
+
+The immediate commercial gates remain: confirm the legal/trading identity and relevant tax treatment; finalize deliverables, exclusions, delivery capacity, price, payment/cancellation/support terms; owner-review and approve any source before marking evidence verified; then conduct one respectful, problem-first conversation with an owner or authorized manager. Record only confirmed facts. Obtain separate permission for a specific follow-up channel and purpose only if explicitly granted. Do not quote the draft PKR 45,000 / 10–14 day placeholder.
+
+No customer contact, CRM mutation, Production database write, deployment or agent activation was performed during this refresh.

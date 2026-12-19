@@ -15,7 +15,7 @@ describe('PULSE read-only follow-up report', () => {
     expect(report.overdue).toBe(1);
     expect(report.due_today).toBe(1);
     expect(report.upcoming).toBe(1);
-    expect(report.notes.join(' ')).toContain('No task is created');
+    expect(report.notes.join(' ')).toContain('creates no additional reminder or task');
   });
 
   it('does not infer dates or include malformed date strings', () => {

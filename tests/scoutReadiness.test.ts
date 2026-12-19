@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { buildScoutSourceReadiness, type ScoutSourceRecord } from '../src/shared/scout';
+
+const makeSource=(overrides:Partial<ScoutSourceRecord> = {}):ScoutSourceRecord=>({
+  id:'source-1',
+  name:'Official Public API',
+  source_type:'open_dataset',
+  terms_url:'https://example.com/terms',
+  access_method:'documented_api',
+  status:'approved',
+  automation_allowed:1,
+  rate_limit_per_minute:2,
+  daily_limit:40,
+  review_notes:'Owner reviewed terms and permitted dataset use.',
+  approved_by_member_id:'owner-1',
+  reviewed_at:'2026-12-16T09:00:00.000Z',
+  ...overrides,
+});
+
+describe('SCOUT read-only source readiness',()=>{
+  it('marks only fully reviewed documented APIs as automation-ready',()=>{
+    const report=buildScoutSourceReadiness([makeSource()],'2026-12-16T10:00:00.000Z');
+    expect(report).toMatchObject({agent:'SCOUT',mode:'read_only',total_sources:1,approved_automation_ready:1,approved_manual_only:0,under_review:0,blocked:0});
+    expect(report.items[0]).toMatchObject({state:'approved_automation_ready',terms_recorded:true,owner_review_recorded:true,automation_allowed:true,rate_limit_per_minute:2,daily_limit:40});
+  });
+
+  it('keeps an approved manual-only source out of automation',()=>{
+    const report=buildScoutSourceReadiness([makeSource({access_method:'manual_research',automation_allowed:0})],'2026-12-16T10:00:00.000Z');
+    expect(report.approved_automation_ready).toBe(0);
+    expect(report.approved_manual_only).toBe(1);
+    expect(report.items[0].state).toBe('approved_manual_only');
+  });
+
+  it('does not promote incomplete API approvals to automation-ready',()=>{
+    const report=buildScoutSourceReadiness([makeSource({terms_url:null,reviewed_at:null,approved_by_member_id:null,review_notes:''})],'2026-12-16T10:00:00.000Z');
+    expect(report.approved_automation_ready).toBe(0);
+    expect(report.approved_manual_only).toBe(1);
+    expect(report.items[0].owner_review_recorded).toBe(false);
+  });
+
+  it('preserves under-review and blocked statuses',()=>{
+    const report=buildScoutSourceReadiness([
+      makeSource({id:'source-2',status:'under_review'}),
+      makeSource({id:'source-3',status:'blocked'}),
+    ],'2026-12-16T10:00:00.000Z');
+    expect(report.under_review).toBe(1);
+    expect(report.blocked).toBe(1);
+    expect(report.items.map(item=>item.state)).toEqual(['under_review','blocked']);
+  });
+
+  it('never claims that any lead was discovered or any source was fetched',()=>{
+    const report=buildScoutSourceReadiness([makeSource()],'2026-12-16T10:00:00.000Z');
+    expect(report.notes.join(' ')).toContain('does not fetch source websites or APIs');
+    expect(report.notes.join(' ')).toContain('No lead is discovered or added');
+  });
+});

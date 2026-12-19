@@ -47,7 +47,7 @@ export function buildPulseReport(records: PulseFollowUpRecord[], asOf: string): 
     notes: [
       'Read-only internal reminders derived from the latest recorded customer discovery per business.',
       'No date is invented; businesses without a customer-agreed follow-up date are omitted.',
-      'No task is created and no customer is contacted or notified.',
+      'This report creates no additional reminder or task and no customer is contacted or notified.',
     ],
   };
 }
