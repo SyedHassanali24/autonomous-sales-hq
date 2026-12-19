@@ -721,6 +721,79 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('keeps privacy deletion preview owner-only and proves it performs no writes or data disclosure', async () => {
+    const privateBody = 'PRIVATE CUSTOMER MESSAGE BODY FOR DELETION PREVIEW TEST';
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO conversations(id,business_id,contact_id,channel,status,language) VALUES ('privacy-conversation-http','business-http','contact-http','email','open','en')",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO messages(id,conversation_id,direction,body,approval_status) VALUES ('privacy-message-http','privacy-conversation-http','inbound',?,'not_applicable')",
+      ).bind(privateBody),
+      testDatabase.prepare(
+        "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('privacy-permission-http','contact-http','email','customer_requested_service_response','private-evidence-reference-for-preview','granted')",
+      ),
+    ]);
+
+    const adminAttempt = await apiRequest('/compliance/privacy/deletion-preview', {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body: { business_id: 'business-http' },
+    });
+    expect(adminAttempt.status).toBe(403);
+    expect(await adminAttempt.json()).toMatchObject({ error: 'OWNER_REQUIRED' });
+
+    const countSql = "SELECT " +
+      "(SELECT COUNT(*) FROM contacts WHERE business_id='business-http') AS contacts," +
+      "(SELECT COUNT(*) FROM contact_permissions WHERE contact_id='contact-http') AS permissions," +
+      "(SELECT COUNT(*) FROM conversations WHERE business_id='business-http') AS conversations," +
+      "(SELECT COUNT(*) FROM messages WHERE conversation_id='privacy-conversation-http') AS messages," +
+      "(SELECT COUNT(*) FROM proposals WHERE business_id='business-http') AS proposals," +
+      "(SELECT COUNT(*) FROM audit_log) AS audits";
+    const before = await testDatabase.prepare(countSql)
+      .first<{contacts:number;permissions:number;conversations:number;messages:number;proposals:number;audits:number}>();
+
+    const preview = await apiRequest('/compliance/privacy/deletion-preview', {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: { business_id: 'business-http' },
+    });
+    expect(preview.status).toBe(200);
+    const previewText = await preview.text();
+    const result = JSON.parse(previewText) as {
+      business: { id: string; name: string };
+      counts: Record<string, number>;
+      protected_financial_records: number;
+      deletion_supported: boolean;
+      manual_review_required: boolean;
+      notes: string[];
+    };
+    expect(result).toMatchObject({
+      business: { id: 'business-http', name: 'HTTP Test Business' },
+      counts: {
+        contacts: 1,
+        contact_permissions: 1,
+        conversations: 1,
+        messages: 1,
+        discovery_records: 1,
+        proposals: 1,
+        deals: 0,
+      },
+      protected_financial_records: 1,
+      deletion_supported: false,
+      manual_review_required: true,
+    });
+    expect(previewText).not.toContain(privateBody);
+    expect(previewText).not.toContain('decision-maker@example.test');
+    expect(previewText).not.toContain('private-evidence-reference-for-preview');
+    expect(result.notes.join(' ')).toContain('Dry-run only');
+    expect(result.notes.join(' ')).toContain('retention review');
+
+    const after = await testDatabase.prepare(countSql)
+      .first<{contacts:number;permissions:number;conversations:number;messages:number;proposals:number;audits:number}>();
+    expect(after).toEqual(before);
+  });
+
   it('redacts payment and consent evidence by CRM role on business detail reads', async () => {
     await testDatabase.batch([
       testDatabase.prepare(
