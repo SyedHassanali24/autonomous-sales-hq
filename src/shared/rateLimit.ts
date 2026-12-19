@@ -25,7 +25,12 @@ export async function getIdentityRateLimitKey(userUuid: unknown, normalizedEmail
   if (typeof userUuid === 'string' && userUuid.trim().length > 0 && userUuid.length <= 128) {
     return 'user:' + userUuid.trim();
   }
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalizedEmail));
-  const hex = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
-  return 'email:' + hex;
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalizedEmail));
+    const hex = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
+    return 'email:' + hex;
+  } catch {
+    // The caller treats an empty key as fail-open if crypto is unavailable.
+    return '';
+  }
 }
