@@ -6,6 +6,8 @@ const worker = read('../src/worker/index.ts');
 const app = read('../src/client/App.tsx');
 const preview = read('../cloudflare.config.ts');
 const deployment = read('../.github/workflows/deploy.yml');
+const ci = read('../.github/workflows/ci.yml');
+const previewWorkflow = read('../.github/workflows/preview-harbour-table.yml');
 const demo = read('../src/client/HarbourTableDemo.tsx');
 
 describe('integrated owner-reviewed release candidate', () => {
@@ -79,4 +81,23 @@ describe('integrated owner-reviewed release candidate', () => {
     expect(previewRunbook).toContain('the owner has separately and explicitly approved **migration 0010**');
     expect(previewRunbook).toContain('0010_proposal_tax_evidence');
   });
+  it('pins a reproducible dependency graph and audits all CI and release installs', () => {
+    const packageJson = JSON.parse(read('../package.json')) as { devDependencies: { vitest: string } };
+    const packageLock = JSON.parse(read('../package-lock.json')) as {
+      lockfileVersion: number;
+      packages: { '': { devDependencies: { vitest: string } }; 'node_modules/vitest': { version: string } };
+    };
+
+    expect(packageJson.devDependencies.vitest).toBe('^5.1.2');
+    expect(packageLock.lockfileVersion).toBe(3);
+    expect(packageLock.packages[''].devDependencies.vitest).toBe(packageJson.devDependencies.vitest);
+    expect(packageLock.packages['node_modules/vitest'].version).toBe('5.1.2');
+
+    for (const workflow of [ci, previewWorkflow, deployment]) {
+      expect(workflow).toContain('npm ci --no-audit --no-fund');
+      expect(workflow).toContain('npm audit --audit-level=high');
+      expect(workflow).not.toContain('npm install --no-audit --no-fund');
+    }
+  });
+
 });
