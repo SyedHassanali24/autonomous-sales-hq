@@ -2498,6 +2498,65 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(withdrawnAudits?.count).toBe(1);
   });
 
+  it('serializes simultaneous internal proposal approvals into one approval event and audit trail', async () => {
+    await testDatabase.prepare(
+      "UPDATE proposals SET status='draft',discovery_record_id='discovery-http',service_package_id='package-http',proposal_title='Restaurant Website Proposal',valid_until='2027-01-05' WHERE id='proposal-http'",
+    ).run();
+
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const approvalBody = {
+      tax_treatment_note: 'SRB written classification advice reviewed on 2026-12-16; treatment recorded for the exact listed service scope and supply period.',
+      tax_evidence_ref: 'https://www.srb.gos.pk/srb/acts-rules-amendments/',
+      tax_evidence_reviewed: true,
+      approval_note: 'Owner reviewed the exact customer-requested scope, package price, exclusions and tax evidence.',
+    };
+    const path = '/proposals/proposal-http/approve';
+    const [first, second] = await Promise.all([
+      apiRequest(path, { method: 'POST', token: ownerToken, body: approvalBody }),
+      apiRequest(path, { method: 'POST', token: ownerToken, body: approvalBody }),
+    ]);
+
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const successful = first.status === 200 ? first : second;
+    expect(await successful.json()).toMatchObject({
+      success: true,
+      status: 'approved',
+      internal_only: true,
+      message_sent: false,
+      customer_notified: false,
+    });
+    const rejected = first.status === 409 ? first : second;
+    expect(await rejected.json()).toMatchObject({ error: 'PROPOSAL_NOT_DRAFT' });
+
+    const proposal = await testDatabase.prepare(
+      'SELECT status,tax_treatment_note,tax_evidence_ref,approved_by_member_id,approval_note,internal_only FROM proposals WHERE id=?',
+    ).bind('proposal-http').first<{
+      status: string;
+      tax_treatment_note: string;
+      tax_evidence_ref: string;
+      approved_by_member_id: string;
+      approval_note: string;
+      internal_only: number;
+    }>();
+    const events = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='proposal_approved_internally' AND json_extract(payload_json,'$.proposal_id')=?",
+    ).bind('proposal-http').first<{count: number}>();
+    const audits = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='proposal_approved_internally' AND entity_id=?",
+    ).bind('proposal-http').first<{count: number}>();
+
+    expect(proposal).toMatchObject({
+      status: 'approved',
+      tax_treatment_note: approvalBody.tax_treatment_note,
+      tax_evidence_ref: approvalBody.tax_evidence_ref,
+      approved_by_member_id: 'owner-http',
+      approval_note: approvalBody.approval_note,
+      internal_only: 1,
+    });
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+  });
+
   it('serializes simultaneous HTTP acceptance requests into one deal and one audit trail', async () => {
     const token = await accessToken('owner-http@test.invalid');
     const [first, second] = await Promise.all([acceptProposal(token), acceptProposal(token)]);
