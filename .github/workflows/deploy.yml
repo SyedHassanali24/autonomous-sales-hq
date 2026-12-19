@@ -210,6 +210,7 @@ jobs:
             --arg d1 "$PRODUCTION_DATABASE_ID" \
             --arg audience "$PRODUCTION_ACCESS_AUDIENCE" '
               .success == true and
+              ([.result.bindings[]? | .name] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"] and
               ([.result.bindings[]? | select(.name == "ASSETS" and .type == "assets")] | length) == 1 and
               ([.result.bindings[]? | select(.name == "DB" and .type == "d1" and (.database_id // .id) == $d1)] | length) == 1 and
               ([.result.bindings[]? | select(.name == "APP_ENV" and .type == "plain_text" and .text == "production")] | length) == 1 and
