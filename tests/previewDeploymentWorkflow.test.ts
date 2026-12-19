@@ -57,7 +57,7 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain("namespace: isPreview ? '91812003' : '91812004'");
     expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.type == "ratelimit"');
     expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.namespace_id == "91812001"');
-    expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.simple.limit == 600');
+    expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.simple.limit == 120');
     expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.type == "ratelimit"');
     expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.namespace_id == "91812003"');
     expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.simple.limit == 300');
