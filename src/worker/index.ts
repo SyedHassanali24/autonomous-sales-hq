@@ -2464,7 +2464,10 @@ api.post('/tasks/:id/cancel', async (c) => {
 });
 api.all('*', (c) => c.json({ error:'NOT_FOUND', message:'API route not found.' },404));
 
-function withSecurityHeaders(response: Response): Response {
+export function withSecurityHeaders(
+  response: Response,
+  options: { noStore?: boolean } = {},
+): Response {
   const headers = new Headers(response.headers);
   headers.set('x-content-type-options','nosniff');
   headers.set('referrer-policy','strict-origin-when-cross-origin');
@@ -2476,7 +2479,7 @@ function withSecurityHeaders(response: Response): Response {
       "script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
       "font-src 'self' data:; connect-src 'self'; frame-src 'none'",
   );
-  headers.set('cache-control','no-store');
+  if (options.noStore !== false) headers.set('cache-control','no-store');
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 
@@ -2491,6 +2494,10 @@ export default {
       const apiRequest = new Request(new URL(path + url.search, request.url), request);
       return withSecurityHeaders(await api.fetch(apiRequest,env,executionCtx));
     }
-    return withSecurityHeaders(await env.ASSETS.fetch(request));
+    const assetResponse = await env.ASSETS.fetch(request);
+    const isHtmlDocument = (assetResponse.headers.get('content-type') || '').toLowerCase().includes('text/html');
+    // Keep HTML uncached so the SPA shell updates promptly, but preserve Cloudflare's
+    // cache policy for fingerprinted JS/CSS/images and other static assets.
+    return withSecurityHeaders(assetResponse, { noStore: isHtmlDocument });
   },
 };
