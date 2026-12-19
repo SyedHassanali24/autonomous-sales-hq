@@ -520,6 +520,83 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(businessAudits?.count).toBe(0);
   });
 
+  it('records inbound customer messages verbatim without replying, notifying or creating consent', async () => {
+    const path = '/crm/businesses/business-http/conversations/inbound';
+    const body = {
+      contact_id: 'contact-http',
+      channel: 'whatsapp',
+      language: 'en',
+      body: 'Assalam-o-Alaikum, please share the website proposal details.',
+    };
+
+    const viewerAttempt = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('viewer-http@test.invalid'),
+      body,
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const adminRecord = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body,
+    });
+    expect(adminRecord.status).toBe(201);
+    const recorded = await adminRecord.json() as {
+      conversation_id: string;
+      message_id: string;
+      direction: string;
+      message_sent: boolean;
+      customer_notified: boolean;
+      handover: { customer_message_verbatim: string; handover_status: string; next_action: string; limitations: string[] };
+    };
+    expect(recorded).toMatchObject({
+      direction: 'inbound',
+      message_sent: false,
+      customer_notified: false,
+      handover: {
+        customer_message_verbatim: body.body,
+        handover_status: 'owner_review_required',
+      },
+    });
+    expect(recorded.handover.next_action).toContain('human owner or assigned operator');
+    expect(recorded.handover.limitations.join(' ')).toContain('No reply, notification, task, consent or sales commitment is created.');
+
+    const db = testDatabase;
+    const conversation = await db.prepare('SELECT business_id,contact_id,channel,status,language FROM conversations WHERE id=?')
+      .bind(recorded.conversation_id).first<{business_id:string;contact_id:string;channel:string;status:string;language:string}>();
+    const message = await db.prepare('SELECT direction,body,approval_status FROM messages WHERE id=?')
+      .bind(recorded.message_id).first<{direction:string;body:string;approval_status:string}>();
+    const messageCount = await db.prepare('SELECT COUNT(*) AS count FROM messages WHERE conversation_id=?')
+      .bind(recorded.conversation_id).first<{count:number}>();
+    const permissions = await db.prepare('SELECT COUNT(*) AS count FROM contact_permissions WHERE contact_id=?')
+      .bind('contact-http').first<{count:number}>();
+    const tasks = await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
+    const events = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE event_type='inbound_conversation_recorded'")
+      .first<{count:number}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='inbound_conversation_recorded' AND entity_id=?")
+      .bind(recorded.conversation_id).first<{count:number}>();
+
+    expect(conversation).toEqual({
+      business_id: 'business-http',
+      contact_id: 'contact-http',
+      channel: 'whatsapp',
+      status: 'open',
+      language: 'en',
+    });
+    expect(message).toEqual({
+      direction: 'inbound',
+      body: body.body,
+      approval_status: 'not_applicable',
+    });
+    expect(messageCount?.count).toBe(1);
+    expect(permissions?.count).toBe(0);
+    expect(tasks?.count).toBe(0);
+    expect(events?.count).toBe(1);
+    expect(audits?.count).toBe(1);
+  });
+
   it('allows operator contact capture but never infers channel permission from contact details', async () => {
     const path = '/crm/businesses/business-http/contacts';
     const body = {
