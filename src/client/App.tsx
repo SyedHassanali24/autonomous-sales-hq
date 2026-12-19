@@ -202,7 +202,6 @@ export default function App() {
   const [agents,setAgents]=useState<Agent[]>([]);
   const [agentTasks,setAgentTasks]=useState<AgentTask[]>([]);
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
-  const [officeUpdatedAt,setOfficeUpdatedAt]=useState('');
   const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
   const [pulseReport,setPulseReport]=useState<PulseReport|null>(null);
   const [relayMessages,setRelayMessages]=useState<RelayMessage[]>([]);
@@ -270,7 +269,6 @@ export default function App() {
       setAgents(agentData.agents);
       setAgentTasks(taskData.tasks);
       setSchedulerStatus(schedulerData);
-      setOfficeUpdatedAt(new Date().toISOString());
       setBeaconReport(beaconData);
       setPulseReport(pulseData.report);
       setRelayMessages(relayData.messages);
@@ -352,7 +350,7 @@ export default function App() {
   useEffect(()=>{ void checkAccess(); },[]);
   useEffect(()=>{ if(auth==='ready') void refreshWorkspace(); },[auth,member?.id]);
 
-  // Read-only live office monitoring. Poll only while the AI Agents screen is open.
+  // Read-only scheduler status refresh. Poll only while the AI Agents screen is open.
   useEffect(()=>{
     if(auth!=='ready'||section!=='AI Agents') return;
     let stopped=false;
@@ -370,8 +368,7 @@ export default function App() {
         setAgents(agentData.agents);
         setAgentTasks(taskData.tasks);
         setSchedulerStatus(schedulerData);
-        setOfficeUpdatedAt(new Date().toISOString());
-      } catch {
+        } catch {
         // Preserve the last verified snapshot if a read-only refresh fails.
       } finally {
         syncing=false;
