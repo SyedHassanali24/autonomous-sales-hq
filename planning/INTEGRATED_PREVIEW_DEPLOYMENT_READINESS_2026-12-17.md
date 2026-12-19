@@ -296,3 +296,38 @@ This addendum changes documentation only; the application/test candidate referen
 This candidate remains on the integration branch. PR #30 is still Draft, open and unmerged. No workflow-only PR or `main` change was created; no Preview or Production deployment, remote D1 mutation, agent activation or customer contact was performed. The default-branch push-to-Production safety issue and Preview workflow availability remain the previously documented release blockers.
 
 This section records the application/test commit above. The following documentation-only commit, if any, must not be represented as an independently re-tested application change.
+
+## Default-branch workflow status correction — 19 December 2026
+
+A fresh GitHub read on 19 December supersedes the earlier note that the Preview workflow was absent from `main`.
+
+### Preview workflow availability
+
+- Safety PR #32, “Safety-only: enable owner-gated integrated Preview deployment”, merged on 18 December 2026.
+- Current `main` head at this audit: `9aafbecafe9c7706754119d8029ae7785af1162a`.
+- `.github/workflows/preview-harbour-table.yml` is now present on `main`. It is manual-only and requires the owner account, exact open/unmerged PR #30 candidate SHA and all three Preview attestations.
+- Therefore the previous *Preview workflow availability on default branch* blocker is resolved.
+
+### Production push-trigger safety remains open
+
+- The current `main` `.github/workflows/deploy.yml` still contains `push: branches: [main]` and the `npx cf deploy --prebuilt` Production deployment step.
+- A normal push to `main` can therefore still enter the Production deployment job. This remains the unresolved default-branch release safety risk.
+- `main` currently reports `protected=false`; required PR checks/branch protection are not established by this audit.
+
+### Existing safety PR #31 is stale and not merge-ready
+
+- PR #31 remains Draft/open/unmerged.
+- Its base SHA is `fa2facfa111e328976203c6d24caa770e34fff24`, while current `main` is `9aafbecafe9c7706754119d8029ae7785af1162a`.
+- Its head remains `20a8e41780a5ef99b94d12d73686533059bb8a04`; exact-head CI [#688](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50023852837) did pass.
+- GitHub currently reports `mergeable=false` / `mergeable_state=dirty`. The PR predates the merge of #32 and its diff includes the same Preview workflow file now present on `main`; it must be reconciled with current `main` and re-reviewed before any merge decision.
+- The PR #31 candidate Production workflow itself is manual-only, owner-gated, and contains a read-only Production D1 schema preflight. That historical CI pass does not make the stale PR mergeable or authorize a merge.
+
+### Current Sales HQ application candidate
+
+- PR #30 application/test commit: `597323a786679aeac5fb61fd3bf0d4ceb6fb9083`.
+- Exact-head CI [#50451995935](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50451995935) passed: 63/63 test files, 384/384 tests and 28/28 Worker HTTP integration tests.
+- PR #30 remains Draft, open and unmerged. Integrated candidate is not deployed to Preview.
+
+No branch was rebased or updated, no PR merged/closed, no workflow dispatched, no Cloudflare deploy performed and no database/agent/customer state changed in this audit.
+
+**Updated release decision:** Preview workflow availability is resolved. Integrated Preview deployment still requires the existing Preview-only approval/token gates and browser QA. Production remains protected only by a manual release workflow on the proposed safety branch—not on current `main`; remove the push-triggered Production path through a separately authorized, current-base safety change before treating ordinary merges as safe.
