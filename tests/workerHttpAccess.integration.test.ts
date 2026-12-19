@@ -2971,4 +2971,63 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(after).toEqual(before);
   });
 
+  it('serves proposal readiness only to Owner/Admin using explicit discovery evidence and active packages without creating proposals', async () => {
+    const before = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM proposals) AS proposals,(SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM audit_log) AS audits,(SELECT COUNT(*) FROM lead_events) AS events,(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{proposals:number;tasks:number;audits:number;events:number;messages:number}>();
+
+    for (const role of ['operator','viewer']) {
+      const denied=await apiRequest('/proposals/readiness',{
+        token:await accessToken(role+'-http@test.invalid'),
+      });
+      expect(denied.status,role).toBe(403);
+      expect(await denied.json()).toMatchObject({error:'FORBIDDEN'});
+    }
+
+    for (const role of ['owner','admin']) {
+      const response=await apiRequest('/proposals/readiness',{
+        token:await accessToken(role+'-http@test.invalid'),
+      });
+      expect(response.status,role).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body=await response.json() as {
+        proposal_requests:Array<{
+          discovery_record_id:string;business_id:string;business_name:string;
+          confirmed_need:string;requested_scope:string;proposal_request_evidence:string;
+        }>;
+        active_packages:Array<{
+          service_package_id:string;service_id:string;name:string;scope_json:string;
+          price_minor:number;currency:string;delivery_days_min:number;delivery_days_max:number;
+          service_name:string;
+        }>;
+      };
+      expect(body.proposal_requests).toHaveLength(1);
+      expect(body.proposal_requests[0]).toMatchObject({
+        discovery_record_id:'discovery-http',
+        business_id:'business-http',
+        business_name:'HTTP Test Business',
+        confirmed_need:'Customer wants a responsive website and mobile menu.',
+        requested_scope:'Responsive website with digital menu',
+        proposal_request_evidence:'Customer explicitly requested written proposal during owner meeting.',
+      });
+      expect(body.active_packages).toHaveLength(1);
+      expect(body.active_packages[0]).toMatchObject({
+        service_package_id:'package-http',
+        service_id:'service-http',
+        name:'Starter Website',
+        price_minor:4500000,
+        currency:'PKR',
+        delivery_days_min:10,
+        delivery_days_max:14,
+        service_name:'Restaurant Website',
+      });
+      expect(body.active_packages[0].scope_json).toBe('["Responsive website","Digital menu"]');
+    }
+
+    const after = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM proposals) AS proposals,(SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM audit_log) AS audits,(SELECT COUNT(*) FROM lead_events) AS events,(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{proposals:number;tasks:number;audits:number;events:number;messages:number}>();
+    expect(after).toEqual(before);
+  });
+
 });
