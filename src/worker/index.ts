@@ -203,17 +203,28 @@ api.post('/auth/bootstrap', async (c) => {
   if (owner) return c.json({ error: 'OWNER_ALREADY_CONFIGURED' }, 409);
 
   const id = crypto.randomUUID();
+  let bootstrapWrites;
   try {
-    await c.env.DB.prepare(
-      "INSERT INTO members (id, email, display_name, role, status) VALUES (?, ?, ?, 'owner', 'active')",
-    ).bind(id, identity.email!, displayName).run();
-  } catch { return c.json({ error: 'OWNER_BOOTSTRAP_CONFLICT' }, 409); }
+    bootstrapWrites = await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO members (id, email, display_name, role, status) SELECT ?, ?, ?, 'owner', 'active' WHERE NOT EXISTS (SELECT 1 FROM members WHERE role='owner' AND status='active')",
+      ).bind(id, identity.email!, displayName),
+      c.env.DB.prepare(
+        "INSERT INTO workspace_settings(setting_key, value_json) SELECT 'owner_bootstrapped','true' WHERE changes() > 0 ON CONFLICT(setting_key) DO UPDATE SET value_json='true',updated_at=CURRENT_TIMESTAMP",
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'owner_bootstrap','member',?,'{}' WHERE changes() > 0",
+      ).bind(crypto.randomUUID(), id, id),
+    ]);
+  } catch {
+    return c.json({ error: 'OWNER_BOOTSTRAP_CONFLICT' }, 409);
+  }
+  if ((bootstrapWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'OWNER_BOOTSTRAP_CONFLICT' }, 409);
+  }
 
   const member = await c.env.DB.prepare(SELECT_MEMBER_BY_ID).bind(id).first<Member>();
-  await c.env.DB.prepare(
-    "INSERT INTO workspace_settings(setting_key, value_json) VALUES ('owner_bootstrapped', 'true') ON CONFLICT(setting_key) DO UPDATE SET value_json = 'true', updated_at = CURRENT_TIMESTAMP",
-  ).run();
-  await c.env.DB.prepare(AUDIT_INSERT).bind(crypto.randomUUID(), id, 'owner_bootstrap', 'member', id, '{}').run();
+  if (!member) return c.json({ error: 'OWNER_BOOTSTRAP_MEMBER_MISSING' }, 500);
   return c.json({ state: 'authenticated', member }, 201);
 });
 
