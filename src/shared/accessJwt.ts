@@ -24,15 +24,37 @@ async function getAccessJwks(issuer: string, fetcher: typeof fetch): Promise<Acc
   return body.keys;
 }
 
+function normalizeAccessIssuer(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 512) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== 'https:' ||
+      !url.hostname ||
+      url.username ||
+      url.password ||
+      url.port ||
+      (url.pathname !== '' && url.pathname !== '/') ||
+      url.search ||
+      url.hash
+    ) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 export async function verifyCloudflareAccessJwt(
   token: string,
   config: AccessJwtConfig,
   fetcher: typeof fetch = fetch,
 ): Promise<{ email?: string; name?: string; user_uuid?: string } | null> {
-  const issuer = config.issuer.endsWith('/') ? config.issuer.slice(0, -1) : config.issuer;
+  if (typeof token !== 'string' || token.length > 16_384) return null;
+  const issuer = normalizeAccessIssuer(config.issuer);
   const audience = config.audience;
+  if (!issuer || typeof audience !== 'string' || audience.trim().length === 0 || audience.length > 1024) return null;
   const parts = token.split('.');
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3 || parts.some((part) => part.length === 0)) return null;
 
   let header: AccessJwtHeader;
   let payload: AccessJwtPayload;
