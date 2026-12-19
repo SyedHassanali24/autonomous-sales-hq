@@ -105,6 +105,8 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Audit locked dependencies for high and critical vulnerabilities
+        run: npm audit --audit-level=high
 
       - name: Verify Cloudflare token exists
         env:
