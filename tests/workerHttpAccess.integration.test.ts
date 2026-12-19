@@ -175,6 +175,87 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('keeps agents and outbound paused when the owner resumes the internal scheduler', async () => {
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const viewerStatus = await apiRequest('/scheduler/status', {
+      token: await accessToken('viewer-http@test.invalid'),
+    });
+    expect(viewerStatus.status).toBe(403);
+    expect(await viewerStatus.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const initialStatus = await apiRequest('/scheduler/status', { token: ownerToken });
+    expect(initialStatus.status).toBe(200);
+    expect(await initialStatus.json()).toMatchObject({
+      globally_paused: true,
+      enabled_agents: 0,
+      queued: 0,
+      running: 0,
+      mode: 'internal_only',
+    });
+
+    const pausedRunAttempt = await apiRequest('/agents/agent-scout/run-now', {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(pausedRunAttempt.status).toBe(409);
+    expect(await pausedRunAttempt.json()).toMatchObject({ error: 'AGENT_NOT_ENABLED_FOR_DRY_RUN' });
+
+    const resumed = await apiRequest('/scheduler/resume', {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(resumed.status).toBe(200);
+    expect(await resumed.json()).toMatchObject({
+      success: true,
+      globally_paused: false,
+      agents_enabled: 0,
+    });
+
+    const afterResume = await apiRequest('/scheduler/status', { token: ownerToken });
+    expect(afterResume.status).toBe(200);
+    expect(await afterResume.json()).toMatchObject({
+      globally_paused: false,
+      enabled_agents: 0,
+      queued: 0,
+      running: 0,
+      mode: 'internal_only',
+    });
+
+    const stillDisabledRunAttempt = await apiRequest('/agents/agent-scout/run-now', {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(stillDisabledRunAttempt.status).toBe(409);
+    expect(await stillDisabledRunAttempt.json()).toMatchObject({ error: 'AGENT_NOT_ENABLED_FOR_DRY_RUN' });
+
+    const stopped = await apiRequest('/scheduler/stop-all', {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    expect(stopped.status).toBe(200);
+    expect(await stopped.json()).toMatchObject({ success: true, globally_paused: true, agents_enabled: 0 });
+
+    const db = testDatabase;
+    const outboundPause = await db.prepare("SELECT value_json FROM workspace_settings WHERE setting_key='outbound_globally_paused'")
+      .first<{value_json:string}>();
+    const taskCount = await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
+    const runCount = await db.prepare('SELECT COUNT(*) AS count FROM agent_runs').first<{count:number}>();
+    const resumeAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='scheduler_resumed'")
+      .first<{count:number}>();
+    const stopAudits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='scheduler_stop_all'")
+      .first<{count:number}>();
+
+    expect(outboundPause?.value_json).toBe('true');
+    expect(taskCount?.count).toBe(0);
+    expect(runCount?.count).toBe(0);
+    expect(resumeAudits?.count).toBe(1);
+    expect(stopAudits?.count).toBe(1);
+  });
+
   it('keeps health public while reporting actual local D1 readiness', async () => {
     const response = await apiRequest('/health');
     expect(response.status).toBe(200);
