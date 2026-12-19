@@ -146,6 +146,15 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await malformed.json()).toMatchObject({ error: 'ACCESS_NOT_CONFIGURED' });
   });
 
+  it('rejects an otherwise valid Access JWT after its signature is modified', async () => {
+    const validToken = await accessToken('owner-http@test.invalid');
+    const [header, payload, signature] = validToken.split('.');
+    const tamperedSignature = (signature.startsWith('A') ? 'B' : 'A') + signature.slice(1);
+    const response = await apiRequest('/auth/me', { token: header + '.' + payload + '.' + tamperedSignature });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ error: 'ACCESS_NOT_CONFIGURED' });
+  });
+
   it('rejects a correctly signed Access identity that is not an active workspace member', async () => {
     const response = await apiRequest('/auth/me', { token: await accessToken('disabled-http@test.invalid') });
     expect(response.status).toBe(403);
