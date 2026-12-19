@@ -222,7 +222,7 @@ api.post('/auth/bootstrap', async (c) => {
   const body = await readJsonObject(c.req.raw);
   const displayName = body && validText(body.display_name, 2, 80)
     ? body.display_name.trim()
-    : (identity.name?.trim() || identity.email!.split('@')[0]);
+    : (identity.name?.trim() || identity.email!.split('@')[0].slice(0, 80));
 
   const owner = await c.env.DB.prepare("SELECT id FROM members WHERE role = 'owner' AND status = 'active' LIMIT 1").first<{ id: string }>();
   if (owner) return c.json({ error: 'OWNER_ALREADY_CONFIGURED' }, 409);
