@@ -270,10 +270,10 @@ This is the newest roadmap status. Earlier dated snapshots remain history and ar
 
 ### Application candidate and verification
 
-- PR #30 remains open, Draft and unmerged. Current PR head: `c303ed6f590442a0f82a806fad4dc5a0c7692d08` (documentation-only after the latest tested application commit).
-- Exact latest application/test commit: `1a8334d148a3c3d90350546f282456b4ed3035da`.
-- Exact-head CI [#50461538764](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50461538764) passed: **63/63 test files, 399/399 tests, 43/43 Worker HTTP/D1 integration tests**, TypeScript/type generation and Worker build.
-- Latest additional regression coverage verifies concurrent payment verification creates exactly one Won sale/event/audit, and concurrent proposal approval creates exactly one internal approval/event/audit. Earlier additions cover analytics/BEACON verified-revenue rules, task-monitor payload redaction, scheduler/agent-configuration role redaction, and proposal-readiness read-only behavior.
+- PR #30 remains open, Draft and unmerged. Current PR head: `5cafa41b4fcb8461a2bd478c5aff9fa0fd32b97a`.
+- Exact latest application/test commit: `5cafa41b4fcb8461a2bd478c5aff9fa0fd32b97a`.
+- Exact-head CI [#50462453005](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50462453005) passed: **64/64 test files, 402/402 tests**, TypeScript/type generation and Worker build. The existing 43 Worker HTTP/D1 integration tests also remain green.
+- Latest regression coverage verifies concurrent payment verification creates exactly one Won sale/event/audit, concurrent proposal approval creates exactly one internal approval/event/audit, analytics/BEACON verified-revenue rules, task-monitor payload redaction, scheduler/agent-configuration role redaction, proposal-readiness read-only behavior, and actual Worker `scheduled()` lease recovery on isolated local D1.
 - Ten seeded agent roles have bounded internal task handlers/readiness checks only. This is not a completed autonomous agent engine: ORBIT dependency orchestration, external SCOUT/LENS provider-backed research, automatic SIGNAL rescoring, ECHO sending and customer-contact automation remain gated/not enabled.
 
 ### Release safety and Preview status
@@ -289,4 +289,4 @@ The latest documented read-only Production sales snapshot is from 17 December 20
 
 Before a real quote or first-sale pilot, the owner must complete identity/legal-detail verification, tax classification advice for the actual service mix, exact scope/exclusions/capacity/pricing/payment/cancellation/support decisions and owner approval of the service/package. Then a real customer discovery conversation must take place, customer-confirmed needs and explicit proposal request evidence must be recorded, and any follow-up permission must be specific to channel/purpose. Current proposals are internal-only; approving a proposal does not send or deliver it to a customer. Customer acceptance and independently verified cleared payment remain separate later milestones.
 
-The 399 passing tests demonstrate code-path verification, not that the product is deployed, prospects have been contacted, customers have requested proposals, a sale has occurred, or agents are operational.
+The 402 passing tests demonstrate code-path verification, not that the product is deployed, prospects have been contacted, customers have requested proposals, a sale has occurred, or agents are operational.
