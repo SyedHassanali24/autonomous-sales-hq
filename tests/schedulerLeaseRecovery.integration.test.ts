@@ -116,7 +116,7 @@ describe('Worker scheduled() D1 lease recovery integration', () => {
     expect(run).toMatchObject({
       status: 'failed',
       error_code: 'LEASE_EXPIRED',
-      summary: 'Task lease expired and was reclaimed.',
+      summary: 'Task lease expired; task requeued for retry.',
       finished_at: scheduledAt,
     });
   });
@@ -157,7 +157,7 @@ describe('Worker scheduled() D1 lease recovery integration', () => {
     expect(run).toMatchObject({
       status: 'failed',
       error_code: 'LEASE_EXPIRED',
-      summary: 'Task lease expired and was reclaimed.',
+      summary: 'Task lease expired and retry limit was exhausted.',
       finished_at: scheduledAt,
     });
   });
@@ -250,6 +250,11 @@ describe('Worker scheduled() D1 lease recovery integration', () => {
       completed_at: '2026-12-19T12:17:00.000Z',
     });
     expect(runs.results).toHaveLength(3);
+    expect(runs.results?.map((run) => run.summary)).toEqual([
+      'Task lease expired; task requeued for retry.',
+      'Task lease expired; task requeued for retry.',
+      'Task lease expired and retry limit was exhausted.',
+    ]);
     expect(runs.results).toEqual(expect.arrayContaining([
       expect.objectContaining({ status: 'failed', error_code: 'LEASE_EXPIRED' }),
       expect.objectContaining({ status: 'failed', error_code: 'LEASE_EXPIRED' }),
@@ -294,7 +299,7 @@ describe('Worker scheduled() D1 lease recovery integration', () => {
     expect(run).toMatchObject({
       status: 'failed',
       error_code: 'LEASE_EXPIRED',
-      summary: 'Task lease expired and was reclaimed.',
+      summary: 'Task lease expired; task requeued for retry.',
       finished_at: scheduledAt,
     });
   });
