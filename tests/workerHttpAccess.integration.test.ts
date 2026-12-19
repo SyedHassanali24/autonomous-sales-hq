@@ -2810,4 +2810,96 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(after).toEqual(before);
   });
 
+  it('serves the task monitor only to Owner/Admin and never exposes raw task payloads or lease secrets', async () => {
+    const now = new Date().toISOString();
+    const leaseUntil = new Date(Date.now() + 60_000).toISOString();
+    const privateCustomerBody = 'PRIVATE_CUSTOMER_BODY_TASK_MONITOR_9f3a';
+    const privateInputValue = 'PRIVATE_INPUT_VALUE_TASK_MONITOR_2b7c';
+    const privateLeaseToken = 'PRIVATE_CLAIM_TOKEN_TASK_MONITOR_4d8e';
+    await testDatabase.batch([
+      testDatabase.prepare(
+        'INSERT INTO tasks (id,agent_id,task_type,status,priority,input_json,output_json,idempotency_key,run_after,lease_until,attempts,last_error_code,claim_token,max_attempts) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      ).bind(
+        'task-running-http','agent-orbit','orbit_queue_audit','running',1,
+        JSON.stringify({internal_input:privateInputValue}),
+        JSON.stringify({needs_owner_review:3,expired_leases:1,role_task_mismatches:0,internal_note:privateCustomerBody}),
+        'private-idempotency-running-http',now,leaseUntil,1,'PRIVATE_LAST_ERROR_TASK_MONITOR',privateLeaseToken,3,
+      ),
+      testDatabase.prepare(
+        'INSERT INTO tasks (id,agent_id,task_type,status,priority,input_json,output_json,idempotency_key,run_after,attempts,max_attempts) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      ).bind(
+        'task-queued-http','agent-pulse','pulse_digest','queued',2,
+        JSON.stringify({internal_input:privateInputValue}),null,
+        'private-idempotency-queued-http',now,0,3,
+      ),
+      testDatabase.prepare(
+        'INSERT INTO tasks (id,agent_id,task_type,status,priority,input_json,output_json,idempotency_key,run_after,attempts,max_attempts,last_error_code,completed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      ).bind(
+        'task-complete-http','agent-relay','relay_handover_digest','succeeded',3,
+        JSON.stringify({internal_input:privateInputValue}),
+        JSON.stringify({total:2,handovers:[{body:privateCustomerBody,email:'private-customer@example.test'}]}),
+        'private-idempotency-complete-http',now,1,3,'PRIVATE_COMPLETION_ERROR_CODE',now,
+      ),
+    ]);
+
+    const before = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM audit_log) AS audits,(SELECT COUNT(*) FROM lead_events) AS events',
+    ).first<{tasks:number;audits:number;events:number}>();
+
+    for (const role of ['operator', 'viewer']) {
+      const denied = await apiRequest('/tasks?limit=3', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(denied.status, role).toBe(403);
+      expect(await denied.json()).toMatchObject({ error: 'FORBIDDEN' });
+    }
+
+    for (const role of ['owner', 'admin']) {
+      const response = await apiRequest('/tasks?limit=3', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(response.status, role).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = await response.json() as {
+        tasks:Array<{
+          id:string;agent_id:string;agent_name:string;task_type:string;status:string;
+          priority:number;result_summary:string;run_after:string;attempts:number;
+          max_attempts:number;completed_at:string|null;
+        }>;
+      };
+      expect(body.tasks.map(task=>task.id)).toEqual([
+        'task-running-http','task-queued-http','task-complete-http',
+      ]);
+      expect(body.tasks[0]).toMatchObject({
+        agent_id:'agent-orbit',agent_name:'ORBIT',status:'running',
+        result_summary:'Executing internal task…',
+      });
+      expect(body.tasks[1]).toMatchObject({
+        agent_id:'agent-pulse',agent_name:'PULSE',status:'queued',
+        result_summary:'Waiting in the scheduler queue',
+      });
+      expect(body.tasks[2]).toMatchObject({
+        agent_id:'agent-relay',agent_name:'RELAY',status:'succeeded',
+        result_summary:'2 open inbound handovers · human review required',
+      });
+      const serialized = JSON.stringify(body);
+      for (const secret of [
+        privateCustomerBody,privateInputValue,privateLeaseToken,
+        'private-customer@example.test','PRIVATE_LAST_ERROR_TASK_MONITOR',
+        'PRIVATE_COMPLETION_ERROR_CODE','private-idempotency-',
+      ]) expect(serialized).not.toContain(secret);
+      for (const task of body.tasks as Array<Record<string,unknown>>) {
+        for (const key of [
+          'output_json','input_json','claim_token','lease_until',
+          'idempotency_key','last_error_code','error_code',
+        ]) expect(task).not.toHaveProperty(key);
+      }
+    }
+
+    const after = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM audit_log) AS audits,(SELECT COUNT(*) FROM lead_events) AS events',
+    ).first<{tasks:number;audits:number;events:number}>();
+    expect(after).toEqual(before);
+  });
+
 });
