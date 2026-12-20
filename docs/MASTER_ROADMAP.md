@@ -393,3 +393,12 @@ The 406 passing tests demonstrate code-path verification, not that the product i
 - Existing JWKS protections remain covered: same-issuer concurrent request coalescing, independent in-flight fetches across issuers, retry after transient 503, five-second timeout signal, 64 KiB response ceiling and 32-key cap.
 - The exact-head run log confirms `npm ci`, zero-vulnerability audit, Worker type/binding generation, Worker build and the full 450-test suite all passed. No EPIPE occurred in this run.
 - PR #30 remains Draft, open and unmerged. No Preview/Production deployment, D1 read/write/migration, branch-protection update, agent activation, task enqueue, customer contact or AFSANA change occurred.
+
+## Latest legacy-deal acceptance guard — 20 December 2026
+
+- Candidate head `4fffb328b447c815ff9ca4808091035bf701abfb` passed exact-head CI [#50541546582](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50541546582): **69/69 test files and 451/451 tests passed**. Dependency installation, high/critical npm audit, Worker TypeScript/binding generation and Worker build also passed.
+- Customer proposal acceptance now rejects creation if **any** existing deal already references the proposal, including legacy deals with status `open`. The prior guard only considered `pending_payment` and `won`, which could miss a legacy open deal.
+- Added a Worker/D1 HTTP regression: a proposal already referenced by a legacy open deal returns 409; the existing deal remains unchanged; no second deal, acceptance event or audit row is created.
+- Updated the static pipeline source assertion to enforce the broader proposal-id guard. Replaced a date-sensitive test fixture with a stable far-future date (`2099-12-31`) so the invalid-future-date assertion is deterministic.
+- CI reported all **451 tests passing**; no EPIPE occurred in this run. This is a verified test result, not proof that transient local D1 transport flakes are permanently impossible.
+- PR #30 remains Draft/open/unmerged. No Preview or Production deployment, remote D1 read/write/migration, agent activation, customer outreach or AFSANA change occurred.
