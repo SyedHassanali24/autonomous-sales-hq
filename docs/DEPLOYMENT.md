@@ -181,3 +181,14 @@ The latest documented read-only Production sales snapshot is dated 17 December 2
 Before any customer quote or first-sale pilot, the owner must still confirm the trading/legal identity, obtain qualified tax classification advice for the actual services, finalize deliverables/exclusions/capacity/pricing/payment/cancellation/support terms, approve the service/package, then conduct a real discovery conversation and record only explicit customer facts and channel-specific permission. Proposals remain internal-only in the current application; internal approval does not send or deliver a proposal to a customer.
 
 No action in this refresh changes those commercial gates or authorizes external contact.
+
+
+## Exact-head verification refresh — 20 December 2026
+
+- Candidate branch `integration/sales-hq-owner-review-candidate`, head `4fffb328b447c815ff9ca4808091035bf701abfb`, passed exact-head CI run [#50541546582](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50541546582): **69/69 test files and 451/451 tests passed**.
+- Dependency installation, high/critical npm audit, Worker TypeScript/binding generation and Worker build passed. The audit step completed successfully.
+- Regression coverage confirms that a proposal already linked to a legacy `open` deal cannot be accepted into a second deal; the HTTP path returns conflict and leaves the existing deal, acceptance-event table and audit log unchanged.
+- The date-sensitive future-discovery test now uses `2099-12-31` for a deterministic future fixture.
+- This validation is CI-only. It did **not** deploy Preview or Production, query or mutate remote D1, apply migrations, activate agents/schedulers, contact customers, or modify AFSANA.
+- PR #30 remains Draft/open/unmerged. PR #33 remains a separate Draft/open/unmerged Production-safety prerequisite. The `main` branch remains unprotected and its current Production workflow still has a push trigger; do not push/merge to `main` until the release-safety sequence is separately approved and completed.
+- Authenticated Preview browser QA, role-denial checks, responsive/accessibility checks, live-network/cache validation and post-interaction D1 verification remain outstanding; CI passing does not substitute for those checks.
