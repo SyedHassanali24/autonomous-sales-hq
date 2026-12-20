@@ -68,8 +68,8 @@ async function fetchAccessJwks(issuer: string, fetcher: typeof fetch): Promise<A
   return body.keys as AccessJwk[];
 }
 
-async function getAccessJwks(issuer: string, fetcher: typeof fetch): Promise<AccessJwk[]> {
-  if (accessJwksCache && accessJwksCache.issuer === issuer && accessJwksCache.expiresAt > Date.now()) {
+async function getAccessJwks(issuer: string, fetcher: typeof fetch, forceRefresh = false): Promise<AccessJwk[]> {
+  if (!forceRefresh && accessJwksCache && accessJwksCache.issuer === issuer && accessJwksCache.expiresAt > Date.now()) {
     return accessJwksCache.keys;
   }
 
@@ -148,17 +148,26 @@ export async function verifyCloudflareAccessJwt(
     typeof payload.email !== 'string'
   ) return null;
 
+  const findVerificationKey = (keys: AccessJwk[]): AccessJwk | undefined => keys.find((candidate) => {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return false;
+    const key = candidate as AccessJwk;
+    return key.kid === header.kid &&
+      key.kty === 'RSA' &&
+      (key.alg === undefined || key.alg === 'RS256') &&
+      (key.use === undefined || key.use === 'sig') &&
+      (key.key_ops === undefined || (Array.isArray(key.key_ops) && key.key_ops.includes('verify')));
+  });
+
   let jwk: AccessJwk | undefined;
   try {
-    jwk = (await getAccessJwks(issuer, fetcher)).find((candidate) => {
-      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return false;
-      const key = candidate as AccessJwk;
-      return key.kid === header.kid &&
-        key.kty === 'RSA' &&
-        (key.alg === undefined || key.alg === 'RS256') &&
-        (key.use === undefined || key.use === 'sig') &&
-        (key.key_ops === undefined || (Array.isArray(key.key_ops) && key.key_ops.includes('verify')));
-    });
+    let keys = await getAccessJwks(issuer, fetcher);
+    jwk = findVerificationKey(keys);
+    // Cloudflare Access may rotate signing keys before the five-minute cache expires.
+    // Refresh once on an unknown kid; concurrent refreshes for this issuer share one request.
+    if (!jwk) {
+      keys = await getAccessJwks(issuer, fetcher, true);
+      jwk = findVerificationKey(keys);
+    }
   } catch {
     // An unavailable or malformed JWKS response must never escape the verifier.
     return null;
