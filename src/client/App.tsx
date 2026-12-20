@@ -918,7 +918,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark"><Command size={20}/></div><div><strong>BRANDWALA</strong><span>DIGITAL STUDIO</span></div></div>
       <div className="workspace"><span className="workspace-dot"/> OWNER WORKSPACE <span className="chevron">⌄</span></div>
       <div className="nav-label">WORKSPACE</div>
-      <nav>{navigation.map(item=>{
+      <nav aria-label="Primary navigation">{navigation.map(item=>{
         const Icon=item.icon;
         if(item.name==='Team'&&!canManageTeam) return null;
         if((item.name==='AI Agents'||item.name==='Analytics')&&!canManage) return null;
@@ -927,7 +927,7 @@ export default function App() {
         if(item.name==='Conversations'&&!['owner','admin'].includes(myRole)) return null;
         if((item.name==='Proposals'||item.name==='Compliance')&&!canManage) return null;
         if(item.name==='Follow-ups'&&myRole==='viewer') return null;
-        return <button type="button" key={item.name} className={section===item.name?'nav-item active':'nav-item'} onClick={()=>{setSection(item.name);setError('');setSuccess('');}}>
+        return <button type="button" key={item.name} aria-label={item.name} title={item.name} aria-current={section===item.name?'page':undefined} className={section===item.name?'nav-item active':'nav-item'} onClick={()=>{setSection(item.name);setError('');setSuccess('');}}>
           <Icon size={17}/><span>{item.name}</span>
         </button>;
       })}</nav>
