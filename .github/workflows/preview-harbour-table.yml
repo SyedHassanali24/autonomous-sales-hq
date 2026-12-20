@@ -177,7 +177,11 @@ jobs:
             "triggers: isPreview ? [] : [triggers.scheduled",
             "id: isPreview ? PREVIEW_DATABASE_ID : PRODUCTION_DATABASE_ID",
             "APP_ENV: bindings.text(isPreview ? 'preview' : 'production')",
-            "ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_ACCESS_AUDIENCE : PRODUCTION_ACCESS_AUDIENCE)"
+            "ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_ACCESS_AUDIENCE : PRODUCTION_ACCESS_AUDIENCE)",
+            "EDGE_RATE_LIMITER: bindings.rateLimit({",
+            "MEMBER_RATE_LIMITER: bindings.rateLimit({",
+            "namespace: isPreview ? '91812001' : '91812002'",
+            "namespace: isPreview ? '91812003' : '91812004'"
           ];
           const missing = required.filter((item) => !source.includes(item));
           if (missing.length) {
@@ -246,10 +250,18 @@ jobs:
               .result.env.ACCESS_AUDIENCE.type == "plain_text" and
               .result.env.ACCESS_AUDIENCE.text == $audience and
               .result.env.ASSETS.type == "assets" and
+              .result.env.EDGE_RATE_LIMITER.type == "ratelimit" and
+              .result.env.EDGE_RATE_LIMITER.namespace_id == "91812001" and
+              .result.env.EDGE_RATE_LIMITER.simple.limit == 120 and
+              .result.env.EDGE_RATE_LIMITER.simple.period == 60 and
+              .result.env.MEMBER_RATE_LIMITER.type == "ratelimit" and
+              .result.env.MEMBER_RATE_LIMITER.namespace_id == "91812003" and
+              .result.env.MEMBER_RATE_LIMITER.simple.limit == 300 and
+              .result.env.MEMBER_RATE_LIMITER.simple.period == 60 and
               ((.result.urls // []) | index($deployment_url)) != null and
-              ([.result.env | keys[]] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB"]
+              ([.result.env | keys[]] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"]
             ' <<< "$response" > /dev/null
-          echo "Cloudflare confirms the exact source commit, Preview D1, APP_ENV, Access audience and expected bindings."
+          echo "Cloudflare confirms the exact source commit, Preview D1, APP_ENV, Access audience and isolated Preview rate-limit namespaces/budgets."
 
       - name: Probe unauthenticated Preview health endpoint
         id: health
