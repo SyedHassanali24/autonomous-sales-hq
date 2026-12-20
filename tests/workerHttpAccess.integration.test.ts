@@ -2299,6 +2299,16 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ error: 'CONTACT_BUSINESS_MISMATCH' });
 
+    const conversationList = await apiRequest('/crm/conversations', {
+      token: await accessToken('owner-http@test.invalid'),
+    });
+    expect(conversationList.status).toBe(200);
+    const listed = await conversationList.json() as { messages: Array<{ message_id: string; contact_name: string | null }> };
+    expect(listed.messages).toContainEqual(expect.objectContaining({
+      message_id: 'cross-business-message-http',
+      contact_name: null,
+    }));
+
     const outbound = await db.prepare("SELECT COUNT(*) AS count FROM messages WHERE conversation_id='cross-business-conversation-http' AND direction='outbound'")
       .first<{count:number}>();
     expect(outbound?.count).toBe(0);
