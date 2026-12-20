@@ -20,7 +20,9 @@ describe('mobile navigation and keyboard accessibility', () => {
 
   it('keeps the compact mobile navigation and horizontally scrollable data tables', () => {
     expect(styles).toContain('@media(max-width:760px)');
-    expect(styles).toContain('.nav-item span{display:none}');
+    // The minified CSS groups this selector with other mobile-only selectors.
+    expect(styles).toContain('.nav-item span');
+    expect(styles).toMatch(/\.nav-item span[^}]*display:none/);
     expect(styles).toContain('.table-scroll{width:100%;overflow:auto}');
     expect(styles).toContain('.data-table{width:100%;border-collapse:collapse;min-width:620px}');
   });
