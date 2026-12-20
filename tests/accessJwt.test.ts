@@ -195,6 +195,39 @@ describe('Cloudflare Access JWT verification', () => {
     await expect(verifyCloudflareAccessJwt(tokenA, { issuer: issuerA, audience: 'app-a' }, jwksFetcher(pairA))).resolves.not.toBeNull();
     await expect(verifyCloudflareAccessJwt(tokenB, { issuer: issuerB, audience: 'app-b' }, jwksFetcher(pairB))).resolves.not.toBeNull();
   });
+  it('refreshes cached JWKS once when Cloudflare Access presents a newly rotated kid', async () => {
+    const issuer = 'https://jwks-key-rotation.example.cloudflareaccess.com';
+    const oldPair = await keyPair();
+    const newPair = await keyPair();
+    const makeToken = async (pair: CryptoKeyPair, kid: string): Promise<string> => {
+      const header = encodeJson({ alg: 'RS256', kid });
+      const payload = encodeJson({
+        iss: issuer, aud: 'app', exp: Math.floor(Date.now() / 1000) + 300,
+        email: 'owner@example.com',
+      });
+      const data = encoder.encode(header + '.' + payload);
+      const signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, data));
+      return header + '.' + payload + '.' + base64Url(signature);
+    };
+    const oldToken = await makeToken(oldPair, 'old-kid');
+    const newToken = await makeToken(newPair, 'new-kid');
+    let fetchCount = 0;
+    const fetcher: typeof fetch = async () => {
+      fetchCount += 1;
+      const pair = fetchCount === 1 ? oldPair : newPair;
+      const kid = fetchCount === 1 ? 'old-kid' : 'new-kid';
+      const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      return new Response(JSON.stringify({ keys: [{ ...jwk, kid, alg: 'RS256', use: 'sig' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+
+    await expect(verifyCloudflareAccessJwt(oldToken, { issuer, audience: 'app' }, fetcher)).resolves.not.toBeNull();
+    await expect(verifyCloudflareAccessJwt(newToken, { issuer, audience: 'app' }, fetcher)).resolves.not.toBeNull();
+    expect(fetchCount).toBe(2);
+  });
+
   it('shares one in-flight JWKS refresh across concurrent Access verifications', async () => {
     const issuer = 'https://jwks-concurrent.example.cloudflareaccess.com';
     const pair = await keyPair();
