@@ -68,17 +68,18 @@ describe('deployment workflow safety gates', () => {
 
 describe('Production database release preflight', () => {
   it('fails closed unless the exact 0010 migration and proposal column exist in Production D1', () => {
-    expect(productionWorkflow).toContain('Verify Production D1 release schema (read-only)');
+    expect(productionWorkflow).toContain('Read-only verify Production D1 migration ledger and required column');
     expect(productionWorkflow).toContain('dfbfb388-1e4a-454c-975f-9d66e3dc8428');
     expect(productionWorkflow).toContain('0010_proposal_tax_evidence');
     expect(productionWorkflow).toContain('6c66ece7007e3283ccb6b5cadc6769c74d69cc67');
-    expect(productionWorkflow).toContain("name = 'tax_evidence_ref' AND type = 'TEXT'");
-    expect(productionWorkflow).toContain('column_ok == 1');
-    expect(productionWorkflow).toContain('migration_ok == 1');
+    expect(productionWorkflow).toContain("WHERE name = 'tax_evidence_ref'");
+    expect(productionWorkflow).toContain('.result[0].results[0].type == "TEXT"');
+    expect(productionWorkflow).toContain('.result[0].results[0].not_null == 1');
+    expect(productionWorkflow).toContain('(.result[0].results | sort_by(.migration_id)) == $expected');
   });
 
   it('uses the Cloudflare D1 query endpoint as a zero-write SELECT and never applies migrations', () => {
-    expect(productionWorkflow).toContain('/d1/database/$DATABASE_ID/query');
+    expect(productionWorkflow).toContain('/d1/database/$PRODUCTION_DATABASE_ID/query');
     expect(productionWorkflow).toContain('.result[0].meta.rows_written == 0');
     expect(productionWorkflow).not.toMatch(/wrangler\\s+d1\\s+migrations\\s+apply|cf\\s+d1\\s+migrations\\s+apply/i);
     expect(previewWorkflow).not.toMatch(/wrangler\\s+d1\\s+migrations\\s+apply|cf\\s+d1\\s+migrations\\s+apply/i);
