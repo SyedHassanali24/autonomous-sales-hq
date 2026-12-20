@@ -83,7 +83,7 @@ jobs:
           printf 'Approved release reference: %s\n' "$RELEASE_REFERENCE"
 
       - name: Checkout exact integrated PR candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_commit }}
 
@@ -99,12 +99,14 @@ jobs:
           fi
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22.23.0
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+      - name: Audit locked dependencies for high and critical vulnerabilities
+        run: npm audit --audit-level=high
 
       - name: Verify Cloudflare token exists
         env:
@@ -261,7 +263,7 @@ jobs:
               ((.result.urls // []) | index($deployment_url)) != null and
               ([.result.env | keys[]] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"]
             ' <<< "$response" > /dev/null
-          echo "Cloudflare confirms the exact source commit, Preview D1, APP_ENV, Access audience and isolated Preview rate-limit namespaces/budgets."
+          echo "Cloudflare confirms the exact source commit, Preview D1, APP_ENV, Access audience, isolated rate-limit namespaces and expected bindings."
 
       - name: Probe unauthenticated Preview health endpoint
         id: health
