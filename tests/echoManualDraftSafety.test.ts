@@ -26,6 +26,13 @@ describe('manual ECHO draft eligibility', () => {
     expect(scheduledDigest).toContain("m.direction='inbound' AND c.status='open'");
   });
 
+  it('rejects a contact linked to a different business than the conversation', () => {
+    expect(manualDraftRoute).toContain('ct.business_id=c.business_id');
+    expect(manualDraftRoute).toContain('ct.id AS linked_contact_id');
+    expect(manualDraftRoute).toContain("!message.linked_contact_id");
+    expect(manualDraftRoute).toContain('CONTACT_BUSINESS_MISMATCH');
+  });
+
   it('rejects an older inbound message when a newer inbound message exists', () => {
     expect(manualDraftRoute).toContain(
       "SELECT id FROM messages WHERE conversation_id=? AND direction='inbound' ORDER BY created_at DESC,id DESC LIMIT 1",
