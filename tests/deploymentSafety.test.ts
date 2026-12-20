@@ -40,6 +40,18 @@ describe('deployment workflow safety gates', () => {
     expect(previewWorkflow).toContain('ref: \${{ inputs.source_commit }}');
   });
 
+  it('verifies isolated Preview rate-limit namespaces and budgets before accepting deployment', () => {
+    expect(previewWorkflow).toContain("EDGE_RATE_LIMITER: bindings.rateLimit({");
+    expect(previewWorkflow).toContain("MEMBER_RATE_LIMITER: bindings.rateLimit({");
+    expect(previewWorkflow).toContain("namespace: isPreview ? '91812001' : '91812002'");
+    expect(previewWorkflow).toContain("namespace: isPreview ? '91812003' : '91812004'");
+    expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.namespace_id == "91812001"');
+    expect(previewWorkflow).toContain('.result.env.EDGE_RATE_LIMITER.simple.limit == 120');
+    expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.namespace_id == "91812003"');
+    expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.simple.limit == 300');
+    expect(previewWorkflow).toContain('"EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"');
+  });
+
   it('checks the dedicated Preview D1, Access audience, environment and disabled Cron', () => {
     expect(previewWorkflow).toContain('5498bec6-1d49-4ce7-89c5-f61761670ad2');
     expect(previewWorkflow).toContain('3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b');
