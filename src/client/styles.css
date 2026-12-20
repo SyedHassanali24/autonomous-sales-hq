@@ -255,3 +255,7 @@
 .privacy-review-panel{margin-top:18px;padding:18px;border:1px solid #303e56;border-radius:12px;background:linear-gradient(145deg,rgba(109,169,255,.045),transparent 65%),#0b1423}
 .privacy-preview-result{display:grid;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid #28364d}
 .privacy-preview-result>b{color:#e6edf8;font-size:13px}
+
+/* Keyboard access: preserve a clear focus indicator across controls. */
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid #b8b2ff;outline-offset:3px}
+:where(button,a):focus:not(:focus-visible){outline:none}
