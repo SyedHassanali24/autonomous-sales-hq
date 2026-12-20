@@ -2283,6 +2283,27 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(permission?.revoked_at).toBeTruthy();
   });
 
+  it('rejects a cross-business contact link before preparing an ECHO draft', async () => {
+    const db = testDatabase;
+    await db.batch([
+      db.prepare("INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-foreign-http','Foreign Test Business','foreign test business','services','new')"),
+      db.prepare("INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES ('contact-foreign-http','business-foreign-http','Foreign Contact','Owner','foreign@example.test',NULL,'https://foreign.example.test/contact')"),
+      db.prepare("INSERT INTO conversations(id,business_id,contact_id,channel,status,language) VALUES ('cross-business-conversation-http','business-http','contact-foreign-http','email','open','en')"),
+      db.prepare("INSERT INTO messages(id,conversation_id,direction,body,approval_status) VALUES ('cross-business-message-http','cross-business-conversation-http','inbound','Please send details.','not_applicable')"),
+      db.prepare("INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('cross-business-permission-http','contact-foreign-http','email','customer_requested_service_response','owner-reviewed-foreign-consent-reference','granted')"),
+    ]);
+
+    const response = await apiRequest('/crm/messages/cross-business-message-http/echo-draft', {
+      token: await accessToken('owner-http@test.invalid'),
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'CONTACT_BUSINESS_MISMATCH' });
+
+    const outbound = await db.prepare("SELECT COUNT(*) AS count FROM messages WHERE conversation_id='cross-business-conversation-http' AND direction='outbound'")
+      .first<{count:number}>();
+    expect(outbound?.count).toBe(0);
+  });
+
   it('records inbound customer messages verbatim without replying, notifying or creating consent', async () => {
     const path = '/crm/businesses/business-http/conversations/inbound';
     const body = {
