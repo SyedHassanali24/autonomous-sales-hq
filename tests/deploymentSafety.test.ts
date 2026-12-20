@@ -75,6 +75,7 @@ describe('Production database release preflight', () => {
     expect(productionWorkflow).toContain("WHERE name = 'tax_evidence_ref'");
     expect(productionWorkflow).toContain('.result[0].results[0].type == "TEXT"');
     expect(productionWorkflow).toContain('.result[0].results[0].not_null == 1');
+    expect(productionWorkflow).toContain('.result[0].results[0].default_value == "\'\'"');
     expect(productionWorkflow).toContain('(.result[0].results | sort_by(.migration_id)) == $expected');
   });
 
