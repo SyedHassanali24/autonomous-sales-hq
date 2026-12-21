@@ -1767,6 +1767,34 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(undocumentedApi.status).toBe(400);
     expect(await undocumentedApi.json()).toMatchObject({ error: 'DOCUMENTED_API_REQUIRES_TERMS_URL' });
 
+    const credentialBaseApi = await apiRequest('/compliance/sources', {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        name: 'Credential-bearing Base URL',
+        base_url: 'https://api-user:secret@api.credential.example.test',
+        source_type: 'search_api',
+        access_method: 'documented_api',
+        terms_url: 'https://partner.example.test/terms',
+      },
+    });
+    expect(credentialBaseApi.status).toBe(400);
+    expect(await credentialBaseApi.json()).toMatchObject({ error: 'SOURCE_BASE_URL_MUST_BE_HTTPS' });
+
+    const credentialTermsApi = await apiRequest('/compliance/sources', {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        name: 'Credential-bearing Terms URL',
+        base_url: 'https://api.credential-terms.example.test',
+        source_type: 'search_api',
+        access_method: 'documented_api',
+        terms_url: 'https://terms-user:secret@partner.example.test/terms',
+      },
+    });
+    expect(credentialTermsApi.status).toBe(400);
+    expect(await credentialTermsApi.json()).toMatchObject({ error: 'TERMS_URL_MUST_BE_HTTPS' });
+
     const createdApi = await apiRequest('/compliance/sources', {
       method: 'POST',
       token: await accessToken('owner-http@test.invalid'),
@@ -1803,6 +1831,8 @@ describe('Worker HTTP Access and sale routes', () => {
       .bind(apiSource.id).first<{status:string;access_method:string;terms_url:string;automation_allowed:number}>();
     const audit = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action IN ('source_registry_created','source_registry_reviewed')")
       .first<{count:number}>();
+    const registryCount = await db.prepare('SELECT COUNT(*) AS count FROM source_registry')
+      .first<{count:number}>();
     const tasks = await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
 
     expect(manualRow).toEqual({
@@ -1818,6 +1848,7 @@ describe('Worker HTTP Access and sale routes', () => {
       automation_allowed: 1,
     });
     expect(audit?.count).toBe(4);
+    expect(registryCount?.count).toBe(2);
     expect(tasks?.count).toBe(0);
   });
 
