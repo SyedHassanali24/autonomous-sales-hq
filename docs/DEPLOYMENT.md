@@ -90,9 +90,15 @@ After saving, verify the ruleset applies to `main` and that a test PR cannot mer
 
 ## Integrated Preview release sequence
 
-The isolated Preview workflow included in PR #33 is intentionally manual and owner-gated. It validates the exact current open, unmerged PR #30 head, the Preview D1 migration ledger and schema, Preview-only bindings, no Cron trigger, and the health response. The three Preview attestations default to false.
+A manual, owner-gated `Deploy isolated Cloudflare Preview` workflow already exists on `main` from the earlier Preview workflow change. Do not describe that workflow as absent. The current `main` copy is an earlier, less-hardened version of the integrated-candidate workflow.
 
-The workflow is available from `main` only after the workflow change is merged. Preview deployment does not apply migrations. The Preview migration ledger must already match migrations 0001–0010, and the Preview Access, D1 and rate-limit bindings must remain isolated from Production.
+The matching workflow versions in PR #30 and PR #33 add the following release checks to that existing workflow:
+- locked dependency installation and a high/critical vulnerability audit;
+- explicit zero-rows-written assertions for both read-only Preview D1 schema/ledger queries;
+- verification of the Preview-only edge/member rate-limit namespaces and budgets in source and in the deployed Worker bindings;
+- the same owner-only manual dispatch, exact current open PR #30 head check, Preview schema checks, no-Cron configuration check, and health probe.
+
+Use the hardened version only after its workflow update is integrated into `main`; do not dispatch the older `main` copy as a substitute for those additional checks. The current Preview workflow does not apply migrations. The Preview migration ledger must already match migrations 0001–0010, and the Preview Access, D1 and rate-limit bindings must remain isolated from Production. After the workflow update reaches `main`, an owner dispatch must still supply the exact current PR #30 head and all three Preview attestations.
 
 A Preview health response may be Access-gated. In that case complete the owner-authenticated browser check; do not treat an Access challenge as proof that application login succeeded.
 
