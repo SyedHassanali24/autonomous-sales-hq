@@ -171,7 +171,7 @@ This section supersedes older release statements above where they describe the i
 
 - No integrated PR #30 Preview deployment has been run in this work. The older Harbour Table Preview is not the integrated application and must not be reported as such.
 - No Production deployment, rollback, Production D1 mutation or migration, Preview deployment, agent activation or customer outreach occurred.
-- Keep PR #30 Draft/unmerged. Do not merge it while the Production push trigger remains active on unprotected `main`.
+- Keep PR #30 Draft/unmerged. Do not merge it while the Production push trigger remains active on `main`; classic branch-protection status is unverified here.
 - The next release-safety gate remains a separately owner-approved merge of PR #33 (or equivalent) and a separately verified branch-protection setup. Only then consider the manual owner-gated Preview workflow with the exact reviewed candidate SHA and attestations.
 - Browser-based owner login, non-owner denial, responsive/keyboard/zoom/screen-reader QA, live network checks and post-interaction D1 verification remain NOT RUN.
 
@@ -191,5 +191,5 @@ No action in this refresh changes those commercial gates or authorizes external 
 - Regression coverage confirms that a proposal already linked to a legacy `open` deal cannot be accepted into a second deal; the HTTP path returns conflict and leaves the existing deal, acceptance-event table and audit log unchanged.
 - The date-sensitive future-discovery test now uses `2099-12-31` for a deterministic future fixture.
 - This validation is CI-only. It did **not** deploy Preview or Production, query or mutate remote D1, apply migrations, activate agents/schedulers, contact customers, or modify AFSANA.
-- PR #30 remains Draft/open/unmerged. PR #33 remains a separate Draft/open/unmerged Production-safety prerequisite. The `main` branch remains unprotected and its current Production workflow still has a push trigger; do not push/merge to `main` until the release-safety sequence is separately approved and completed.
+- PR #30 remains Draft/open/unmerged. PR #33 remains a separate Draft/open/unmerged Production-safety prerequisite. The `main` branch's classic branch-protection status remains unverified here, and its current Production workflow still has a push trigger; do not push/merge to `main` until the release-safety sequence is separately approved and completed.
 - Authenticated Preview browser QA, role-denial checks, responsive/accessibility checks, live-network/cache validation and post-interaction D1 verification remain outstanding; CI passing does not substitute for those checks.

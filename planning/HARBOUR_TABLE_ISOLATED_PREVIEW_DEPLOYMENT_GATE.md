@@ -187,7 +187,7 @@ This status supersedes earlier dated candidate-head, migration-pending and healt
 
 ### Main-branch safety blocker
 
-Read-only GitHub inspection on 17 December 2026 confirmed `main` is unprotected and has no repository rulesets. Its current Production workflow still contains `push: branches: [main]` and runs `npx cf deploy --prebuilt`. The hardened manual-only workflow is on the PR branch, not on `main`. Therefore a merge can trigger Production deployment. Do not merge PR #30 or any helper PR until a separately approved change has made the default-branch Production workflow and branch protections safe.
+A 17 December 2026 snapshot recorded no repository rulesets and described `main` as unprotected; that wording overstated what the rulesets check established. The current 21 December read-only check again returned an empty rulesets list, while the classic branch-protection endpoint returned HTTP 403 and could not be inspected. Therefore classic branch protection and required checks are **unverified**. The current Production workflow still contains `push: branches: [main]` and runs `npx cf deploy --prebuilt`; the hardened manual-only workflow remains on PR #33, not `main`. A merge can therefore trigger Production deployment. Do not merge PR #30 or any helper PR until the Production workflow is made manual-only and the owner confirms branch protections directly.
 
 ### Remaining release checks
 
