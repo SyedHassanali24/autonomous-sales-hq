@@ -1168,6 +1168,13 @@ describe('Worker HTTP Access and sale routes', () => {
           website_url: 'https://invalid-row.example.test',
         },
         {
+          name: 'Credential URL Row',
+          industry: 'Restaurant',
+          city: 'Karachi',
+          website_url: 'https://credential-url.example.test',
+          source_url: 'https://source-user:secret@credential-url.example.test/contact',
+        },
+        {
           name: 'Tea House',
           industry: 'Cafe',
           city: 'Karachi',
@@ -1199,10 +1206,10 @@ describe('Worker HTTP Access and sale routes', () => {
       note: string;
     };
     expect(result).toMatchObject({
-      total_rows: 4,
+      total_rows: 5,
       created_count: 2,
       duplicate_count: 1,
-      invalid_count: 1,
+      invalid_count: 2,
     });
     expect(result.note).toContain('No message was sent; contact permissions remain unknown.');
 
@@ -1258,10 +1265,10 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(batch).toMatchObject({
       file_name: 'karachi-restaurants-dec-2026.csv',
       source_description: body.source_description,
-      total_rows: 4,
+      total_rows: 5,
       created_rows: 2,
       duplicate_rows: 1,
-      invalid_rows: 1,
+      invalid_rows: 2,
       imported_by_member_id: 'admin-http',
     });
     expect((businesses.results || []).map(row => row.name)).toEqual(['Cafe South','Tea House']);
@@ -1277,10 +1284,10 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(importEvents?.count).toBe(2);
     expect(audit?.action).toBe('business_csv_imported');
     expect(JSON.parse(audit?.metadata_json || '{}')).toMatchObject({
-      total_rows: 4,
+      total_rows: 5,
       created_rows: 2,
       duplicate_rows: 1,
-      invalid_rows: 1,
+      invalid_rows: 2,
     });
     expect(tasks?.count).toBe(0);
   });

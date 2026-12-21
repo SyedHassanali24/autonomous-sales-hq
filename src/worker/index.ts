@@ -595,7 +595,7 @@ api.post('/crm/import/manual', async (c) => {
     if (typeof row.source_url === 'string' && row.source_url.trim()) {
       try {
         const parsed = new URL(row.source_url.trim());
-        if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.')) {
+        if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.') || parsed.username || parsed.password) {
           invalidCount++;
           continue;
         }
