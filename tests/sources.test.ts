@@ -40,6 +40,7 @@ describe('source registry owner review gate', () => {
     status:'approved' as const,
     accessMethod:'manual_research' as const,
     automationAllowed:false,
+    baseUrl:'https://directory.example.org',
     termsUrl:null,
   };
 
@@ -60,6 +61,14 @@ describe('source registry owner review gate', () => {
     })).toEqual({ok:false,error:'TERMS_URL_MUST_BE_CREDENTIAL_FREE_HTTPS'});
   });
 
+  it('rejects an embedded credential in a legacy base URL even for manual-only approval', () => {
+    expect(validateSourceApproval({
+      ...base,
+      reviewNotes:'The source base URL contains an embedded user credential and must be replaced before approval.',
+      baseUrl:'https://source-user:secret@example.org',
+    })).toEqual({ok:false,error:'SOURCE_BASE_URL_MUST_BE_CREDENTIAL_FREE_HTTPS'});
+  });
+
   it('accepts a substantive manual-use review note without enabling automation', () => {
     expect(validateSourceApproval({
       ...base,
@@ -70,7 +79,7 @@ describe('source registry owner review gate', () => {
   it('requires a documented API and HTTPS terms before automation', () => {
     expect(validateSourceApproval({
       status:'approved',reviewNotes:'Reviewed API documentation and terms; permitted endpoints and usage limits are recorded.',
-      accessMethod:'manual_research',automationAllowed:true,termsUrl:'https://example.org/terms',
+      accessMethod:'manual_research',automationAllowed:true,baseUrl:'https://example.org',termsUrl:'https://example.org/terms',
     })).toEqual({ok:false,error:'AUTOMATION_REQUIRES_APPROVED_DOCUMENTED_API_AND_HTTPS_TERMS'});
   });
 

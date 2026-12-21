@@ -1852,6 +1852,37 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('blocks approval of a legacy source with an embedded credential in its base URL', async () => {
+    const db = testDatabase;
+    await db.prepare(
+      "INSERT INTO source_registry(id,name,base_url,source_type,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES('legacy-bad-base-approval','Legacy malformed base','https://source-user:source-secret@approval.example.test','directory','manual_research','under_review',0,1,20)",
+    ).run();
+
+    const response = await apiRequest('/compliance/sources/legacy-bad-base-approval', {
+      method: 'PATCH',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        status:'approved',
+        automation_allowed:false,
+        review_notes:'This legacy URL has embedded credentials, so it cannot be approved until replaced with a clean HTTPS reference.',
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({error:'SOURCE_BASE_URL_MUST_BE_CREDENTIAL_FREE_HTTPS'});
+
+    const stored = await db.prepare('SELECT base_url,status,automation_allowed FROM source_registry WHERE id=?')
+      .bind('legacy-bad-base-approval')
+      .first<{base_url:string;status:string;automation_allowed:number}>();
+    expect(stored).toEqual({
+      base_url:'https://source-user:source-secret@approval.example.test',
+      status:'under_review',
+      automation_allowed:0,
+    });
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_registry_reviewed'")
+      .first<{count:number}>();
+    expect(audits?.count).toBe(0);
+  });
+
   it('redacts credential-bearing legacy registry URLs on read without changing stored data', async () => {
     const db = testDatabase;
     await db.prepare(

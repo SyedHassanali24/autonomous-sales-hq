@@ -1434,12 +1434,13 @@ api.patch('/compliance/sources/:id', async (c) => {
   const status=body.status===undefined?String(current.status):String(body.status);
   if(!['under_review','approved','blocked'].includes(status)) return c.json({error:'INVALID_SOURCE_STATUS'},400);
   const automationAllowed=body.automation_allowed===undefined?Number(current.automation_allowed)===1:body.automation_allowed===true;
+  const baseUrl=typeof current.base_url==='string'?current.base_url:null;
   const termsUrl=typeof current.terms_url==='string'?current.terms_url:null;
   const accessMethod=String(current.access_method) as 'manual_research'|'documented_api'|'owner_provided'|'manual_import';
   const review=validateSourceApproval({
     status:status as 'under_review'|'approved'|'blocked',
     reviewNotes:body.review_notes===undefined?current.review_notes:body.review_notes,
-    accessMethod,automationAllowed,termsUrl,
+    accessMethod,automationAllowed,baseUrl,termsUrl,
   });
   if(!review.ok) return c.json({error:review.error},400);
   const notes=review.reviewNotes.slice(0,2000);
@@ -2001,7 +2002,7 @@ async function loadLensEvidenceDigest(db:D1Database, generatedAt:Date) {
 
 async function loadScoutSourceReadiness(db:D1Database, generatedAt:Date) {
   const result=await db.prepare(
-    'SELECT id,name,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit,review_notes,approved_by_member_id,reviewed_at FROM source_registry ORDER BY name ASC LIMIT 100',
+    'SELECT id,name,source_type,base_url,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit,review_notes,approved_by_member_id,reviewed_at FROM source_registry ORDER BY name ASC LIMIT 100',
   ).all<ScoutSourceRecord>();
   return buildScoutSourceReadiness(result.results||[],generatedAt.toISOString());
 }

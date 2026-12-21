@@ -4,6 +4,7 @@ export type ScoutSourceRecord = {
   id: string;
   name: string;
   source_type: string;
+  base_url: string;
   terms_url: string | null;
   access_method: string;
   status: 'under_review' | 'approved' | 'blocked' | string;
@@ -17,10 +18,12 @@ export type ScoutSourceRecord = {
 
 export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedAt:string) {
   const items=records.map(source=>{
+    const baseUrlReviewed=normalizeCredentialFreeHttpsUrl(source.base_url)!==null;
     const termsReviewed=normalizeCredentialFreeHttpsUrl(source.terms_url)!==null;
     const automationReady=source.status==='approved' &&
       source.automation_allowed===1 &&
       source.access_method==='documented_api' &&
+      baseUrlReviewed &&
       termsReviewed &&
       !!source.reviewed_at &&
       !!source.approved_by_member_id &&
@@ -38,6 +41,7 @@ export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedA
       source_type:source.source_type,
       access_method:source.access_method,
       state,
+      base_url_recorded:baseUrlReviewed,
       terms_recorded:termsReviewed,
       owner_review_recorded:!!source.approved_by_member_id && !!source.reviewed_at && !!source.review_notes?.trim(),
       automation_allowed:source.automation_allowed===1,

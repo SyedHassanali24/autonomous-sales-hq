@@ -5,6 +5,7 @@ const makeSource=(overrides:Partial<ScoutSourceRecord> = {}):ScoutSourceRecord=>
   id:'source-1',
   name:'Official Public API',
   source_type:'open_dataset',
+  base_url:'https://api.example.com/v1',
   terms_url:'https://example.com/terms',
   access_method:'documented_api',
   status:'approved',
@@ -21,7 +22,7 @@ describe('SCOUT read-only source readiness',()=>{
   it('marks only fully reviewed documented APIs as automation-ready',()=>{
     const report=buildScoutSourceReadiness([makeSource()],'2026-12-16T10:00:00.000Z');
     expect(report).toMatchObject({agent:'SCOUT',mode:'read_only',total_sources:1,approved_automation_ready:1,approved_manual_only:0,under_review:0,blocked:0});
-    expect(report.items[0]).toMatchObject({state:'approved_automation_ready',terms_recorded:true,owner_review_recorded:true,automation_allowed:true,rate_limit_per_minute:2,daily_limit:40});
+    expect(report.items[0]).toMatchObject({state:'approved_automation_ready',base_url_recorded:true,terms_recorded:true,owner_review_recorded:true,automation_allowed:true,rate_limit_per_minute:2,daily_limit:40});
   });
 
   it('keeps an approved manual-only source out of automation',()=>{
@@ -36,6 +37,15 @@ describe('SCOUT read-only source readiness',()=>{
     expect(report.approved_automation_ready).toBe(0);
     expect(report.approved_manual_only).toBe(1);
     expect(report.items[0].owner_review_recorded).toBe(false);
+  });
+
+  it('does not mark a credential-bearing legacy base URL as recorded or automation-ready',()=>{
+    const report=buildScoutSourceReadiness([
+      makeSource({base_url:'https://api-user:secret@example.com/v1'}),
+    ],'2026-12-16T10:00:00.000Z');
+    expect(report.approved_automation_ready).toBe(0);
+    expect(report.approved_manual_only).toBe(1);
+    expect(report.items[0]).toMatchObject({state:'approved_manual_only',base_url_recorded:false});
   });
 
   it('does not mark a credential-bearing HTTPS terms URL as recorded or automation-ready',()=>{

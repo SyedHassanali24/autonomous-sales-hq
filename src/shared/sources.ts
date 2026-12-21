@@ -23,6 +23,7 @@ export function validateSourceApproval(input: {
   reviewNotes: unknown;
   accessMethod: SourceAccessMethod;
   automationAllowed: boolean;
+  baseUrl: string | null;
   termsUrl: string | null;
 }): { ok: true; reviewNotes: string } | { ok: false; error: string } {
   if (typeof input.reviewNotes !== 'string') return { ok: false, error: 'SOURCE_REVIEW_NOTE_REQUIRED' };
@@ -32,6 +33,9 @@ export function validateSourceApproval(input: {
   }
   if (input.status !== 'approved' && reviewNotes.length < 20) {
     return { ok: false, error: 'SOURCE_REVIEW_NOTE_TOO_SHORT' };
+  }
+  if (input.status === 'approved' && !normalizeCredentialFreeHttpsUrl(input.baseUrl)) {
+    return { ok: false, error: 'SOURCE_BASE_URL_MUST_BE_CREDENTIAL_FREE_HTTPS' };
   }
   if (input.status === 'approved' && input.termsUrl !== null && !normalizeCredentialFreeHttpsUrl(input.termsUrl)) {
     return { ok: false, error: 'TERMS_URL_MUST_BE_CREDENTIAL_FREE_HTTPS' };

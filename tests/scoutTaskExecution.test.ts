@@ -14,6 +14,7 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
   const handler = worker.slice(handlerStart, handlerEnd);
 
   it('reads only source-registry metadata and makes no external requests', () => {
+    expect(loader).toContain('SELECT id,name,source_type,base_url,terms_url,access_method');
     expect(loader).toContain('FROM source_registry ORDER BY name ASC');
     expect(loader).toContain('buildScoutSourceReadiness(result.results||[],generatedAt.toISOString())');
     expect(loader).not.toMatch(/fetch\s*\(|\.run\s*\(|\.batch\s*\(/i);
@@ -29,6 +30,7 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
   it('requires an owner-reviewed documented API and recorded HTTPS terms for automation readiness', () => {
     expect(scout).toContain("source.status==='approved'");
     expect(scout).toContain("source.access_method==='documented_api'");
+    expect(scout).toContain('normalizeCredentialFreeHttpsUrl(source.base_url)!==null');
     expect(scout).toContain('normalizeCredentialFreeHttpsUrl(source.terms_url)!==null');
     expect(scout).toContain('!!source.approved_by_member_id');
     expect(scout).toContain('!!source.reviewed_at');
