@@ -1981,6 +1981,40 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('rejects business evidence URLs with embedded credentials before writing any evidence', async () => {
+    const createPath = '/crm/businesses/business-http/sources';
+    const db = testDatabase;
+    const invalidUrls = [
+      'https://source-user:secret@business.example.test/about',
+      'http://source-user@business.example.test/about',
+    ];
+
+    for (const source_url of invalidUrls) {
+      const response = await apiRequest(createPath, {
+        method: 'POST',
+        token: await accessToken('owner-http@test.invalid'),
+        body: {
+          source_name: 'Credential-bearing source',
+          collection_method: 'permitted_public_page',
+          source_url,
+          evidence_summary: 'This record must be rejected before it is stored.',
+        },
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: 'INVALID_SOURCE_URL' });
+    }
+
+    const sources = await db.prepare('SELECT COUNT(*) AS count FROM sources WHERE business_id=?')
+      .bind('business-http').first<{count:number}>();
+    const sourceEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE business_id=? AND event_type='source_added'")
+      .bind('business-http').first<{count:number}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_added' AND entity_id IN (SELECT id FROM sources WHERE business_id=?)")
+      .bind('business-http').first<{count:number}>();
+    expect(sources?.count).toBe(0);
+    expect(sourceEvents?.count).toBe(0);
+    expect(audits?.count).toBe(0);
+  });
+
   it('keeps newly captured source evidence unverified until one Owner review is atomically recorded', async () => {
     const createPath = '/crm/businesses/business-http/sources';
     const input = {
