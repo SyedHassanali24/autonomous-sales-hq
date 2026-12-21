@@ -3606,6 +3606,18 @@ describe('Worker HTTP Access and sale routes', () => {
       ).bind(shiftedDate(-1), today),
     ]);
 
+    await testDatabase.prepare(
+      "INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-pulse-tie-http','Pulse Timestamp Tie','pulse timestamp tie','services','new')",
+    ).run();
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at) VALUES ('pulse-tie-a-http','business-pulse-tie-http','owner-http',?,'in_person','confirmed','medium','First tie need','First tie scope',0,'','Earlier stable ID','',?)",
+      ).bind(shiftedDate(-1),'2026-12-21T00:00:00.000Z'),
+      testDatabase.prepare(
+        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at) VALUES ('pulse-tie-z-http','business-pulse-tie-http','owner-http',?,'in_person','confirmed','medium','Second tie need','Second tie scope',0,'','Selected by stable ID','',?)",
+      ).bind(shiftedDate(-1),'2026-12-21T00:00:00.000Z'),
+    ]);
+
     const beforeEvents = await testDatabase.prepare('SELECT COUNT(*) AS count FROM lead_events')
       .first<{count:number}>();
     const beforeAudits = await testDatabase.prepare('SELECT COUNT(*) AS count FROM audit_log')
@@ -3628,7 +3640,7 @@ describe('Worker HTTP Access and sale routes', () => {
         };
       };
       expect(body.report.as_of).toBe(today);
-      expect(body.report.total).toBe(3);
+      expect(body.report.total).toBe(4);
       expect(body.report.overdue).toBe(1);
       expect(body.report.due_today).toBe(1);
       expect(body.report.upcoming).toBe(1);
@@ -3647,7 +3659,13 @@ describe('Worker HTTP Access and sale routes', () => {
         business_id: 'business-pulse-today-http',
         status: 'due_today',
       }));
+      expect(body.report.reminders).toContainEqual(expect.objectContaining({
+        discovery_record_id: 'pulse-tie-z-http',
+        business_id: 'business-pulse-tie-http',
+        status: 'overdue',
+      }));
       expect(body.report.reminders.some(item => item.discovery_record_id === 'pulse-old-http')).toBe(false);
+      expect(body.report.reminders.some(item => item.discovery_record_id === 'pulse-tie-a-http')).toBe(false);
       expect(body.report.notes).toContain(
         'This report creates no additional reminder or task and no customer is contacted or notified.',
       );

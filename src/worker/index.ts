@@ -2283,7 +2283,7 @@ async function loadCloserDigest(db:D1Database, generatedAt:Date) {
         d.interaction_date,d.decision_maker_status,d.interest_level,d.confirmed_need,
         d.requested_scope,d.timeline,d.budget_context,d.proposal_requested,
         d.proposal_request_evidence,d.next_step,d.follow_up_on,
-        ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC) AS row_num
+        ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC,d.id DESC) AS row_num
       FROM discovery_records d
       JOIN businesses b ON b.id=d.business_id
     )
