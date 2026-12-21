@@ -28,6 +28,7 @@ type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
+type ContactSuppression = { id:string; contact_id:string|null; contact_fingerprint:string; channel:string; reason:string; created_at:string };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
 type DiscoveryRecord = { id:string; interaction_date:string; interaction_type:string; decision_maker_status:string; interest_level:string; existing_digital_setup:string; confirmed_need:string; requested_scope:string; timeline:string; budget_context:string; proposal_requested:number; proposal_request_evidence:string; next_step:string; follow_up_on:string|null; created_at:string };
 type CloserSummary = {
@@ -262,6 +263,10 @@ export default function App() {
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:'',owner_confirmed_explicit_permission:false});
+  const [suppressionRecords,setSuppressionRecords]=useState<ContactSuppression[]>([]);
+  const [suppressionForm,setSuppressionForm]=useState({contact_id:'',channel:'email',reason:'customer_opt_out',evidence_ref:''});
+  const [suppressionRemovalId,setSuppressionRemovalId]=useState('');
+  const [suppressionRemovalForm,setSuppressionRemovalForm]=useState({reason:'customer_reconsented',evidence_ref:''});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
   const [registryReviewNotes,setRegistryReviewNotes]=useState<Record<string,string>>({});
   const [acceptedDealForm,setAcceptedDealForm]=useState({customer_acceptance_ref:'',proposal_id:'',owner_confirmed_written_acceptance:false});
@@ -277,7 +282,7 @@ export default function App() {
     const canReadFollowUps = member?.role==='owner'||member?.role==='admin'||member?.role==='operator';
     const canReadConversations = privileged;
     try {
-      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,handoffData,pulseData,relayData] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,handoffData,pulseData,relayData,suppressionData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         privileged ? api<{sources:RegistrySource[]}>('/compliance/sources') : Promise.resolve({sources:[] as RegistrySource[]}),
@@ -292,6 +297,7 @@ export default function App() {
         privileged ? api<{approvals:OrbitHandoffApproval[]}>('/approvals?type=orbit_handoff') : Promise.resolve({approvals:orbitHandoffs}),
         canReadFollowUps ? api<{report:PulseReport}>('/agents/pulse/reminders') : Promise.resolve({report:null as PulseReport|null}),
         canReadConversations ? api<{messages:RelayMessage[]}>('/crm/conversations?limit=50') : Promise.resolve({messages:[] as RelayMessage[]}),
+        privileged ? api<{suppressions:ContactSuppression[]}>('/crm/suppressions') : Promise.resolve({suppressions:[] as ContactSuppression[]}),
       ]);
       setBusinesses(leadData.businesses);
       setProposals(proposalData.proposals);
@@ -308,6 +314,7 @@ export default function App() {
       setOrbitHandoffs(handoffData.approvals);
       setPulseReport(pulseData.report);
       setRelayMessages(relayData.messages);
+      setSuppressionRecords(suppressionData.suppressions);
       setAgentWakeTimes((current)=>Object.fromEntries(agentData.agents.map(agent=>[agent.id,current[agent.id]||safeWakeTime(agent.schedule_json)])));
       const packageResults=await Promise.all(serviceData.services.map(async service=>{
         const result=await api<{packages:ServicePackage[]}>('/services/'+service.id+'/packages');
@@ -790,6 +797,49 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  async function refreshSuppressions() {
+    if(member?.role!=='owner' && member?.role!=='admin') { setSuppressionRecords([]); return; }
+    const result=await api<{suppressions:ContactSuppression[]}>('/crm/suppressions');
+    setSuppressionRecords(result.suppressions);
+  }
+
+  async function recordContactSuppression(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!businessDetail || member?.role!=='owner' || !suppressionForm.contact_id) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/contacts/'+suppressionForm.contact_id+'/suppression',{
+        method:'POST',
+        body:JSON.stringify({
+          channel:suppressionForm.channel,
+          reason:suppressionForm.reason,
+          evidence_ref:suppressionForm.evidence_ref,
+        }),
+      });
+      setSuppressionForm({...suppressionForm,evidence_ref:''});
+      setSuccess('Channel suppression recorded. ECHO will withhold matching drafts; no message was sent.');
+      await refreshSuppressions();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not record the channel suppression.'); }
+    finally { setLoading(false); }
+  }
+
+  async function removeContactSuppression(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(member?.role!=='owner' || !suppressionRemovalId) return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/suppressions/'+suppressionRemovalId,{
+        method:'DELETE',
+        body:JSON.stringify(suppressionRemovalForm),
+      });
+      setSuccess('Suppression removed with evidence and audit history. Check any permission status separately; no message was sent.');
+      setSuppressionRemovalId('');
+      setSuppressionRemovalForm({reason:'customer_reconsented',evidence_ref:''});
+      await refreshSuppressions();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not remove the suppression.'); }
+    finally { setLoading(false); }
+  }
+
 
 
   async function createAcceptedDeal(event:FormEvent<HTMLFormElement>) {
@@ -1231,6 +1281,25 @@ export default function App() {
         {section==='Compliance'&&<section className="panel data-panel">
           <div className="panel-heading"><div><div className="eyebrow">PERMITTED DATA GOVERNANCE</div><h2>Source registry</h2><p className="panel-subtitle">Only owner-approved documented APIs may later be enabled for automated discovery.</p></div><span className="count-pill">{registrySources.length} SOURCES</span></div>
           <div className="safety-note"><ShieldCheck size={17}/><span>New sources start under review. Public availability alone does not grant commercial reuse or marketing permission.</span></div>
+          <article className="privacy-review-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">CHANNEL SAFETY</div><h2>Contact suppression list</h2><p className="panel-subtitle">Recorded opt-outs and legal/risk holds block matching ECHO drafts for that exact channel. Hashes are pseudonymous identifiers, not encryption.</p></div>
+              <span className="count-pill">{suppressionRecords.length} ACTIVE</span>
+            </div>
+            {suppressionRecords.length===0?<div className="empty-state"><ShieldCheck size={24}/><b>No channel suppressions recorded</b><span>Record an opt-out from the relevant business profile. No outbound sender is enabled.</span></div>:<div className="detail-list">
+              {suppressionRecords.map(item=><div className="detail-list-row" key={item.id}>
+                <div><b>{item.channel} · {item.reason.replaceAll('_',' ')}</b><span>Contact {item.contact_id?item.contact_id.slice(0,12):'reference unavailable'} · hash {item.contact_fingerprint.slice(0,12)}…</span><small>Recorded {new Date(item.created_at).toLocaleString()}</small></div>
+                {myRole==='owner'&&<button type="button" className="text-button" disabled={loading} onClick={()=>{setSuppressionRemovalId(item.id);setSuppressionRemovalForm({reason:'customer_reconsented',evidence_ref:''});}}>Prepare removal</button>}
+              </div>)}
+            </div>}
+            {myRole==='owner'&&suppressionRemovalId&&<form className="registry-form" onSubmit={removeContactSuppression}>
+              <div className="detail-section-heading"><h3>Remove selected suppression</h3><span>Owner only</span></div>
+              <label>Removal reason<select required value={suppressionRemovalForm.reason} onChange={e=>setSuppressionRemovalForm({...suppressionRemovalForm,reason:e.target.value})}><option value="customer_reconsented">Customer explicitly re-consented</option><option value="incorrect_entry">Incorrect entry</option><option value="duplicate_entry">Duplicate entry</option></select></label>
+              <label>Evidence reference<input required minLength={8} maxLength={200} value={suppressionRemovalForm.evidence_ref} onChange={e=>setSuppressionRemovalForm({...suppressionRemovalForm,evidence_ref:e.target.value})} placeholder="New consent or correction record ID — no raw email/phone"/></label>
+              <p className="form-hint">Only remove a suppression after checking the evidence. Removal does not create or send a message and does not grant a contact permission.</p>
+              <div className="button-row"><button type="button" className="secondary-button" onClick={()=>setSuppressionRemovalId('')}>Cancel</button><button className="primary-button" disabled={loading||!suppressionRemovalForm.evidence_ref.trim()}>Remove with audit record</button></div>
+            </form>}
+          </article>
           {registrySources.length===0?<div className="empty-state"><Globe2 size={28}/><b>No sources registered</b><span>Add a source and review its terms before any discovery adapter is connected.</span></div>:<div className="registry-list">{registrySources.map(source=><article className="registry-card" key={source.id}>
             <div className="registry-main"><div><b>{source.name}</b>{source.base_url&&<a href={source.base_url} target="_blank" rel="noreferrer">{source.base_url}</a>}<span>{source.source_type.replaceAll('_',' ')} · {source.access_method.replaceAll('_',' ')}</span>{source.terms_url&&<a href={source.terms_url} target="_blank" rel="noreferrer">Terms of use</a>}{source.url_validation_error&&<span className="muted">This legacy source has an unsafe URL and cannot be approved. Block it, then register a replacement with clean HTTPS URLs.</span>}</div><span className={'status-chip '+source.status}>{source.status.replaceAll('_',' ')}</span></div>
             <div className="registry-meta"><span>Rate limit: {source.rate_limit_per_minute}/min</span><span>Daily quota: {source.daily_limit}</span><span>Automation: {source.automation_allowed?'enabled':'off'}</span></div>
@@ -1409,6 +1478,17 @@ export default function App() {
         <div className="detail-section">
           <div className="detail-section-heading"><h3>Contacts</h3><span>{businessDetail.contacts.length} records</span></div>
           {businessDetail.contacts.length===0?<p className="muted">No contact records yet.</p>:<div className="detail-list">{businessDetail.contacts.map(c=><div className="detail-list-row" key={c.id}><div><b>{c.display_name||'Business contact'}</b><span>{[c.role_title,c.business_email,c.business_phone].filter(Boolean).join(' · ')}</span>{c.public_source_url&&<a href={c.public_source_url} target="_blank" rel="noreferrer">Contact source</a>}</div><span className="status-chip draft">PERMISSION NOT IMPLIED</span></div>)}</div>}
+          {member?.role==='owner'&&businessDetail.contacts.length>0&&<form className="detail-form" onSubmit={recordContactSuppression}>
+            <b>Record a channel opt-out / suppression</b>
+            <p className="form-hint">Owner-only. This blocks ECHO drafts for the selected contact and exact channel. Use a dated record ID or internal evidence reference, never a raw email address or phone number.</p>
+            <label>Contact<select required value={suppressionForm.contact_id} onChange={e=>setSuppressionForm({...suppressionForm,contact_id:e.target.value})}><option value="">Select contact</option>{businessDetail.contacts.map(c=><option value={c.id} key={c.id}>{c.display_name||c.business_email||c.business_phone||c.id}</option>)}</select></label>
+            <div className="form-row">
+              <label>Channel<select value={suppressionForm.channel} onChange={e=>setSuppressionForm({...suppressionForm,channel:e.target.value})}><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="website_chat">Website chat</option></select></label>
+              <label>Reason<select value={suppressionForm.reason} onChange={e=>setSuppressionForm({...suppressionForm,reason:e.target.value})}><option value="customer_opt_out">Customer opt-out</option><option value="legal_request">Legal request</option><option value="owner_risk_hold">Owner risk hold</option><option value="other">Other</option></select></label>
+            </div>
+            <label>Evidence reference<input required minLength={8} maxLength={200} value={suppressionForm.evidence_ref} onChange={e=>setSuppressionForm({...suppressionForm,evidence_ref:e.target.value})} placeholder="Inbound message ID / dated request / case reference"/></label>
+            <button className="secondary-button" disabled={loading||!suppressionForm.contact_id||!suppressionForm.evidence_ref.trim()}>Record opt-out / block this channel</button>
+          </form>}
           <form className="detail-form" onSubmit={saveContact}>
             <b>Add a business contact</b>
             <div className="form-row"><label>Name<input value={contactForm.display_name} onChange={e=>setContactForm({...contactForm,display_name:e.target.value})} placeholder="Contact name"/></label><label>Role<input value={contactForm.role_title} onChange={e=>setContactForm({...contactForm,role_title:e.target.value})} placeholder="Owner / Manager"/></label></div>
