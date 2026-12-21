@@ -2046,8 +2046,8 @@ describe('Worker HTTP Access and sale routes', () => {
       .bind('business-http').first<{count:number}>();
     const sourceEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE business_id=? AND event_type='source_added'")
       .bind('business-http').first<{count:number}>();
-    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_added' AND entity_id IN (SELECT id FROM sources WHERE business_id=?)")
-      .bind('business-http').first<{count:number}>();
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_added'")
+      .first<{count:number}>();
     expect(sources?.count).toBe(0);
     expect(sourceEvents?.count).toBe(0);
     expect(audits?.count).toBe(0);
@@ -2496,8 +2496,12 @@ describe('Worker HTTP Access and sale routes', () => {
     const contactEventsAfterRejectedUrl = await testDatabase.prepare(
       "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='contact_added'",
     ).first<{count:number}>();
+    const contactAuditsAfterRejectedUrl = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='contact_added'",
+    ).first<{count:number}>();
     expect(contactsAfterRejectedUrl?.count).toBe(0);
     expect(contactEventsAfterRejectedUrl?.count).toBe(0);
+    expect(contactAuditsAfterRejectedUrl?.count).toBe(0);
 
     const operatorCreate = await apiRequest(path, {
       method: 'POST',
