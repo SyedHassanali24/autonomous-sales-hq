@@ -19,7 +19,7 @@ import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
 import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
-import { buildOrbitQueueAudit, type OrbitTaskSnapshot } from '../shared/orbit';
+import { buildOrbitQueueAudit, type OrbitDependencySnapshot, type OrbitTaskSnapshot } from '../shared/orbit';
 import { validateSourceReview } from '../shared/lens';
 import { verifyCloudflareAccessJwt } from '../shared/accessJwt';
 import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';

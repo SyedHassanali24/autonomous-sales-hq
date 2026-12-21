@@ -49,6 +49,7 @@ export function buildOrbitQueueAudit(
   tasks:OrbitTaskSnapshot[],
   globallyPaused:boolean,
   generatedAt:string,
+  dependencySnapshots: OrbitDependencySnapshot[] = [],
 ) {
   const now=Date.parse(generatedAt);
   const items=tasks.map(task=>{
