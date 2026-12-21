@@ -23,7 +23,7 @@ This confirms that the dashboard foundation is deployed and protected. It does *
 4. Confirm type-check, tests, build, dry run and deployment all pass.
 5. Verify the production Worker URL and sign-in after deployment.
 
-Deployment is manual by design. Pushing to `main` does not automatically publish production.
+**Important current-state distinction:** the `main` branch still has its existing push-triggered Production workflow until PR #33 is merged. The replacement workflow in PR #33 makes Production manual-only; do not assume that protection is active before that change is merged.
 
 ## GitHub secret and token handling
 
@@ -60,3 +60,38 @@ Follow:
 - `planning/FIRST_SALE_PLAYBOOK.md` for discovery, permission evidence, qualification, proposal review, acceptance, payment verification and delivery handover.
 
 The immediate next real-world step is one respectful discovery conversation with an owner or authorized manager. Record only customer-confirmed facts and channel-specific permission evidence. If the customer is not interested or permission is unclear, stop and record that outcome.
+
+
+## Production release gates in PR #33
+
+The pending safety change in PR #33 is designed to replace the current push-triggered Production workflow. Its target behavior is:
+
+- Only `workflow_dispatch` on `main`; no push or pull-request deployment trigger.
+- Dispatch and re-runs must be initiated by the repository owner account `SyedHassanali24`.
+- Both explicit inputs `owner_approved` and `production_schema_verified` must be true; both default to false.
+- The workflow validates the merged PR number and exact 40-character merge commit SHA, then checks out that exact commit.
+- Before deployment it runs the locked dependency audit, type check, tests, build, and read-only Production D1 ledger/schema checks. The D1 checks must report zero rows written.
+- It performs a Cloudflare dry run before deploying, then reads back the Worker settings and verifies the Production D1, Access audience, environment and rate-limit bindings.
+
+These gates are not active on `main` until PR #33 is merged. Do not use a manual dispatch as a substitute for a reviewed release approval.
+
+## Main-branch protection — repository setting required
+
+Branch protection is separate from workflow YAML. The repository's `main` branch was verified as unprotected on 2026-12-21. Configure this in GitHub repository **Settings → Branches** before treating required checks as enforced:
+
+1. Add a branch ruleset targeting the branch name `main`.
+2. Require a pull request before merging. Keep required approvals at zero only if the repository remains single-owner and no independent reviewer is available; a second reviewer is preferable for production-sensitive changes.
+3. Require the `quality` status check from the `CI` workflow.
+4. Require conversation resolution before merging.
+5. Block force pushes and branch deletion.
+6. Do not add routine bypass actors. Keep any emergency bypass explicit, restricted and auditable.
+
+After saving, verify the ruleset applies to `main` and that a test PR cannot merge while `quality` is pending or failed. A green check on a PR does not itself mean the branch rule is enabled.
+
+## Integrated Preview release sequence
+
+The isolated Preview workflow included in PR #33 is intentionally manual and owner-gated. It validates the exact current open, unmerged PR #30 head, the Preview D1 migration ledger and schema, Preview-only bindings, no Cron trigger, and the health response. The three Preview attestations default to false.
+
+The workflow is available from `main` only after the workflow change is merged. Preview deployment does not apply migrations. The Preview migration ledger must already match migrations 0001–0010, and the Preview Access, D1 and rate-limit bindings must remain isolated from Production.
+
+A Preview health response may be Access-gated. In that case complete the owner-authenticated browser check; do not treat an Access challenge as proof that application login succeeded.
