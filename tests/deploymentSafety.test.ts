@@ -125,3 +125,15 @@ describe('Preview database release preflight', () => {
     expect(previewWorkflow).not.toMatch(/wrangler\\s+d1\\s+migrations\\s+apply|cf\\s+d1\\s+migrations\\s+apply/i);
   });
 });
+
+describe('Preview D1 preflight diagnostics', () => {
+  it('preserves Cloudflare HTTP error details and identifies the least-privilege D1 read permission', () => {
+    expect(previewWorkflow).toContain('--write-out \'%{http_code}\'');
+    expect(previewWorkflow).toContain('Cloudflare D1 read-only preflight failed (HTTP $status)');
+    expect(previewWorkflow).toContain('D1 Read permission');
+    expect(previewWorkflow).toContain('Response: $detail');
+    expect(previewWorkflow).toContain('query_preview_d1 "$ledger_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$column_sql"');
+    expect(previewWorkflow).not.toMatch(/curl --fail --silent --show-error[\\s\\S]{0,500}d1\\/database\\/\\$PREVIEW_DATABASE_ID\\/query/);
+  });
+});
