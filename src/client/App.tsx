@@ -62,6 +62,24 @@ type OrbitReport = {
     dependency_validation_error:string|null;
   }[];
 };
+type OrbitHandoffApproval = {
+  id:string;
+  parent_task_id:string;
+  parent_task_type:string;
+  parent_agent_name:string;
+  status:string;
+  target_agent_id:string|null;
+  target_agent_name:string|null;
+  target_role:string|null;
+  task_type:string|null;
+  target_enabled:number|null;
+  target_agent_status:string|null;
+  child_task_id:string|null;
+  child_task_status:string|null;
+  requested_at:string;
+  decided_at:string|null;
+  decision_reason:string|null;
+};
 type RelayMessage = { message_id:string;conversation_id:string;direction:string;body:string;created_at:string;channel:string;conversation_status:string;business_id:string;business_name:string;contact_id:string|null;contact_name:string|null };
 type PulseReport = {
   as_of:string; total:number; upcoming:number; due_today:number; overdue:number;
@@ -214,6 +232,9 @@ export default function App() {
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
   const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
   const [orbitReport,setOrbitReport]=useState<OrbitReport|null>(null);
+  const [orbitHandoffs,setOrbitHandoffs]=useState<OrbitHandoffApproval[]>([]);
+  const [handoffSourceTaskId,setHandoffSourceTaskId]=useState('');
+  const [handoffTargetAgentId,setHandoffTargetAgentId]=useState('');
   const [pulseReport,setPulseReport]=useState<PulseReport|null>(null);
   const [relayMessages,setRelayMessages]=useState<RelayMessage[]>([]);
   const [relayContacts,setRelayContacts]=useState<Contact[]>([]);
@@ -256,7 +277,7 @@ export default function App() {
     const canReadFollowUps = member?.role==='owner'||member?.role==='admin'||member?.role==='operator';
     const canReadConversations = privileged;
     try {
-      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,pulseData,relayData] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,handoffData,pulseData,relayData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         privileged ? api<{sources:RegistrySource[]}>('/compliance/sources') : Promise.resolve({sources:[] as RegistrySource[]}),
@@ -268,6 +289,7 @@ export default function App() {
         privileged ? api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness') : Promise.resolve({proposal_requests:[] as ProposalRequest[],active_packages:[] as ProposalPackage[]}),
         privileged ? api<BeaconReport>('/agents/beacon/report') : Promise.resolve(beaconReport),
         privileged ? api<OrbitReport>('/agents/orbit/report') : Promise.resolve(orbitReport),
+        privileged ? api<{approvals:OrbitHandoffApproval[]}>('/approvals?type=orbit_handoff') : Promise.resolve({approvals:orbitHandoffs}),
         canReadFollowUps ? api<{report:PulseReport}>('/agents/pulse/reminders') : Promise.resolve({report:null as PulseReport|null}),
         canReadConversations ? api<{messages:RelayMessage[]}>('/crm/conversations?limit=50') : Promise.resolve({messages:[] as RelayMessage[]}),
       ]);
@@ -283,6 +305,7 @@ export default function App() {
       setSchedulerStatus(schedulerData);
       setBeaconReport(beaconData);
       setOrbitReport(orbitData);
+      setOrbitHandoffs(handoffData.approvals);
       setPulseReport(pulseData.report);
       setRelayMessages(relayData.messages);
       setAgentWakeTimes((current)=>Object.fromEntries(agentData.agents.map(agent=>[agent.id,current[agent.id]||safeWakeTime(agent.schedule_json)])));
@@ -541,6 +564,36 @@ export default function App() {
       setSuccess('Queued task cancelled.');
       await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not cancel task.'); }
+    finally { setLoading(false); }
+  }
+
+  async function proposeOrbitHandoff() {
+    if(member?.role!=='owner') return;
+    if(!handoffSourceTaskId || !handoffTargetAgentId) {
+      setError('Select a succeeded parent task and a target internal role.');
+      return;
+    }
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{approval:{id:string;status:string;task_type:string}}>('/tasks/'+handoffSourceTaskId+'/handoff-proposals',{
+        method:'POST',body:JSON.stringify({target_agent_id:handoffTargetAgentId}),
+      });
+      setSuccess(result.approval.status==='pending'?'Owner approval proposal saved. No child task has been queued yet.':'This handoff already has a pending or approved request.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not create the handoff proposal.'); }
+    finally { setLoading(false); }
+  }
+
+  async function decideOrbitHandoff(approval:OrbitHandoffApproval,decision:'approve'|'reject') {
+    if(member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/approvals/'+approval.id+'/decision',{
+        method:'POST',body:JSON.stringify({decision,reason:decision==='approve'?'Owner approved internal handoff.':'Owner rejected internal handoff.'}),
+      });
+      setSuccess(decision==='approve'?'Handoff approved and one dependent internal task queued. The global scheduler pause still controls execution.':'Handoff rejected. No task was queued.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not record the handoff decision.'); }
     finally { setLoading(false); }
   }
 
@@ -1113,6 +1166,52 @@ export default function App() {
                 <div className="empty-state"><ShieldCheck size={24}/><b>No dependency blockers found</b><span>Checked the latest queued, running and failed task records.</span></div>:
                 <div className="detail-list">{orbitReport.items.filter(item=>item.dependency_blockers.length>0||item.dependency_validation_error).map(item=><div className="detail-list-row" key={item.task_id}><div><b>{item.agent_name} · {item.task_type}</b><span>Task {item.task_id.slice(0,12)} · {item.status}</span>{item.dependency_validation_error&&<small>Invalid declaration: {item.dependency_validation_error}</small>}{item.dependency_blockers.map(blocker=><small key={blocker.task_id}>Waiting for {blocker.task_id.slice(0,12)} · {blocker.status}{blocker.self_reference?' · self-reference':''}</small>)}</div><span className="status-chip disabled">BLOCKED</span></div>)}</div>}
             <div className="panel-foot">Latest report: {new Date(orbitReport?.generated_at||Date.now()).toLocaleString()} · Owner/admin read-only.</div>
+          </article>
+
+          <article className="panel data-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">ORBIT · OWNER APPROVAL GATE</div><h2>Internal handoff proposals</h2><p className="panel-subtitle">A proposal creates no task. Only Owner approval can queue one mapped internal child task.</p></div>
+              <span className="count-pill">{orbitHandoffs.filter(item=>item.status==='pending').length} PENDING</span>
+            </div>
+            {member?.role==='owner'&&<div className="registry-form">
+              <div className="form-row">
+                <label>Succeeded parent task
+                  <select value={handoffSourceTaskId} onChange={e=>setHandoffSourceTaskId(e.target.value)} disabled={loading}>
+                    <option value="">Select completed internal task</option>
+                    {agentTasks.filter(task=>task.status==='succeeded').map(task=><option key={task.id} value={task.id}>{task.agent_name} · {task.task_type} · {task.id.slice(0,8)}</option>)}
+                  </select>
+                </label>
+                <label>Target internal role
+                  <select value={handoffTargetAgentId} onChange={e=>setHandoffTargetAgentId(e.target.value)} disabled={loading}>
+                    <option value="">Select target agent</option>
+                    {agents.filter(agent=>agent.role!=='manager').map(agent=><option key={agent.id} value={agent.id}>{agent.name} · {agent.role.replaceAll('_',' ')} · {agent.enabled===1?'dry-run enabled':'paused'}</option>)}
+                  </select>
+                </label>
+              </div>
+              <p className="form-hint">The proposal only records an approval request. Approval requires the target agent to be enabled in dry-run mode and global outbound pause to remain on. If the scheduler is globally paused, the approved child task stays queued and does not execute.</p>
+              <button type="button" className="primary-button" disabled={loading||!handoffSourceTaskId||!handoffTargetAgentId||!agentTasks.some(task=>task.id===handoffSourceTaskId&&task.status==='succeeded')} onClick={()=>void proposeOrbitHandoff()}><ShieldCheck size={15}/> Create approval proposal</button>
+            </div>}
+            {orbitHandoffs.length===0?<div className="empty-state"><ShieldCheck size={24}/><b>No handoff approvals yet</b><span>Owner proposals appear here. No task is created until an Owner approves.</span></div>:
+              <div className="detail-list">{orbitHandoffs.map(approval=>{
+                const target=agents.find(agent=>agent.id===approval.target_agent_id);
+                const targetReady=!!target&&target.enabled===1&&target.status==='dry_run';
+                return <div className="detail-list-row" key={approval.id}>
+                  <div>
+                    <b>{approval.parent_agent_name} · {approval.parent_task_type} → {approval.target_agent_name||'Unknown target'}</b>
+                    <span>{approval.target_role?.replaceAll('_',' ')} · {approval.task_type||'Task mapping unavailable'} · Parent {approval.parent_task_id.slice(0,10)}</span>
+                    <small>Requested {new Date(approval.requested_at).toLocaleString()}{approval.decided_at?' · Decided '+new Date(approval.decided_at).toLocaleString():''}</small>
+                    {approval.child_task_id&&<small>Child task {approval.child_task_id.slice(0,10)} · {approval.child_task_status||'queued'}</small>}
+                    {approval.status==='pending'&&!targetReady&&<small>Target role is paused. Enable it in dry-run before approval.</small>}
+                    {approval.decision_reason&&<small>Decision note: {approval.decision_reason}</small>}
+                    {approval.status==='pending'&&member?.role==='owner'&&<div className="registry-actions">
+                      <button type="button" className="secondary-button" disabled={loading||!targetReady} onClick={()=>void decideOrbitHandoff(approval,'approve')}>Approve & queue</button>
+                      <button type="button" className="text-button" disabled={loading} onClick={()=>void decideOrbitHandoff(approval,'reject')}>Reject</button>
+                    </div>}
+                  </div>
+                  <span className={'status-chip '+(approval.status==='approved'?'active':approval.status==='rejected'?'disabled':'draft')}>{approval.status.replaceAll('_',' ')}</span>
+                </div>;
+              })}</div>}
+            <div className="panel-foot">Owner proposes and decides. Admin can review. Operator/Viewer cannot read or decide. No AI provider, customer message or external action is part of a handoff.</div>
           </article>
 
           <article className="panel data-panel">
