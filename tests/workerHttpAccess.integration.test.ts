@@ -458,8 +458,8 @@ describe('Worker HTTP Access and sale routes', () => {
 
   it('creates an owner-only ORBIT handoff proposal without enqueueing a task', async () => {
     await testDatabase.prepare(
-      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-proposal-http','agent-orbit','orbit_queue_audit','succeeded',10,'{"private_task_marker":"must-never-leave-task-input"}','must-never-leave-task-idempotency','2026-12-19T10:00:00.000Z',3)",
-    ).run();
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-proposal-http','agent-orbit','orbit_queue_audit','succeeded',10,?,?,'2026-12-19T10:00:00.000Z',3)",
+    ).bind(JSON.stringify({private_task_marker:'must-never-leave-task-input'}),'must-never-leave-task-idempotency').run();
     const before = await testDatabase.prepare('SELECT COUNT(*) AS total FROM tasks').first<{total:number}>();
 
     const adminDenied = await apiRequest('/tasks/orbit-parent-proposal-http/handoff-proposals', {
