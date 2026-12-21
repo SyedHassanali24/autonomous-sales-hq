@@ -308,6 +308,10 @@ describe('Worker HTTP Access and sale routes', () => {
       token: await accessToken('admin-http@test.invalid'),
     });
     expect(adminList.status).toBe(200);
+    const adminListBody = await adminList.json() as {approvals:Array<Record<string,unknown>>};
+    const adminListJson = JSON.stringify(adminListBody);
+    expect(adminListJson).not.toContain('must-never-leave');
+    expect(adminListJson).not.toMatch(/"(draft_json|input_json|idempotency_key|claim_token|lease_until)"/);
     const members = await adminList.json() as { members: Array<{ id: string; email: string }> };
     expect(members.members).toContainEqual(expect.objectContaining({
       id: created.member.id,
@@ -454,7 +458,7 @@ describe('Worker HTTP Access and sale routes', () => {
 
   it('creates an owner-only ORBIT handoff proposal without enqueueing a task', async () => {
     await testDatabase.prepare(
-      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-proposal-http','agent-orbit','orbit_queue_audit','succeeded',10,'{}','orbit-parent-proposal-key','2026-12-19T10:00:00.000Z',3)",
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-proposal-http','agent-orbit','orbit_queue_audit','succeeded',10,'{"private_task_marker":"must-never-leave-task-input"}','must-never-leave-task-idempotency','2026-12-19T10:00:00.000Z',3)",
     ).run();
     const before = await testDatabase.prepare('SELECT COUNT(*) AS total FROM tasks').first<{total:number}>();
 
@@ -481,6 +485,13 @@ describe('Worker HTTP Access and sale routes', () => {
     const result = await response.json() as {success:boolean;duplicate:boolean;approval:{id:string;status:string;task_type:string}};
     expect(result).toMatchObject({success:true,duplicate:false,approval:{status:'pending',task_type:'scout_source_readiness_digest'}});
 
+    const storedApproval = await testDatabase.prepare('SELECT draft_json FROM approvals WHERE id=?')
+      .bind(result.approval.id).first<{draft_json:string}>();
+    const privateDraft = JSON.parse(storedApproval!.draft_json) as Record<string,unknown>;
+    privateDraft.private_payload_marker = 'must-never-leave-approval-draft';
+    await testDatabase.prepare('UPDATE approvals SET draft_json=? WHERE id=?')
+      .bind(JSON.stringify(privateDraft),result.approval.id).run();
+
     const ownerList = await apiRequest('/approvals?type=orbit_handoff', {
       token:await accessToken('owner-http@test.invalid'),
     });
@@ -489,6 +500,9 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(ownerListBody.approvals).toContainEqual(expect.objectContaining({
       id:result.approval.id,status:'pending',parent_task_id:'orbit-parent-proposal-http',target_agent_id:'agent-scout',
     }));
+    const ownerListJson = JSON.stringify(ownerListBody);
+    expect(ownerListJson).not.toContain('must-never-leave');
+    expect(ownerListJson).not.toMatch(/"(draft_json|input_json|idempotency_key|claim_token|lease_until)"/);
     const adminList = await apiRequest('/approvals?type=orbit_handoff', {
       token:await accessToken('admin-http@test.invalid'),
     });
