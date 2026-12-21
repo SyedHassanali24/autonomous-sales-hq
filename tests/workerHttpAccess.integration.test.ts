@@ -615,6 +615,53 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(after).toEqual({tasks:(before?.tasks||0)+1,runs:before?.runs||0,messages:before?.messages||0});
   });
 
+  it('serializes a concurrent ORBIT approve/reject race into exactly one terminal outcome', async () => {
+    await testDatabase.prepare(
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-approve-reject-race-http','agent-orbit','orbit_queue_audit','succeeded',10,'{}','orbit-parent-approve-reject-race-key','2026-12-19T10:00:00.000Z',3)",
+    ).run();
+
+    const ownerToken = await accessToken('owner-http@test.invalid');
+    const proposal = await apiRequest('/tasks/orbit-parent-approve-reject-race-http/handoff-proposals', {
+      method:'POST',token:ownerToken,body:{target_agent_id:'agent-scout'},
+    });
+    expect(proposal.status).toBe(201);
+    const proposalBody = await proposal.json() as {approval:{id:string}};
+    await testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE id='agent-scout'").run();
+
+    const decisionPath = '/approvals/'+proposalBody.approval.id+'/decision';
+    const responses = await Promise.all([
+      apiRequest(decisionPath, {method:'POST',token:ownerToken,body:{decision:'approve',reason:'Approve/reject race test.'}}),
+      apiRequest(decisionPath, {method:'POST',token:ownerToken,body:{decision:'reject',reason:'Concurrent rejection test.'}}),
+    ]);
+    expect(responses.map((response) => response.status).sort((a,b) => a-b)).toEqual([200,409]);
+    const bodies = await Promise.all(responses.map(async (response) => await response.json() as Record<string,unknown>));
+    expect(bodies.some((body) => body.success===true)).toBe(true);
+
+    const approval = await testDatabase.prepare('SELECT status,decided_by_member_id FROM approvals WHERE id=?')
+      .bind(proposalBody.approval.id).first<{status:string;decided_by_member_id:string}>();
+    expect(approval?.decided_by_member_id).toBe('owner-http');
+
+    const child = await testDatabase.prepare(
+      'SELECT id,status,agent_id,task_type FROM tasks WHERE idempotency_key=?',
+    ).bind('orbit-handoff:'+proposalBody.approval.id).first<{id:string;status:string;agent_id:string;task_type:string}>();
+    const audit = await testDatabase.prepare(
+      "SELECT SUM(CASE WHEN action='orbit_handoff_approved' THEN 1 ELSE 0 END) AS approved,SUM(CASE WHEN action='orbit_handoff_rejected' THEN 1 ELSE 0 END) AS rejected FROM audit_log WHERE entity_id=? AND entity_type='approval'",
+    ).bind(proposalBody.approval.id).first<{approved:number;rejected:number}>();
+
+    if(approval?.status==='approved') {
+      expect(child).toMatchObject({status:'queued',agent_id:'agent-scout',task_type:'scout_source_readiness_digest'});
+      expect(audit).toEqual({approved:1,rejected:0});
+    } else {
+      expect(approval?.status).toBe('rejected');
+      expect(child).toBeNull();
+      expect(audit).toEqual({approved:0,rejected:1});
+    }
+    const effects = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM agent_runs) AS runs,(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{runs:number;messages:number}>();
+    expect(effects).toEqual({runs:0,messages:0});
+  });
+
   it('allows the Owner to reject a proposed handoff without creating a task', async () => {
     await testDatabase.prepare(
       "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-reject-http','agent-orbit','orbit_queue_audit','succeeded',10,'{}','orbit-parent-reject-key','2026-12-19T10:00:00.000Z',3)",
