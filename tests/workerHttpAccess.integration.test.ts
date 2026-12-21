@@ -3611,10 +3611,10 @@ describe('Worker HTTP Access and sale routes', () => {
     ).run();
     await testDatabase.batch([
       testDatabase.prepare(
-        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at) VALUES ('pulse-tie-a-http','business-pulse-tie-http','owner-http',?,'in_person','confirmed','medium','First tie need','First tie scope',0,'','Earlier stable ID','',?)",
-      ).bind(shiftedDate(-1),'2026-12-21T00:00:00.000Z'),
+        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at) VALUES ('pulse-tie-a-http','business-pulse-tie-http','owner-http',?,'in_person','confirmed','medium','First tie need','First tie scope',0,'','Earlier stable ID',?,?)",
+      ).bind(shiftedDate(-1),shiftedDate(3),'2026-12-21T00:00:00.000Z'),
       testDatabase.prepare(
-        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at) VALUES ('pulse-tie-z-http','business-pulse-tie-http','owner-http',?,'in_person','confirmed','medium','Second tie need','Second tie scope',0,'','Selected by stable ID','',?)",
+        "INSERT INTO discovery_records(id,business_id,recorded_by_member_id,interaction_date,interaction_type,decision_maker_status,interest_level,confirmed_need,requested_scope,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at) VALUES ('pulse-tie-z-http','business-pulse-tie-http','owner-http',?,'in_person','confirmed','medium','Second tie need','Second tie scope',0,'','Selected by stable ID',?,?)",
       ).bind(shiftedDate(-1),'2026-12-21T00:00:00.000Z'),
     ]);
 
