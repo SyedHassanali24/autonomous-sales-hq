@@ -1911,13 +1911,34 @@ async function loadOrbitQueueAudit(db:D1Database, generatedAt:Date) {
     db.prepare(
       `SELECT t.id,t.agent_id,a.name AS agent_name,a.role AS agent_role,
         a.enabled AS agent_enabled,a.status AS agent_status,t.task_type,t.status,
-        t.run_after,t.lease_until,t.claim_token,t.attempts,t.last_error_code
+        t.run_after,t.lease_until,t.claim_token,t.attempts,t.last_error_code,t.input_json
       FROM tasks t JOIN agents a ON a.id=t.agent_id
       WHERE t.status IN ('queued','running','failed')
       ORDER BY t.run_after ASC,t.priority ASC LIMIT 200`,
     ).all<OrbitTaskSnapshot>(),
   ]);
-  return buildOrbitQueueAudit(taskResult.results||[],paused!==false,generatedAt.toISOString());
+  const dependencyResult = await db.prepare(
+    `SELECT child.id AS task_id,CAST(dependency.value AS TEXT) AS dependency_id,
+      dependency.type AS dependency_type,COALESCE(parent.status,'missing') AS prerequisite_status
+    FROM tasks child
+    JOIN json_each(
+      CASE
+        WHEN json_valid(child.input_json)=0 THEN '{"depends_on":[]}'
+        WHEN json_type(child.input_json)<>'object' THEN '{"depends_on":[]}'
+        WHEN json_type(child.input_json,'$.depends_on')='array' THEN child.input_json
+        ELSE '{"depends_on":[]}'
+      END,
+      '$.depends_on'
+    ) AS dependency ON 1=1
+    LEFT JOIN tasks parent ON parent.id=dependency.value
+    WHERE child.status IN ('queued','running','failed')`,
+  ).all<OrbitDependencySnapshot>();
+  return buildOrbitQueueAudit(
+    taskResult.results||[],
+    paused!==false,
+    generatedAt.toISOString(),
+    dependencyResult.results||[],
+  );
 }
 
 async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
@@ -2352,6 +2373,12 @@ api.get('/agents/beacon/report', async (c) => {
   const member=c.get('member');
   if(!permits(member,['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   return c.json(await buildBeaconReport(c.env.DB));
+});
+
+api.get('/agents/orbit/report', async (c) => {
+  const member=c.get('member');
+  if(!permits(member,['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
+  return c.json(await loadOrbitQueueAudit(c.env.DB,new Date()));
 });
 
 api.get('/agents', async (c) => {

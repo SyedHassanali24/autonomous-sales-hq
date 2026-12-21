@@ -52,6 +52,16 @@ type Overview = {total_businesses:number;qualified_businesses:number;open_opport
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; result_summary:string; run_after:string; attempts:number; max_attempts:number; completed_at:string|null };
 type SchedulerStatus = { globally_paused:boolean; enabled_agents:number; queued:number; running:number; succeeded:number; failed:number; mode:string; cron_interval_minutes:number };
+type OrbitReport = {
+  generated_at:string;
+  dependency_blocked:number;
+  invalid_dependency_declarations:number;
+  items:{
+    task_id:string;agent_name:string;task_type:string;status:string;attention_flags:string[];
+    dependency_blockers:{task_id:string;status:string;self_reference:boolean}[];
+    dependency_validation_error:string|null;
+  }[];
+};
 type RelayMessage = { message_id:string;conversation_id:string;direction:string;body:string;created_at:string;channel:string;conversation_status:string;business_id:string;business_name:string;contact_id:string|null;contact_name:string|null };
 type PulseReport = {
   as_of:string; total:number; upcoming:number; due_today:number; overdue:number;
@@ -203,6 +213,7 @@ export default function App() {
   const [agentTasks,setAgentTasks]=useState<AgentTask[]>([]);
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
   const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
+  const [orbitReport,setOrbitReport]=useState<OrbitReport|null>(null);
   const [pulseReport,setPulseReport]=useState<PulseReport|null>(null);
   const [relayMessages,setRelayMessages]=useState<RelayMessage[]>([]);
   const [relayContacts,setRelayContacts]=useState<Contact[]>([]);
@@ -245,7 +256,7 @@ export default function App() {
     const canReadFollowUps = member?.role==='owner'||member?.role==='admin'||member?.role==='operator';
     const canReadConversations = privileged;
     try {
-      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,pulseData,relayData] = await Promise.all([
+      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,pulseData,relayData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         privileged ? api<{sources:RegistrySource[]}>('/compliance/sources') : Promise.resolve({sources:[] as RegistrySource[]}),
@@ -256,6 +267,7 @@ export default function App() {
         privileged ? api<{proposals:Proposal[]}>('/proposals') : Promise.resolve({proposals:[] as Proposal[]}),
         privileged ? api<{proposal_requests:ProposalRequest[];active_packages:ProposalPackage[]}>('/proposals/readiness') : Promise.resolve({proposal_requests:[] as ProposalRequest[],active_packages:[] as ProposalPackage[]}),
         privileged ? api<BeaconReport>('/agents/beacon/report') : Promise.resolve(beaconReport),
+        privileged ? api<OrbitReport>('/agents/orbit/report') : Promise.resolve(orbitReport),
         canReadFollowUps ? api<{report:PulseReport}>('/agents/pulse/reminders') : Promise.resolve({report:null as PulseReport|null}),
         canReadConversations ? api<{messages:RelayMessage[]}>('/crm/conversations?limit=50') : Promise.resolve({messages:[] as RelayMessage[]}),
       ]);
@@ -270,6 +282,7 @@ export default function App() {
       setAgentTasks(taskData.tasks);
       setSchedulerStatus(schedulerData);
       setBeaconReport(beaconData);
+      setOrbitReport(orbitData);
       setPulseReport(pulseData.report);
       setRelayMessages(relayData.messages);
       setAgentWakeTimes((current)=>Object.fromEntries(agentData.agents.map(agent=>[agent.id,current[agent.id]||safeWakeTime(agent.schedule_json)])));
@@ -1084,6 +1097,22 @@ export default function App() {
                 <button className="text-button" disabled={loading||agent.enabled!==1||schedulerStatus.globally_paused} onClick={()=>void runAgentNow(agent)}>Run now</button>
               </div>}
             </article>)}</div>
+          </article>
+
+          <article className="panel data-panel">
+            <div className="panel-heading">
+              <div><div className="eyebrow">ORBIT · READ-ONLY DIAGNOSTICS</div><h2>Dependency blockers</h2><p className="panel-subtitle">Shows why queued tasks are waiting; this report never retries, edits or cancels tasks.</p></div>
+              <button className="secondary-button" onClick={()=>void refreshWorkspace()} disabled={loading}><RefreshCw size={15}/> Refresh</button>
+            </div>
+            <div className="scheduler-metrics">
+              <div><span>BLOCKED TASKS</span><b>{orbitReport?.dependency_blocked??'—'}</b></div>
+              <div><span>INVALID DECLARATIONS</span><b>{orbitReport?.invalid_dependency_declarations??'—'}</b></div>
+            </div>
+            {!orbitReport?<div className="empty-state"><CalendarClock size={24}/><b>ORBIT report unavailable</b><span>Refresh the workspace to load queue diagnostics.</span></div>:
+              orbitReport.items.filter(item=>item.dependency_blockers.length>0||item.dependency_validation_error).length===0?
+                <div className="empty-state"><ShieldCheck size={24}/><b>No dependency blockers found</b><span>Checked the latest queued, running and failed task records.</span></div>:
+                <div className="detail-list">{orbitReport.items.filter(item=>item.dependency_blockers.length>0||item.dependency_validation_error).map(item=><div className="detail-list-row" key={item.task_id}><div><b>{item.agent_name} · {item.task_type}</b><span>Task {item.task_id.slice(0,12)} · {item.status}</span>{item.dependency_validation_error&&<small>Invalid declaration: {item.dependency_validation_error}</small>}{item.dependency_blockers.map(blocker=><small key={blocker.task_id}>Waiting for {blocker.task_id.slice(0,12)} · {blocker.status}{blocker.self_reference?' · self-reference':''}</small>)}</div><span className="status-chip disabled">BLOCKED</span></div>)}</div>}
+            <div className="panel-foot">Latest report: {new Date(orbitReport?.generated_at||Date.now()).toLocaleString()} · Owner/admin read-only.</div>
           </article>
 
           <article className="panel data-panel">

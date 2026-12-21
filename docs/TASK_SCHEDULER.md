@@ -73,3 +73,11 @@ STOP ALL sets `agents_globally_paused=true`, disables every agent, cancels all q
 Local integration tests exercise all ten role handlers using isolated local D1 and verify no AI calls, outbound messages, or customer-facing record writes. They also exercise dependency gates. These tests do not establish that integrated Preview is deployed, that browser QA has passed, or that Production agents have executed.
 
 Manual Preview QA still needs owner/non-owner access checks, direct-route authorization, responsive browser checks, keyboard/focus and zoom checks, dashboard regression checks, network review, and a post-interaction Preview D1 audit. Because Preview has no Cron trigger, scheduled execution requires a separately controlled test path before that behavior can be considered Preview-verified.
+
+## ORBIT dependency diagnostics
+
+Owner/admin users can read `GET /agents/orbit/report`. ORBIT inspects the latest queued, running and failed task records and returns dependency blockers without exposing raw task input or changing scheduler state.
+
+The report distinguishes malformed task input, non-object input, non-array `depends_on`, more than ten dependencies, malformed dependency IDs, missing prerequisites, prerequisites still queued/running/failed/cancelled, and self-references. A prerequisite is considered satisfied only at status `succeeded`. Circular task chains remain blocked because every member waits on another non-succeeded member; the report shows each unresolved prerequisite and its current state.
+
+The AI Agents screen presents blocked task counts, invalid declaration counts, task IDs and prerequisite states. This is diagnostic visibility only: it does not retry, edit, cancel, repair or enqueue tasks. Admins may read the report; only the owner retains scheduler controls.

@@ -14,7 +14,36 @@ export type OrbitTaskSnapshot = {
   claim_token: string | null;
   attempts: number;
   last_error_code: string | null;
+  input_json?: string;
 };
+
+export type OrbitDependencySnapshot = {
+  task_id: string;
+  dependency_id: string;
+  dependency_type: string;
+  prerequisite_status: string;
+};
+
+function parseDependencies(inputJson: string | undefined): { ids: string[]; error: string | null } {
+  if (inputJson === undefined) return { ids: [], error: null };
+  let input: unknown;
+  try { input = JSON.parse(inputJson); } catch { return { ids: [], error: 'INVALID_TASK_INPUT_JSON' }; }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { ids: [], error: 'TASK_INPUT_MUST_BE_OBJECT' };
+  }
+  if (!Object.prototype.hasOwnProperty.call(input, 'depends_on')) return { ids: [], error: null };
+  const value = (input as Record<string, unknown>).depends_on;
+  if (!Array.isArray(value)) return { ids: [], error: 'DEPENDS_ON_MUST_BE_ARRAY' };
+  if (value.length > 10) return { ids: value.filter((item): item is string => typeof item === 'string').slice(0, 10), error: 'TOO_MANY_DEPENDENCIES' };
+  const ids: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !item.trim() || item.trim() !== item || item.length > 128) {
+      return { ids, error: 'INVALID_DEPENDENCY_ID' };
+    }
+    ids.push(item);
+  }
+  return { ids, error: null };
+}
 
 export function buildOrbitQueueAudit(
   tasks:OrbitTaskSnapshot[],
@@ -31,6 +60,22 @@ export function buildOrbitQueueAudit(
     const queuedForDisabledAgent=['queued','running'].includes(task.status) &&
       (task.agent_enabled!==1 || ['paused','disabled'].includes(task.agent_status.toLowerCase()));
     const flags:string[]=[];
+    const parsedDependencies = parseDependencies(task.input_json);
+    const observedDependencies = dependencySnapshots.filter(item => item.task_id === task.id);
+    const dependencyById = new Map(observedDependencies.map(item => [item.dependency_id, item]));
+    const blockedDependencies = parsedDependencies.ids.slice(0, 10).map(dependencyId => {
+      const observed = dependencyById.get(dependencyId);
+      return {
+        task_id: dependencyId,
+        status: observed?.prerequisite_status || 'missing',
+        self_reference: dependencyId === task.id,
+      };
+    }).filter(item => item.status !== 'succeeded');
+    const invalidDependencyType = observedDependencies.some(item => item.dependency_type !== 'text');
+    const dependencyValidationError = parsedDependencies.error || (invalidDependencyType ? 'INVALID_DEPENDENCY_ID' : null);
+    if(dependencyValidationError) flags.push('DEPENDENCY_DECLARATION_INVALID');
+    if(blockedDependencies.length) flags.push('DEPENDENCY_BLOCKED');
+    if(blockedDependencies.some(item => item.self_reference)) flags.push('SELF_DEPENDENCY');
     if(!roleTaskAllowed) flags.push('ROLE_TASK_MISMATCH');
     if(leaseExpired) flags.push('LEASE_EXPIRED');
     if(runningClaimIncomplete) flags.push('RUNNING_CLAIM_INCOMPLETE');
@@ -49,6 +94,8 @@ export function buildOrbitQueueAudit(
       attempts:task.attempts,
       last_error_code:task.last_error_code,
       attention_flags:flags,
+      dependency_blockers:blockedDependencies,
+      dependency_validation_error:dependencyValidationError,
       needs_owner_review:flags.length>0,
     };
   });
@@ -64,6 +111,8 @@ export function buildOrbitQueueAudit(
     needs_owner_review:items.filter(item=>item.needs_owner_review).length,
     expired_leases:items.filter(item=>item.attention_flags.includes('LEASE_EXPIRED')).length,
     role_task_mismatches:items.filter(item=>item.attention_flags.includes('ROLE_TASK_MISMATCH')).length,
+    dependency_blocked:items.filter(item=>item.attention_flags.includes('DEPENDENCY_BLOCKED')).length,
+    invalid_dependency_declarations:items.filter(item=>item.attention_flags.includes('DEPENDENCY_DECLARATION_INVALID')).length,
     items,
     notes:[
       'This task reads scheduler state only; it does not claim, enqueue, retry, repair or cancel any task.',

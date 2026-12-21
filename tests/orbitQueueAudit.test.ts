@@ -15,6 +15,7 @@ const task=(overrides:Partial<OrbitTaskSnapshot> = {}):OrbitTaskSnapshot=>({
   claim_token:null,
   attempts:0,
   last_error_code:null,
+  input_json:'{}',
   ...overrides,
 });
 
@@ -46,6 +47,37 @@ describe('ORBIT read-only queue audit',()=>{
     expect(report.items[0].attention_flags).toContain('ROLE_TASK_MISMATCH');
     expect(report.items[1].attention_flags).toContain('AGENT_NOT_ENABLED');
     expect(report.items[2].attention_flags).toContain('TASK_FAILED');
+  });
+
+  it('shows missing, pending, failed and self-referential prerequisites to the owner',()=> {
+    const report=buildOrbitQueueAudit([
+      task({id:'waiting',input_json:JSON.stringify({depends_on:['not-created','still-running','failed-parent']})}),
+      task({id:'self',input_json:JSON.stringify({depends_on:['self']})}),
+    ],false,'2026-12-16T10:00:00.000Z',[
+      {task_id:'waiting',dependency_id:'not-created',dependency_type:'text',prerequisite_status:'missing'},
+      {task_id:'waiting',dependency_id:'still-running',dependency_type:'text',prerequisite_status:'running'},
+      {task_id:'waiting',dependency_id:'failed-parent',dependency_type:'text',prerequisite_status:'failed'},
+      {task_id:'self',dependency_id:'self',dependency_type:'text',prerequisite_status:'queued'},
+    ]);
+    expect(report.dependency_blocked).toBe(2);
+    expect(report.items[0].attention_flags).toContain('DEPENDENCY_BLOCKED');
+    expect(report.items[0].dependency_blockers).toEqual([
+      {task_id:'not-created',status:'missing',self_reference:false},
+      {task_id:'still-running',status:'running',self_reference:false},
+      {task_id:'failed-parent',status:'failed',self_reference:false},
+    ]);
+    expect(report.items[1].attention_flags).toContain('SELF_DEPENDENCY');
+  });
+
+  it('flags malformed dependency JSON, non-array declarations and excessive dependency lists',()=> {
+    const report=buildOrbitQueueAudit([
+      task({id:'bad-json',input_json:'{' }),
+      task({id:'non-array',input_json:JSON.stringify({depends_on:'parent'})}),
+      task({id:'too-many',input_json:JSON.stringify({depends_on:Array.from({length:11},(_,i)=>'parent-'+i)})}),
+      task({id:'bad-entry',input_json:JSON.stringify({depends_on:['good',3]})}),
+    ],false,'2026-12-16T10:00:00.000Z');
+    expect(report.invalid_dependency_declarations).toBe(4);
+    for (const item of report.items) expect(item.attention_flags).toContain('DEPENDENCY_DECLARATION_INVALID');
   });
 
   it('reports a healthy queued task without false-positive attention flags',()=>{
