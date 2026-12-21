@@ -134,6 +134,10 @@ describe('Preview D1 preflight diagnostics', () => {
     expect(previewWorkflow).toContain('Response: $detail');
     expect(previewWorkflow).toContain('query_preview_d1 "$ledger_sql"');
     expect(previewWorkflow).toContain('query_preview_d1 "$column_sql"');
-    expect(previewWorkflow).not.toMatch(/curl --fail --silent --show-error[\\s\\S]{0,500}d1\\/database\\/\\$PREVIEW_DATABASE_ID\\/query/);
+    const preflightStart = previewWorkflow.indexOf('Read-only verify Preview D1 migration ledger and required column');
+    const preflightEnd = previewWorkflow.indexOf('Verify Preview-only build configuration', preflightStart);
+    const preflight = previewWorkflow.slice(preflightStart, preflightEnd);
+    expect(preflight).toContain('curl --silent --show-error --max-time 30');
+    expect(preflight).not.toContain('curl --fail --silent --show-error');
   });
 });
