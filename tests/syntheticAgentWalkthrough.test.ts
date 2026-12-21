@@ -48,6 +48,7 @@ describe('synthetic ten-agent walkthrough (no production data)', () => {
       id: 'demo-source-1',
       name: 'Cafe Demo public listing',
       source_type: 'public_listing',
+      base_url: 'https://example.invalid/cafe-demo',
       terms_url: null,
       access_method: 'manual_research',
       status: 'under_review',
