@@ -63,9 +63,9 @@ The workspace-wide `suppression_list` is now an active ECHO draft-eligibility co
 ### ECHO behavior
 
 - Manual `GET /crm/messages/:messageId/echo-draft` returns `CONTACT_CHANNEL_SUPPRESSED` when the current recipient/channel fingerprint is in the workspace suppression list.
-- Scheduled `echo_draft_digest` excludes suppressed candidates and also withholds candidates whose fingerprint cannot be generated.
+- Scheduled `echo_draft_digest` excludes suppressed candidates and also withholds candidates whose fingerprint cannot be generated. The candidate set is capped at ten; each fingerprint is checked against the indexed unique `(contact_fingerprint, channel)` key, rather than loading the complete workspace suppression table.
 - The match is exact-channel: a WhatsApp suppression does not silently suppress email or phone, and a website-chat suppression is tied to that CRM contact identity.
-- Regression coverage verifies email/phone normalization, channel separation, fail-closed invalid inputs, no raw contact value in the suppression row, Owner-only writes, Admin read-only access, duplicate prevention, explicit evidence-backed removal, add/remove audit rows and ECHO draft blocking.
+- Regression coverage verifies email/phone normalization, channel separation, fail-closed invalid inputs, no raw contact value in the suppression row, Owner-only writes, Admin read-only access, duplicate prevention, explicit evidence-backed removal, add/remove audit rows and ECHO draft blocking. An isolated D1 integration test invokes the actual Worker `scheduled()` entrypoint with one suppressed and one allowed inbound request; only the allowed draft is retained and outbound message count remains zero.
 
 ### Still required before any future outbound sender
 
