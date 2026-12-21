@@ -506,7 +506,7 @@ describe('Worker HTTP Access and sale routes', () => {
     const adminHandoffList = await adminList.json() as {approvals:Array<Record<string,unknown>>};
     const adminHandoffListJson = JSON.stringify(adminHandoffList);
     expect(adminHandoffListJson).not.toContain('must-never-leave');
-    expect(adminHandoffListJson).not.toMatch(/"(draft_json|input_json|idempotency_key|claim_token|lease_until)");
+    expect(adminHandoffListJson).not.toMatch(/"(draft_json|input_json|idempotency_key|claim_token|lease_until)"/);
     const operatorList = await apiRequest('/approvals?type=orbit_handoff', {
       token:await accessToken('operator-http@test.invalid'),
     });
