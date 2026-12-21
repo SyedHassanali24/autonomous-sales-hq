@@ -91,7 +91,7 @@ export function buildOrbitQueueAudit(
       task_type:task.task_type,
       status:task.status,
       run_after:task.run_after,
-      lease_until:task.lease_until,
+      lease_expired:leaseExpired,
       attempts:task.attempts,
       last_error_code:task.last_error_code,
       attention_flags:flags,
