@@ -125,3 +125,19 @@ describe('Preview database release preflight', () => {
     expect(previewWorkflow).not.toMatch(/wrangler\\s+d1\\s+migrations\\s+apply|cf\\s+d1\\s+migrations\\s+apply/i);
   });
 });
+
+describe('Preview D1 preflight diagnostics', () => {
+  it('preserves Cloudflare HTTP error details and identifies the least-privilege D1 read permission', () => {
+    expect(previewWorkflow).toContain('--write-out \'%{http_code}\'');
+    expect(previewWorkflow).toContain('Cloudflare D1 read-only preflight failed (HTTP $status)');
+    expect(previewWorkflow).toContain('D1 Read permission');
+    expect(previewWorkflow).toContain('Response: $detail');
+    expect(previewWorkflow).toContain('query_preview_d1 "$ledger_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$column_sql"');
+    const preflightStart = previewWorkflow.indexOf('Read-only verify Preview D1 migration ledger and required column');
+    const preflightEnd = previewWorkflow.indexOf('Verify Preview-only build configuration', preflightStart);
+    const preflight = previewWorkflow.slice(preflightStart, preflightEnd);
+    expect(preflight).toContain('curl --silent --show-error --max-time 30');
+    expect(preflight).not.toContain('curl --fail --silent --show-error');
+  });
+});
