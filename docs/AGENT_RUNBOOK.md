@@ -43,18 +43,39 @@ These are code-level capabilities in the integrated draft PR #30. They are not e
 - No outbound work is allowed while global outbound pause is true.
 - A role-specific internal task remains unavailable when its agent is disabled or global pause is active.
 
-## Outbound suppression hard gate — not yet implemented
+## Contact suppression capture and ECHO draft exclusion — implemented in draft PR #30
 
-The initial D1 schema contains a workspace-wide `suppression_list` keyed by `contact_fingerprint` and `channel`. The current manual and scheduled ECHO draft eligibility paths check an active, unexpired, evidence-backed permission for the exact channel, but they do **not** query `suppression_list`. This is not a live sending path: ECHO only returns deterministic internal drafts with `send_enabled: false`; it does not send or queue messages, and outbound messaging remains unimplemented.
+The workspace-wide `suppression_list` is now an active ECHO draft-eligibility control. It remains separate from outbound delivery: ECHO still creates internal drafts only and has no send/queue provider.
 
-Do not enable or add any outbound sender on the strength of ECHO's current permission check. Before any future outbound capability can be considered, the implementation must:
-- Define and document one canonical contact-fingerprint function (normalization, hashing, channel-specific inputs and versioning) and use it consistently for both opt-out writes and send-time lookups.
-- Add explicit opt-out / unsubscribe capture and owner-visible audit history. An opt-out must immediately block the matching channel and must not be silently removed by contact or business cleanup.
-- Recheck the current permission, revocation/expiry, workspace-wide suppression entry, channel, purpose, global outbound pause and owner approval immediately before a send. A draft-time check alone is insufficient; the final send gate must be race-safe/atomic with the send-queue transition.
-- Add positive and negative tests for each supported channel: suppressed fingerprint, alternate channel, malformed or missing fingerprint, opt-out after draft creation, withdrawn/expired permission, concurrent opt-out versus queue attempt, global pause and audit evidence.
-- Complete a separate privacy/retention review for the workspace-wide suppression store before any bulk-clear or deletion feature is offered.
+### Fingerprint contract
 
-Until those gates are implemented and independently tested, the suppression table must be treated as a reserved safety control, not as evidence that opt-outs are already enforced. ECHO remains internal-only and outbound remains paused.
+- Version 1 fingerprints are SHA-256 digests over a namespaced, channel-specific canonical value.
+- Email uses NFKC normalization, trim and lowercase; WhatsApp/phone use digits-only recipient normalization and remain separate channel scopes; website chat uses the stable CRM contact ID.
+- Raw email/phone values are not written to `suppression_list`. A hash is **not encryption or anonymization**; treat fingerprints as pseudonymous personal data, restrict access, and do not export or expose them unnecessarily.
+- A missing or invalid recipient value, or unavailable digest operation, fails closed and prevents the draft from being prepared.
+
+### Owner-managed controls
+
+- `GET /crm/suppressions`: Owner/Admin can read up to 100 suppression summaries. The response contains fingerprints and channel/reason metadata, not raw recipient values.
+- `POST /crm/contacts/:contactId/suppression`: Owner-only. Requires an exact supported channel, a reason code and a safe evidence reference. It derives the fingerprint server-side, inserts one unique contact/channel entry, and writes `contact_suppression_added` to the audit log. Duplicate requests return the existing entry and do not create a second audit event.
+- `DELETE /crm/suppressions/:id`: Owner-only. Requires an explicit removal reason and a safe evidence reference. It removes only that entry and writes `contact_suppression_removed` with the prior channel/fingerprint/reason and removal evidence. There is no bulk-clear endpoint and no silent cleanup on contact/business deletion.
+
+### ECHO behavior
+
+- Manual `GET /crm/messages/:messageId/echo-draft` returns `CONTACT_CHANNEL_SUPPRESSED` when the current recipient/channel fingerprint is in the workspace suppression list.
+- Scheduled `echo_draft_digest` excludes suppressed candidates and also withholds candidates whose fingerprint cannot be generated.
+- The match is exact-channel: a WhatsApp suppression does not silently suppress email or phone, and a website-chat suppression is tied to that CRM contact identity.
+- Regression coverage verifies email/phone normalization, channel separation, fail-closed invalid inputs, no raw contact value in the suppression row, Owner-only writes, Admin read-only access, duplicate prevention, explicit evidence-backed removal, add/remove audit rows and ECHO draft blocking.
+
+### Still required before any future outbound sender
+
+Do not enable or add an outbound sender on the strength of the draft gate. Before any outbound capability can be considered, the implementation must:
+- Capture opt-outs from each supported real channel and retain the corresponding source/evidence reference.
+- Recheck current permission, revocation/expiry, suppression entry, channel, purpose, global outbound pause and Owner approval immediately before sending; the final gate must be race-safe/atomic with the send-queue transition.
+- Add tests for opt-out after draft creation, concurrent opt-out versus queue attempt, withdrawn/expired permission, global pause and audit evidence for every supported outbound channel.
+- Complete a separate privacy/retention review for the workspace suppression store before any bulk-clear or deletion feature is offered.
+
+Until a separately approved sender and atomic send-time gate exist, ECHO remains internal-only, no message is sent or queued, and outbound remains paused.
 
 ## Deferred capabilities
 
