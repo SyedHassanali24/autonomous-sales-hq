@@ -61,7 +61,9 @@ describe('BEACON first-sale readiness remains factual and read-only', () => {
     expect(analytics).toContain('Refresh report');
     expect(analytics).not.toMatch(/run-now|scheduler\/resume|send-message|fetch\s*\(/i);
     expect(analytics).toContain('FIRST-SALE READINESS');
-    expect(analytics).toContain('Legal identity verified');
+    expect(analytics).toContain('Owner evidence attestation recorded');
+    expect(analytics).toContain('not third-party certification');
+    expect(analytics).toContain("'OWNER ATTESTED'");
     expect(analytics).toContain('CONFIRMED DISCOVERIES');
     expect(analytics).toContain('PROPOSALS CREATED');
     expect(analytics).toContain('ACCEPTED PROJECTS');
