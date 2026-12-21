@@ -121,6 +121,26 @@ describe('business source evidence audit atomicity', () => {
 });
 
 
+describe('legacy source registry URL response redaction', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+  const start = worker.indexOf("api.get('/compliance/sources'");
+  const end = worker.indexOf("api.post('/compliance/sources'", start);
+  const route = worker.slice(start, end);
+
+  it('normalizes stored base and terms URLs before returning them and disables display of invalid automation', () => {
+    expect(route).toContain('normalizeCredentialFreeHttpsUrl(source.base_url)');
+    expect(route).toContain('normalizeCredentialFreeHttpsUrl(storedTermsUrl)');
+    expect(route).toContain('url_validation_error: urlValidationError');
+    expect(route).toContain('automation_allowed: urlValidationError ? 0 : source.automation_allowed');
+  });
+
+  it('hides invalid links in the registry UI and explains that the source must be replaced', () => {
+    expect(app).toContain('source.url_validation_error');
+    expect(app).toContain('A stored URL with embedded credentials or an invalid HTTPS URL was hidden.');
+  });
+});
+
 describe('source registry audit atomicity', () => {
   const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
   const createStart = worker.indexOf("api.post('/compliance/sources'");

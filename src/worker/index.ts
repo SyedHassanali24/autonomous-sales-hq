@@ -1353,7 +1353,22 @@ api.get('/compliance/sources', async (c) => {
   const result = await c.env.DB.prepare(
     'SELECT id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes,created_at,updated_at FROM source_registry ORDER BY created_at DESC',
   ).all();
-  return c.json({ sources:result.results || [] });
+  const sources = (result.results || []).map((source) => {
+    const safeBaseUrl = normalizeCredentialFreeHttpsUrl(source.base_url);
+    const storedTermsUrl = typeof source.terms_url === 'string' && source.terms_url.trim()
+      ? source.terms_url
+      : null;
+    const safeTermsUrl = storedTermsUrl ? normalizeCredentialFreeHttpsUrl(storedTermsUrl) : null;
+    const urlValidationError = !safeBaseUrl || (storedTermsUrl !== null && !safeTermsUrl);
+    return {
+      ...source,
+      base_url: safeBaseUrl || '',
+      terms_url: safeTermsUrl,
+      automation_allowed: urlValidationError ? 0 : source.automation_allowed,
+      url_validation_error: urlValidationError,
+    };
+  });
+  return c.json({ sources });
 });
 
 api.post('/compliance/sources', async (c) => {

@@ -1852,6 +1852,49 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('redacts credential-bearing legacy registry URLs on read without changing stored data', async () => {
+    const db = testDatabase;
+    await db.prepare(
+      "INSERT INTO source_registry(id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES('legacy-secret-registry','Legacy unsafe source','https://registry-user:registry-secret@legacy.example.test','search_api','https://terms-user:terms-secret@legacy.example.test/terms','documented_api','approved',1,5,50)",
+    ).run();
+
+    const response = await apiRequest('/compliance/sources', {
+      token: await accessToken('owner-http@test.invalid'),
+    });
+    expect(response.status).toBe(200);
+    const responseText = await response.text();
+    expect(responseText).not.toContain('registry-user');
+    expect(responseText).not.toContain('registry-secret');
+    expect(responseText).not.toContain('terms-user');
+    expect(responseText).not.toContain('terms-secret');
+
+    const payload = JSON.parse(responseText) as {
+      sources: Array<{
+        id:string;base_url:string;terms_url:string|null;automation_allowed:number;url_validation_error:boolean;
+      }>;
+    };
+    const exposed = payload.sources.find(source => source.id === 'legacy-secret-registry');
+    expect(exposed).toMatchObject({
+      base_url:'',
+      terms_url:null,
+      automation_allowed:0,
+      url_validation_error:true,
+    });
+
+    const stored = await db.prepare('SELECT base_url,terms_url,status,automation_allowed FROM source_registry WHERE id=?')
+      .bind('legacy-secret-registry')
+      .first<{base_url:string;terms_url:string;status:string;automation_allowed:number}>();
+    expect(stored).toEqual({
+      base_url:'https://registry-user:registry-secret@legacy.example.test',
+      terms_url:'https://terms-user:terms-secret@legacy.example.test/terms',
+      status:'approved',
+      automation_allowed:1,
+    });
+    const audits = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_registry_created'")
+      .first<{count:number}>();
+    expect(audits?.count).toBe(0);
+  });
+
   it('keeps privacy deletion preview owner-only and proves it performs no writes or data disclosure', async () => {
     const privateBody = 'PRIVATE CUSTOMER MESSAGE BODY FOR DELETION PREVIEW TEST';
     await testDatabase.batch([
