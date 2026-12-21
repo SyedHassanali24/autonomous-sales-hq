@@ -10,7 +10,8 @@ describe('GitHub Actions runner compatibility and deterministic installs', () =>
     for (const workflow of workflows) {
       expect(workflow).toContain('actions/checkout@v7');
       expect(workflow).toContain('actions/setup-node@v7');
-      expect(workflow).not.toMatch(/actions\\/(?:checkout|setup-node)@v4\\b/);
+      expect(workflow).not.toContain('actions/checkout@v4');
+      expect(workflow).not.toContain('actions/setup-node@v4');
     }
   });
 
