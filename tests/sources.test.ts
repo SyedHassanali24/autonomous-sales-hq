@@ -146,7 +146,9 @@ describe('legacy source registry URL response redaction', () => {
 
   it('hides invalid links in the registry UI and explains that the source must be replaced', () => {
     expect(app).toContain('source.url_validation_error');
-    expect(app).toContain('A stored URL with embedded credentials or an invalid HTTPS URL was hidden.');
+    expect(app).toContain("disabled={loading||source.url_validation_error}");
+    expect(app).toContain('Block this legacy entry and register a clean replacement.');
+    expect(app).toContain('This legacy source has an unsafe URL and cannot be approved. Block it, then register a replacement with clean HTTPS URLs.');
   });
 });
 
