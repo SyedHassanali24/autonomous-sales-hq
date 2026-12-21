@@ -1061,7 +1061,9 @@ api.post('/crm/businesses/:id/contacts', async (c) => {
     if (typeof body.public_source_url !== 'string' || body.public_source_url.length > 500) return c.json({ error: 'INVALID_SOURCE_URL' }, 400);
     try {
       const parsed = new URL(body.public_source_url);
-      if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.')) return c.json({ error: 'SOURCE_URL_MUST_BE_HTTPS' }, 400);
+      if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.') || parsed.username || parsed.password) {
+        return c.json({ error: 'SOURCE_URL_MUST_BE_HTTPS' }, 400);
+      }
       sourceUrl = parsed.toString();
     } catch { return c.json({ error: 'INVALID_SOURCE_URL' }, 400); }
   }

@@ -2480,6 +2480,25 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(viewerAttempt.status).toBe(403);
     expect(await viewerAttempt.json()).toMatchObject({ error: 'FORBIDDEN' });
 
+    const credentialUrlAttempt = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: {
+        ...body,
+        public_source_url: 'https://source-user:secret@business.example.test/team',
+      },
+    });
+    expect(credentialUrlAttempt.status).toBe(400);
+    expect(await credentialUrlAttempt.json()).toMatchObject({ error: 'SOURCE_URL_MUST_BE_HTTPS' });
+    const contactsAfterRejectedUrl = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM contacts WHERE business_id='business-http' AND business_email='new-owner@example.test'",
+    ).first<{count:number}>();
+    const contactEventsAfterRejectedUrl = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='contact_added'",
+    ).first<{count:number}>();
+    expect(contactsAfterRejectedUrl?.count).toBe(0);
+    expect(contactEventsAfterRejectedUrl?.count).toBe(0);
+
     const operatorCreate = await apiRequest(path, {
       method: 'POST',
       token: await accessToken('operator-http@test.invalid'),
