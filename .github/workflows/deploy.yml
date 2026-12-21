@@ -77,13 +77,13 @@ jobs:
           printf 'Verified merged PR #%s at exact commit %s\n' "$RELEASE_PR_NUMBER" "$SOURCE_COMMIT"
           printf 'Approved release reference: %s\n' "$RELEASE_REFERENCE"
 
-          main_compare="$(curl --fail --silent --show-error \
+          main_ref="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$SOURCE_COMMIT...main")"
-          jq -e '.status == "ahead" or .status == "identical"' <<< "$main_compare" > /dev/null
-          echo "Verified the exact approved release commit remains reachable from current main."
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git/ref/heads/main")"
+          jq -e --arg commit "$SOURCE_COMMIT" '.object.sha == $commit' <<< "$main_ref" > /dev/null
+          echo "Verified the approved release commit is the exact current main HEAD; stale releases are rejected."
 
       - name: Checkout exact approved production commit
         uses: actions/checkout@v7
@@ -199,6 +199,20 @@ jobs:
         run: npx cf deploy --prebuilt --dry-run
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Recheck approved commit is still current main before upload
+        env:
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_ref="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git/ref/heads/main")"
+          jq -e --arg commit "$SOURCE_COMMIT" '.object.sha == $commit' <<< "$main_ref" > /dev/null
+          echo "Current main still matches the approved release; proceeding with the Production upload."
+
       - name: Deploy Worker
         run: npx cf deploy --prebuilt
         env:

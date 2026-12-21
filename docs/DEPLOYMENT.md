@@ -1,16 +1,15 @@
 # Cloudflare deployment
 
-> **Current repository safety status — read-only verified 21 December 2026:** PR #30 integrated application candidate is at `da7929455dac42e846cf7569bf5dd26586e83a92`. Exact-head CI [#50748610328](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50748610328) passed **71/71 test files and 492/492 tests**, TypeScript/Worker type-check, Worker build, and locked dependency audit with **0 high/critical vulnerabilities**. The latest regression covers concurrent Owner **approve-vs-reject** decisions for the same ORBIT handoff, asserting one terminal approval state and a child task only when approval wins. Existing coverage also verifies duplicate proposal and concurrent double-approval idempotency, owner-only decisions, succeeded-parent dependency, target dry-run gating and no customer side effects. The candidate includes Owner/Admin Compliance suppression UI, Owner-only audited suppression add/remove controls, exact-channel manual and scheduled ECHO draft suppression, indexed per-candidate checks, deterministic PULSE/CLOSER latest-discovery tie-breaking, and bounded internal role handlers. PR #30 remains open, Draft and unmerged.
->
-> **Production-safety PR #33:** branch `safety/current-main-production-manual-only-2026-12-19`, exact head `592c228f3e99a1e48b98f190d7d443968d55f481`, open, Draft and unmerged. Its exact-head CI [#50731597724](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50731597724) passed **17/17 test files and 70/70 tests**, type-check/build and dependency audit with **0 vulnerabilities**. PR #33 contains the hardened manual-only Production workflow and updated owner-gated Preview workflow; those changes are not active on `main`. Neither PR has a submitted review yet.
->
-> **Main-branch release risk:** `main` is at `9aafbecafe9c7706754119d8029ae7785af1162a`; its `.github/workflows/deploy.yml` still has `push: branches: [main]`. GitHub branch metadata reports `protected=false` and required-status-check enforcement `off`; the rulesets API returned no rulesets. The separate classic branch-protection endpoint was not readable with this integration (HTTP 403). Do not merge PR #30 while the push-triggered Production workflow remains active. Owner should enable/verify branch protection and review PR #33 before any release sequence.
->
-> **Preview database:** isolated Preview D1 `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`) has migration ledger `0001`–`0010` with expected checksums, including migration 0010; `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. Last read-only verification reported **0 rows written**. All ten Preview agent roles remain disabled, no dry-run roles/tasks/runs exist, and both global pause flags remain true. Production remains outside the Preview-only 0010 approval.
->
-> **Preview and QA:** integrated PR #30 Worker has not been deployed to Harbour Table Preview. Latest named Preview remains older demo-only Preview #5, source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`, not the integrated candidate. Owner-authenticated browser QA, non-owner denial, direct-navigation checks, responsive/accessibility checks, browser-network inspection and post-interaction Preview D1 audit remain **NOT RUN**.
->
-> No merge, integrated Preview deployment, Production deployment/migration, agent activation or customer contact occurred in this status refresh.
+> **Current verified release state — 21 December 2026 (after PR #33 merge):**
+> - PR #33 deployment-safety change was merged to `main` as `5d014e24a9d9b1546c289ebb5bdaf7358ff73c42`. Production deployment is now manual-only; routine pushes do not deploy the Worker.
+> - Main-branch CI after that merge completed successfully: [run #50752974875](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50752974875).
+> - PR #30 remains open, Draft and unmerged at `c548fd3776ad8e5693ea782f7513e313439f9827`; its preceding exact-head CI [#50748885415](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50748885415) passed 71/71 files and 492/492 tests. This sync adds the merged workflow and regression tests and therefore needs a new exact-head CI run.
+> - The hardened manual owner-gated Preview workflow is now on `main`. It pins the exact open PR #30 SHA, checks Preview D1 migrations 0001–0010 using zero-write queries, validates isolated bindings, runs a dry-run, rechecks the PR head immediately before upload, and verifies deployed Preview settings.
+> - Preview D1 `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`) has migrations 0001–0010 and `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`; migration 0010 approval is Preview-only. Production D1 remains at migrations 0001–0009; no Production migration 0010 is authorized.
+> - Integrated PR #30 Worker has **not** been deployed to Preview. Owner-authenticated browser QA, non-owner denial, responsive/accessibility checks and post-interaction D1 audit remain pending.
+> - GitHub reports `main` as unprotected; branch protection and required CI enforcement are still not configured.
+> - No Production Worker deployment, Production D1 write/migration, agent activation or customer contact occurred during this update.
+
 ## Current production state — verified 2026-12-15
 
 - Worker: `autonomous-sales-hq`.
