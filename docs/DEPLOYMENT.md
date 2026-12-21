@@ -1,5 +1,27 @@
 # Cloudflare deployment
 
+## Current verified release state — 21 December 2026
+
+This dated note supersedes older status statements in this runbook where they conflict.
+
+- Production `main` is currently at `9aafbecafe9c7706754119d8029ae7785af1162a`. Its live `.github/workflows/deploy.yml` still has a `push: branches: [main]` trigger and can deploy Production when a commit reaches `main`.
+- PR #33 (`safety/current-main-production-manual-only-2026-12-19`) is still open, Draft and unmerged at `1079f26f54f91864081d9fbf1e7483afbb7f1867`. Its exact-head CI [#50728714570](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50728714570) passed **70/70 tests in 17 files**, type-check/build, and dependency audit with **0 vulnerabilities**.
+- PR #30 is still open, Draft and unmerged at `df0f9a794b5db6717ec0141b11a22c6d3838fdd6`. Its exact-head CI [#50730390055](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50730390055) passed **471/471 tests in 70 files**, type-check/build, and dependency audit with **0 vulnerabilities**.
+- The connected GitHub view returned zero repository rulesets. The classic branch-protection endpoint was not readable with the current integration permission. Therefore, whether `main` has classic branch protection is **unverified here**; do not describe it as either enabled or disabled based on this check. The repository owner must confirm the actual rule directly in GitHub Settings → Branches.
+- Production D1 has migrations **0001–0009 only**. The `tax_evidence_ref` column and migration 0010 are not present in Production. Migration 0010 was separately approved and verified on the isolated Preview database only; that approval does not authorize a Production migration.
+- PR #33's replacement Production workflow is manual-only, owner-gated, pins the exact merged PR/commit and verifies that commit remains on current `main`. It performs a read-only Production schema check for the exact 0001–0010 ledger and `proposals.tax_evidence_ref` column; it does not apply migrations. With Production currently at 0001–0009, that check must stop before deployment until Production migration 0010 is separately approved, applied through a controlled procedure, and independently verified.
+- The integrated PR #30 Preview workflow is also owner-gated and manual-only, but its upgraded version is not yet on `main`. The integrated PR #30 Worker has not been deployed to Preview. The older named Harbour Table Preview #5 is demo-only and is not proof of the integrated Worker running.
+- No merge, Production/Preview deployment, Production migration, agent activation or customer contact was performed for this status refresh.
+
+### Safe release order
+
+1. The owner verifies/configures `main` branch protection and required CI directly in GitHub Settings → Branches. The workflow YAML is not a substitute for branch protection.
+2. The owner reviews PR #33 and separately decides whether to merge it. Once merged, verify the new manual-only Production workflow is the active file on `main`; do not dispatch it.
+3. Only then consider syncing PR #30 with current `main` and rerunning exact-head CI. Keep the integrated Worker Preview release separate from Production.
+4. Do not dispatch the Production workflow for PR #30 while Production is missing migration 0010. Any Production migration needs its own explicit approval; Preview-only approval is not reusable.
+5. Dispatch the integrated Preview workflow only after its exact PR #30 head, Preview ledger/schema and three owner attestations are all verified and the owner explicitly approves that Preview deployment.
+
+
 ## Current production state — verified 2026-12-15
 
 - Worker: `autonomous-sales-hq`.
