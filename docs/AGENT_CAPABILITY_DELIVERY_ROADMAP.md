@@ -4,6 +4,46 @@ Prepared: 15 December 2026
 Repository: SyedHassanali24/autonomous-sales-hq
 Status: implementation plan; it does not enable agents, connect providers, or authorize customer contact.
 
+## Current verified state — 21 December 2026
+
+This dated snapshot supersedes earlier status notes in this roadmap where they conflict. All database checks below were read-only.
+
+### Production
+- Production D1 migration ledger contains 0001–0009; migration 0010 is **not applied** in Production. Migration 0010 was separately approved and verified on Preview only.
+- Five businesses and five contacts exist. Active contact permissions, discovery records, proposals, deals, active services and active packages are all zero.
+- Agency legal name is blank and the Owner identity attestation is not recorded.
+- All ten agent roles are disabled; `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"`; queued/running tasks and agent runs are zero.
+- Production business data and settings were not changed during this audit.
+
+### Isolated Preview
+- Preview D1 has the exact migration ledger 0001–0010, including checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`, and `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`.
+- All ten Preview agent roles are disabled; global agent pause and outbound pause are true; tasks and runs are zero.
+- Preview D1 is an isolated blank QA database, not Production sales data. The integrated PR #30 Worker has **not** yet been deployed to this Preview.
+
+### Code and release verification
+- Draft PR #30 head `ad2082c826b254267593759cbdca38143e32672b`: exact-head CI run [#50729218360](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50729218360) passed **471/471 tests, 70/70 files**, type-check, Worker build and dependency audit with **0 vulnerabilities**.
+- Draft PR #33 head `1079f26f54f91864081d9fbf1e7483afbb7f1867`: exact-head CI run [#50728714570](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50728714570) passed **70/70 tests, 17/17 files**, with **0 vulnerabilities**.
+- PR #30 and PR #33 remain open, Draft and unmerged; no formal reviewer approvals were present at this snapshot.
+- PR #30 and PR #33 contain byte-identical Production, Preview and CI workflow files. The Preview workflow is manual-only, owner-gated, verifies the exact open PR #30 head, checks Preview D1 ledger/schema read-only, verifies isolated D1/Access/rate-limit bindings, and deploys only the named Preview.
+- The versions of those workflows currently on `main` are older. The `main` Production workflow still has a push-to-main trigger; therefore the safe release order remains PR #33 first, with owner review, before PR #30 can be considered for integration.
+- No repository rulesets were returned by the connected GitHub view. The classic branch-protection endpoint was not readable with the available integration permission; actual `main` protection status is **unverified here**, not confirmed disabled.
+
+### What “10 agents implemented” means
+All ten role mappings now have bounded deterministic internal handlers/readiness checks and local isolated-D1 execution coverage. They do **not** constitute ten autonomous AI agents:
+- No LLM/provider calls, external lead discovery, external website research, inbox integration, outbound send or customer contact is implemented.
+- ORBIT is a read-only queue audit, not a dependency-aware orchestrator.
+- SCOUT checks Source Registry metadata; it does not fetch sources or find leads.
+- LENS audits saved evidence; it does not browse websites.
+- SIGNAL checks existing score consistency; it does not autonomously rescore.
+- ECHO creates deterministic internal drafts only; it does not use AI, send or queue messages.
+- RELAY, CLOSER, PULSE and STUDIO are internal summaries/readiness tools, not autonomous customer-facing operations.
+- BEACON is read-only reporting.
+- No Agent Office visual mock is implemented; keep that deferred unless the Owner explicitly requests it.
+
+No merge, deployment, migration, agent activation, customer contact or Production/Preview database write was performed for this snapshot.
+
+
+
 ## Verified production baseline
 
 The production Worker is deployed and serving 100% traffic. It has a 15-minute Cron trigger and D1 / Static Assets bindings. The latest deployment after documentation-only PR #7 succeeded. The live D1 database has all nine migrations recorded, one active owner, five business prospects, ten seeded agent roles, no queued tasks, no agent runs, and all agents disabled.
@@ -48,23 +88,23 @@ The scheduler supports a fail-closed role-to-task map for all ten seeded roles: 
 
 ### Stage A — make the task engine role-aware (internal only)
 
-- Replace the single dry_run-only executor with an explicit allowlist of task types and role-to-task mapping. **Implemented in draft PR #30 for BEACON only.**
-- Keep dry-run as a no-side-effect test task for the remaining roles.
+- Replace the single dry_run-only executor with an explicit allowlist of task types and role-to-task mapping. **Implemented in draft PR #30 for all ten role mappings as bounded internal-only handlers/readiness checks.**
+- Retain the `dry_run` heartbeat as a no-side-effect task; each role-specific handler remains internal-only.
 - Add a read-only BEACON snapshot first: counts for businesses by stage, discovery records, proposals by status, deals by payment state, verified revenue, task failures and agent activity. **The shared report builder is now also callable as an internal scheduled/manual task for the analytics role.**
-- Add SIGNAL scoring only after the exact source fields and scoring factors are documented. Store the factors and explanation; never invent a customer need or contactability.
+- Keep SIGNAL's current agent task read-only: it checks the latest saved score, priority and evidence completeness. Autonomous rescoring remains pending and must never invent need, budget or contactability.
 - Validate claim-token ownership on every completion and failure path.
 - Add unit tests for role/task mismatch, global pause, agent disabled, retry exhaustion, duplicate task keys and STOP ALL.
 
-Acceptance: BEACON produces a factual read-only report from live D1; SIGNAL can only score records with explicit input evidence; no network calls, AI calls or customer contact occur.
+Acceptance for the implemented internal phase: all ten role-task mappings execute in isolated local D1, role mismatches fail closed, and tasks record zero AI calls/outbound messages with no customer-facing side effects. Live Preview execution and browser QA remain pending.
 
 ### Stage B — internal customer-workflow assistance
 
-- CLOSER: discovery preparation and follow-up recommendations from saved, customer-confirmed records.
-- PULSE: internal reminder creation from an agreed next action and follow-up date; no send action.
-- STUDIO: continue using the existing proposal desk and its explicit-request / confirmed-decision-maker / active-package / owner-approval gates.
-- RELAY: manual inbound interaction logging and handover summaries before any inbox connector is considered.
+- CLOSER: deterministic summary of the latest saved discovery facts, unknowns and safe next-step suggestions (implemented; no proposal or customer message).
+- PULSE: read-only classification of saved customer-agreed follow-up dates as upcoming, due today or overdue. Persistent reminder creation and notifications are not implemented.
+- STUDIO: read-only readiness scan for explicit proposal requests, confirmed decision-makers and active packages; the separate Proposal Desk retains owner approval gates.
+- RELAY: manual inbound interaction logging and verbatim handover summaries (implemented); inbox connectors and automatic replies remain deferred.
 
-Acceptance: tasks create only internal records and recommendations, with source record IDs and audit events. No outbound messages.
+Acceptance for current code: summaries/readiness results are stored in internal task/run history. They do not create outbound messages, customer notifications or autonomous proposals.
 
 ### Stage C — approved research
 
@@ -149,11 +189,11 @@ BEACON was the first bounded capability; the integration branch now has ten boun
 - `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode='assisted'`.
 - No agent runs or queued tasks are present in the latest read-only production audit.
 - The report does not activate any agent or change runtime state.
-- Do not describe seeded roles as operational AI agents. The owner subsequently requested a separate visual-only Live Agent Office; it is included in draft PR #30 and shows the ten existing roles with live read-only scheduler status. Its motion indicator requires a persisted running task while STOP ALL is off. This UI does not enable a role, execute a task, or make any role operational.
+- Do not describe seeded roles as operational AI agents. No Agent Office visual mock is included. Keep that separate UI deferred unless the Owner explicitly requests it.
 
 ### Release boundary
 
-The BEACON report and Analytics UI are not yet in production. PR #30 remains draft and unmerged. Preview ledger is missing 0002_migration_tracking and has pending checksums for 0003–0009; those eight records require explicit owner-approved reconciliation. Migration 0010 requires a separate approval, and integrated Preview deployment requires a third explicit approval via the manual owner-gated workflow. No production deployment or database writes are authorized by this roadmap update.
+The BEACON report and Analytics UI are not yet in production. PR #30 remains draft and unmerged. Preview ledger 0001–0010 and the required tax-evidence column were verified read-only on 21 December 2026. The integrated Preview deployment still requires the owner-gated workflow on main and a final explicit Preview deployment approval; this workflow version must first arrive on main through the safe PR #33 release order. No production deployment or database writes are authorized by this roadmap update.
 
 
 ### Existing SIGNAL input path — human-entered, not autonomous
@@ -235,4 +275,4 @@ The exact combined application/test verification is commit `534d2793c2081d3f05f8
 ### Release boundary correction
 
 - PR #32 merged on 18 December 2026, so the manual owner-gated Preview workflow is now present on `main`. It has not been dispatched for this integrated candidate.
-- PR #33 remains the Draft/unmerged Production-safety change. `main` is still unprotected and its actual Production workflow still includes a push-to-main trigger. No deployment, remote D1 mutation, agent activation or customer outreach occurred in the verification above.
+- PR #33 remains the Draft/unmerged Production-safety change. `main` protection status is unverified through the connected GitHub permission (no rulesets were returned and the classic branch-protection endpoint was not readable); its actual Production workflow still includes a push-to-main trigger. No deployment, remote D1 mutation, agent activation or customer outreach occurred in the verification above.
