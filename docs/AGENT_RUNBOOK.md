@@ -56,7 +56,7 @@ The workspace-wide `suppression_list` is now an active ECHO draft-eligibility co
 
 ### Owner-managed controls
 
-- `GET /crm/suppressions`: Owner/Admin can read up to 100 suppression summaries. The response contains fingerprints and channel/reason metadata, not raw recipient values.
+- `GET /crm/suppressions`: Owner/Admin can read up to 100 suppression summaries, with available CRM contact/business labels and channel/reason metadata. The response contains fingerprints, not raw recipient values. The Compliance panel shows the list; the business profile provides the Owner-only record form.
 - `POST /crm/contacts/:contactId/suppression`: Owner-only. Requires an exact supported channel, a reason code and a safe evidence reference. It derives the fingerprint server-side, inserts one unique contact/channel entry, and writes `contact_suppression_added` to the audit log. Duplicate requests return the existing entry and do not create a second audit event.
 - `DELETE /crm/suppressions/:id`: Owner-only. Requires an explicit removal reason and a safe evidence reference. It removes only that entry and writes `contact_suppression_removed` with the prior channel/fingerprint/reason and removal evidence. There is no bulk-clear endpoint and no silent cleanup on contact/business deletion.
 

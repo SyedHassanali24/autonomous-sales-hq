@@ -791,12 +791,18 @@ api.get('/crm/suppressions', async (c) => {
   if (!permits(c.get('member'), ['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   const result=await c.env.DB.prepare(
     `SELECT sl.id,sl.contact_fingerprint,sl.channel,sl.reason,sl.created_at,
-      (SELECT json_extract(al.metadata_json,'$.contact_id') FROM audit_log al
-        WHERE al.entity_type='contact_suppression' AND al.entity_id=sl.id
-          AND al.action='contact_suppression_added'
-        ORDER BY al.created_at DESC LIMIT 1) AS contact_id
-     FROM suppression_list sl ORDER BY sl.created_at DESC,sl.id DESC LIMIT 100`,
-  ).all<{id:string;contact_fingerprint:string;channel:string;reason:string;created_at:string;contact_id:string|null}>();
+      ct.id AS contact_id,ct.display_name AS contact_name,b.name AS business_name
+     FROM suppression_list sl
+     LEFT JOIN audit_log added ON added.id=(
+       SELECT al.id FROM audit_log al
+       WHERE al.entity_type='contact_suppression' AND al.entity_id=sl.id
+         AND al.action='contact_suppression_added'
+       ORDER BY al.created_at DESC,al.id DESC LIMIT 1
+     )
+     LEFT JOIN contacts ct ON ct.id=json_extract(added.metadata_json,'$.contact_id')
+     LEFT JOIN businesses b ON b.id=ct.business_id
+     ORDER BY sl.created_at DESC,sl.id DESC LIMIT 100`,
+  ).all<{id:string;contact_fingerprint:string;channel:string;reason:string;created_at:string;contact_id:string|null;contact_name:string|null;business_name:string|null}>();
   return c.json({suppressions:result.results||[]});
 });
 

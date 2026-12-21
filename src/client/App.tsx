@@ -28,7 +28,7 @@ type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
-type ContactSuppression = { id:string; contact_id:string|null; contact_fingerprint:string; channel:string; reason:string; created_at:string };
+type ContactSuppression = { id:string; contact_id:string|null; contact_name:string|null; business_name:string|null; contact_fingerprint:string; channel:string; reason:string; created_at:string };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
 type DiscoveryRecord = { id:string; interaction_date:string; interaction_type:string; decision_maker_status:string; interest_level:string; existing_digital_setup:string; confirmed_need:string; requested_scope:string; timeline:string; budget_context:string; proposal_requested:number; proposal_request_evidence:string; next_step:string; follow_up_on:string|null; created_at:string };
 type CloserSummary = {
@@ -628,6 +628,7 @@ export default function App() {
         }
       }
       setBusinessDetail({...detail,closer_summary:closerSummary});
+      setSuppressionForm({contact_id:'',channel:'email',reason:'customer_opt_out',evidence_ref:''});
       setDiscoveryForm(newDiscoveryForm());
       setContactForm({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
       setSourceForm({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
@@ -1288,7 +1289,7 @@ export default function App() {
             </div>
             {suppressionRecords.length===0?<div className="empty-state"><ShieldCheck size={24}/><b>No channel suppressions recorded</b><span>Record an opt-out from the relevant business profile. No outbound sender is enabled.</span></div>:<div className="detail-list">
               {suppressionRecords.map(item=><div className="detail-list-row" key={item.id}>
-                <div><b>{item.channel} · {item.reason.replaceAll('_',' ')}</b><span>Contact {item.contact_id?item.contact_id.slice(0,12):'reference unavailable'} · hash {item.contact_fingerprint.slice(0,12)}…</span><small>Recorded {new Date(item.created_at).toLocaleString()}</small></div>
+                <div><b>{item.channel} · {item.reason.replaceAll('_',' ')}</b><span>{item.contact_name||item.contact_id?.slice(0,12)||'Reference unavailable'}{item.business_name?' · '+item.business_name:''} · hash {item.contact_fingerprint.slice(0,12)}…</span><small>Recorded {new Date(item.created_at).toLocaleString()}</small></div>
                 {myRole==='owner'&&<button type="button" className="text-button" disabled={loading} onClick={()=>{setSuppressionRemovalId(item.id);setSuppressionRemovalForm({reason:'customer_reconsented',evidence_ref:''});}}>Prepare removal</button>}
               </div>)}
             </div>}
