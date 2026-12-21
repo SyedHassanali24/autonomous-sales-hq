@@ -77,7 +77,7 @@ These gates are not active on `main` until PR #33 is merged. Do not use a manual
 
 ## Main-branch protection — repository setting required
 
-Branch protection is separate from workflow YAML. The repository's `main` branch was verified as unprotected on 2026-12-21. Configure this in GitHub repository **Settings → Branches** before treating required checks as enforced:
+Branch protection is separate from workflow YAML. On 2026-12-21, the connected GitHub view returned no repository rulesets, but the classic branch-protection endpoint could not be read with the available integration permission. Therefore, the actual protection status is **unverified here**. Confirm it directly in GitHub repository **Settings → Branches** before treating required checks as enforced:
 
 1. Add a branch ruleset targeting the branch name `main`.
 2. Require a pull request before merging. Keep required approvals at zero only if the repository remains single-owner and no independent reviewer is available; a second reviewer is preferable for production-sensitive changes.
