@@ -42,6 +42,19 @@ These are code-level capabilities in the integrated draft PR #30. They are not e
 - No outbound work is allowed while global outbound pause is true.
 - A role-specific internal task remains unavailable when its agent is disabled or global pause is active.
 
+## Outbound suppression hard gate — not yet implemented
+
+The initial D1 schema contains a workspace-wide `suppression_list` keyed by `contact_fingerprint` and `channel`. The current manual and scheduled ECHO draft eligibility paths check an active, unexpired, evidence-backed permission for the exact channel, but they do **not** query `suppression_list`. This is not a live sending path: ECHO only returns deterministic internal drafts with `send_enabled: false`; it does not send or queue messages, and outbound messaging remains unimplemented.
+
+Do not enable or add any outbound sender on the strength of ECHO's current permission check. Before any future outbound capability can be considered, the implementation must:
+- Define and document one canonical contact-fingerprint function (normalization, hashing, channel-specific inputs and versioning) and use it consistently for both opt-out writes and send-time lookups.
+- Add explicit opt-out / unsubscribe capture and owner-visible audit history. An opt-out must immediately block the matching channel and must not be silently removed by contact or business cleanup.
+- Recheck the current permission, revocation/expiry, workspace-wide suppression entry, channel, purpose, global outbound pause and owner approval immediately before a send. A draft-time check alone is insufficient; the final send gate must be race-safe/atomic with the send-queue transition.
+- Add positive and negative tests for each supported channel: suppressed fingerprint, alternate channel, malformed or missing fingerprint, opt-out after draft creation, withdrawn/expired permission, concurrent opt-out versus queue attempt, global pause and audit evidence.
+- Complete a separate privacy/retention review for the workspace-wide suppression store before any bulk-clear or deletion feature is offered.
+
+Until those gates are implemented and independently tested, the suppression table must be treated as a reserved safety control, not as evidence that opt-outs are already enforced. ECHO remains internal-only and outbound remains paused.
+
 ## Deferred capabilities
 
 Approved-source discovery, website research, live scoring, AI-generated content, inbox integrations, outbound messaging, quote delivery and customer onboarding remain separate work and approval stages. No provider, paid storage or paid proxy is assumed. Public contact details never imply permission to contact.
