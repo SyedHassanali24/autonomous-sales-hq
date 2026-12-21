@@ -21,25 +21,24 @@ This dated snapshot supersedes earlier status notes in this roadmap where they c
 - Preview D1 is an isolated blank QA database, not Production sales data. The integrated PR #30 Worker has **not** yet been deployed to this Preview.
 
 ### Code and release verification
-- Draft PR #30 head `292009d5c8d461c4c5a41179a39def35f0d02108`: exact-head CI run [#50731717026](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50731717026) passed **471/471 tests, 70/70 files**, type-check, Worker build and dependency audit with **0 vulnerabilities**.
-- Draft PR #33 head `592c228f3e99a1e48b98f190d7d443968d55f481`: exact-head CI run [#50731597724](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50731597724) passed **70/70 tests, 17/17 files**, with **0 vulnerabilities**.
-- PR #30 and PR #33 remain open, Draft and unmerged; no formal reviewer approvals were present at this snapshot.
-- PR #30 and PR #33 contain byte-identical Production, Preview and CI workflow files. The Preview workflow is manual-only, owner-gated, verifies the exact open PR #30 head, checks Preview D1 ledger/schema read-only, verifies isolated D1/Access/rate-limit bindings, and deploys only the named Preview.
-- The versions of those workflows currently on `main` are older. The `main` Production workflow still has a push-to-main trigger; therefore the safe release order remains PR #33 first, with owner review, before PR #30 can be considered for integration.
-- No repository rulesets were returned by the connected GitHub view. The classic branch-protection endpoint was not readable with the available integration permission; actual `main` protection status is **unverified here**, not confirmed disabled.
-
+- Draft PR #30 exact application-code head `7950f6a43abbc57efb45fa82559d7d9db17f3afb`: exact-head CI [#50747533113](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50747533113) passed **71/71 test files and 491/491 tests**, TypeScript/Worker type-check, Worker build and locked dependency audit with **0 high/critical vulnerabilities**.
+- PR #30 includes ten bounded internal role handlers/readiness checks, dependency-aware task validation, Owner-initiated approval-gated one-step internal handoffs, audited Owner-only suppression management, and exact-channel ECHO draft suppression. PULSE/CLOSER latest-discovery queries now use discovery ID as the final deterministic tie-break; a same-timestamp PULSE D1 regression is included.
+- Draft PR #33 exact head `592c228f3e99a1e48b98f190d7d443968d55f481`: exact-head CI [#50731597724](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50731597724) passed **17/17 test files and 70/70 tests**, type-check/build and dependency audit with **0 vulnerabilities**.
+- PR #30 and PR #33 remain open, Draft and unmerged; neither has a submitted review.
+- PR #30 and PR #33 contain the hardened Production, Preview and CI workflow candidates. The manual-only Production and owner-gated Preview workflow changes are in PR #33 and are not active on `main`.
+- `main` is at `9aafbecafe9c7706754119d8029ae7785af1162a`; `.github/workflows/deploy.yml` still has a push-to-main Production deploy trigger. GitHub branch metadata reports `protected=false` and required-status-check enforcement `off`; the rulesets API returned no rulesets. The separate classic branch-protection endpoint returned HTTP 403, so the branch endpoint is the current available status evidence.
+- The integrated PR #30 Worker has not been deployed to Preview. Browser owner/non-owner, responsive, accessibility, navigation, network and post-interaction D1 QA remain pending.
 ### What “10 agents implemented” means
-All ten role mappings now have bounded deterministic internal handlers/readiness checks and local isolated-D1 execution coverage. They do **not** constitute ten autonomous AI agents:
-- No LLM/provider calls, external lead discovery, external website research, inbox integration, outbound send or customer contact is implemented.
-- ORBIT is a read-only queue audit, not a dependency-aware orchestrator.
+All ten role mappings have bounded deterministic internal handlers/readiness checks and local isolated-D1 execution coverage. They do **not** constitute ten autonomous AI agents:
+- No LLM/provider calls, external lead discovery, external website research, inbox integration, outbound sending or customer contact is implemented.
+- ORBIT's scheduled `orbit_queue_audit` remains diagnostic/read-only. Separate Owner-only endpoints allow an Owner to propose a one-step handoff from a succeeded parent task; the proposal is stored in the existing approvals table and creates no task until Owner approval. Approval rechecks the parent, target role, idempotency and pause conditions before creating one internal child task with a validated `depends_on` prerequisite. This is not autonomous multi-step planning, self-approval, task repair or independent chaining.
 - SCOUT checks Source Registry metadata; it does not fetch sources or find leads.
 - LENS audits saved evidence; it does not browse websites.
 - SIGNAL checks existing score consistency; it does not autonomously rescore.
-- ECHO creates deterministic internal drafts only; it does not use AI, send or queue messages.
-- RELAY, CLOSER, PULSE and STUDIO are internal summaries/readiness tools, not autonomous customer-facing operations.
+- ECHO creates deterministic internal drafts only. The Owner/Admin Compliance controls support read-only suppression review, with audited add/remove restricted to the Owner; exact-channel suppression is applied to manual and scheduled ECHO drafts. No message is sent or queued.
+- RELAY, CLOSER, PULSE and STUDIO are internal summaries/readiness tools, not autonomous customer-facing operations. PULSE/CLOSER select the latest discovery per business with a deterministic ID tie-break; PULSE does not create persistent reminders or notifications.
 - BEACON is read-only reporting.
 - No Agent Office visual mock is implemented; keep that deferred unless the Owner explicitly requests it.
-
 No merge, deployment, migration, agent activation, customer contact or Production/Preview database write was performed for this snapshot.
 
 
@@ -54,7 +53,7 @@ Workspace settings:
 - automation_mode = assisted
 - default timezone = Asia/Karachi
 
-The scheduler supports a fail-closed role-to-task map for all ten seeded roles: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest; sales_support runs deterministic closer_digest; conversations runs relay_handover_digest; qualification runs signal_review_digest; proposals runs studio_readiness_digest; lead_discovery runs scout_source_readiness_digest; research runs lens_evidence_digest; outreach runs permission-gated internal echo_draft_digest; and manager runs read-only orbit_queue_audit. ORBIT does not orchestrate or hand off tasks. These handlers do not call AI, browse external websites, discover prospects, send messages or contact customers.
+The scheduler supports a fail-closed role-to-task map for all ten seeded roles: analytics runs read-only beacon_snapshot; follow_up runs read-only pulse_digest; sales_support runs deterministic closer_digest; conversations run relay_handover_digest; qualification runs signal_review_digest; proposals run studio_readiness_digest; lead_discovery runs scout_source_readiness_digest; research runs lens_evidence_digest; outreach runs permission-gated internal echo_draft_digest; and manager runs read-only orbit_queue_audit. Separately, Owner-only endpoints support a one-step approval-gated internal handoff from a succeeded parent task; a child task is created only after approval and remains subject to dependency and global-pause checks. ORBIT does not independently plan or chain work. These handlers do not call AI, browse external websites, discover prospects, send messages or contact customers.
 
 ## Design principles
 
@@ -178,10 +177,10 @@ BEACON and the legal-name form are part of draft, unmerged PR #30. Latest applic
 ### Still pending in Stage A
 
 BEACON was the first bounded capability; the integration branch now has ten bounded internal task handlers/readiness checks, not a completed autonomous agent engine. All remain code-only until release gates pass. The following are not implemented/approved as autonomous operations:
-- ORBIT dependency-aware task orchestration and handoffs beyond the queue-audit capability.
+- Autonomous multi-step ORBIT planning/chaining remains unimplemented. The current one-step internal handoff is Owner-proposed and Owner-approved; ORBIT cannot select or approve work by itself.
 - Automatic SIGNAL rescoring remains pending; the current SIGNAL task only audits the latest stored score for consistency/evidence completeness.
-- Autonomous actions beyond the ten bounded internal handlers remain gated: ORBIT dependency orchestration/handoffs, SCOUT external discovery, LENS external research, ECHO sending, and all provider-backed customer contact.
-- End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.
+- Autonomous external actions remain gated: SCOUT external discovery, LENS external research, ECHO sending, and all provider-backed customer contact.
+- Automated unit/local-D1 coverage for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion is included in the passing 491-test candidate. Live Preview/browser end-to-end QA remains outstanding.
 
 ### Actual runtime state — unchanged
 
