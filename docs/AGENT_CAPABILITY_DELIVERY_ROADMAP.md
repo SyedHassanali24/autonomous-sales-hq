@@ -240,7 +240,7 @@ These are ten bounded internal task handlers/readiness checks, not a completed a
 
 ### Still pending in Stage A
 
-- ORBIT dependency-aware task orchestration and handoffs.
+- ORBIT dependency-aware task creation, orchestration and human-approved handoffs remain pending. The scheduler now enforces optional `input_json.depends_on` prerequisites fail-closed, but does not create dependency tasks or perform handoffs.
 - SIGNAL evidence-bound rescore handler.
 - ORBIT currently provides read-only queue audit only; dependency-aware orchestration/handoffs remain pending. All ten roles have bounded internal handlers/readiness checks, but browser QA and separate owner approval are still required before any role activation.
 - End-to-end tests for role/task mismatch, disabled agent, global pause, STOP ALL races, idempotency, leases and retry exhaustion.

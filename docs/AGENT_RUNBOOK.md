@@ -23,6 +23,7 @@ These are code-level capabilities in the integrated draft PR #30. They are not e
 
 - The task engine accepts only the explicit role-to-task allowlist above, plus the `dry_run` heartbeat task; role/task mismatches fail closed.
 - Every task has an idempotency key, bounded attempt count and claim-token/lease protections.
+- Optional task dependencies are declared as `input_json.depends_on`: an array of at most 10 existing task IDs. The scheduler claim and run-start gates fail closed unless every dependency is a text ID (1–128 characters) whose task status is `succeeded`. Missing, failed, cancelled, pending, malformed, self-referencing and cyclic dependencies therefore remain unclaimable. No dependency tasks are created automatically; this is an execution prerequisite, not an autonomous enqueue/handoff feature.
 - The scheduler re-checks global pause and agent-enabled state when work is enqueued and claimed. STOP ALL takes precedence and prevents further claims.
 - Dry-run heartbeat output records `ai_calls=0`, `lead_discovery=not_run`, and `outbound_messages=0`.
 - Role-specific task outputs are stored in internal task/run history. They do not create customer-facing sends, proposals, payment records or sales.

@@ -59,6 +59,29 @@ const SELECT_MEMBER = 'SELECT id, email, display_name, role, status, created_at 
 const SELECT_MEMBER_BY_ID = 'SELECT id, email, display_name, role, status, created_at FROM members WHERE id = ?';
 const AUDIT_INSERT = 'INSERT INTO audit_log (id, actor_member_id, action, entity_type, entity_id, metadata_json) VALUES (?, ?, ?, ?, ?, ?)';
 
+const TASK_DEPENDENCY_CLAIM_GUARD = `CASE
+  WHEN json_valid(t.input_json) = 0 THEN 0
+  WHEN json_type(t.input_json) <> 'object' THEN 0
+  WHEN json_type(t.input_json, '$.depends_on') IS NULL THEN 1
+  WHEN json_type(t.input_json, '$.depends_on') <> 'array' THEN 0
+  WHEN json_array_length(t.input_json, '$.depends_on') > 10 THEN 0
+  WHEN EXISTS (
+    SELECT 1
+    FROM json_each(t.input_json, '$.depends_on') AS dependency
+    WHERE dependency.type <> 'text'
+      OR length(trim(dependency.value)) = 0
+      OR trim(dependency.value) <> dependency.value
+      OR length(dependency.value) > 128
+      OR NOT EXISTS (
+        SELECT 1 FROM tasks prerequisite
+        WHERE prerequisite.id = dependency.value
+          AND prerequisite.status = 'succeeded'
+      )
+  ) THEN 0
+  ELSE 1
+END = 1`;
+
+
 function normalizeEmail(value: string): string { return value.trim().toLowerCase(); }
 function validEmail(value: string): boolean { return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value); }
 function validText(value: unknown, min: number, max: number): value is string {
@@ -2185,7 +2208,7 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
                       : 'Bounded dry-run started; no AI, discovery, or outbound communication.';
   if (!isAllowedAgentTask(task.agent_role,task.task_type)) return;
   const runStart=await env.DB.prepare(
-    "INSERT INTO agent_runs(id,agent_id,task_id,status,summary) SELECT ?,?,?, 'running',? WHERE EXISTS (SELECT 1 FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.id=? AND t.agent_id=? AND t.claim_token=? AND t.status='running' AND a.role=? AND a.enabled=1 AND a.status='dry_run' AND (t.task_type='dry_run' OR (a.role='manager' AND t.task_type='orbit_queue_audit') OR (a.role='lead_discovery' AND t.task_type='scout_source_readiness_digest') OR (a.role='research' AND t.task_type='lens_evidence_digest') OR (a.role='qualification' AND t.task_type='signal_review_digest') OR (a.role='outreach' AND t.task_type='echo_draft_digest') OR (a.role='conversations' AND t.task_type='relay_handover_digest') OR (a.role='sales_support' AND t.task_type='closer_digest') OR (a.role='follow_up' AND t.task_type='pulse_digest') OR (a.role='proposals' AND t.task_type='studio_readiness_digest') OR (a.role='analytics' AND t.task_type='beacon_snapshot'))) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false')"
+    `INSERT INTO agent_runs(id,agent_id,task_id,status,summary) SELECT ?,?,?, 'running',? WHERE EXISTS (SELECT 1 FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.id=? AND t.agent_id=? AND t.claim_token=? AND t.status='running' AND a.role=? AND a.enabled=1 AND a.status='dry_run' AND (t.task_type='dry_run' OR (a.role='manager' AND t.task_type='orbit_queue_audit') OR (a.role='lead_discovery' AND t.task_type='scout_source_readiness_digest') OR (a.role='research' AND t.task_type='lens_evidence_digest') OR (a.role='qualification' AND t.task_type='signal_review_digest') OR (a.role='outreach' AND t.task_type='echo_draft_digest') OR (a.role='conversations' AND t.task_type='relay_handover_digest') OR (a.role='sales_support' AND t.task_type='closer_digest') OR (a.role='follow_up' AND t.task_type='pulse_digest') OR (a.role='proposals' AND t.task_type='studio_readiness_digest') OR (a.role='analytics' AND t.task_type='beacon_snapshot'))) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND (${TASK_DEPENDENCY_CLAIM_GUARD})`
   ).bind(runId,task.agent_id,task.id,startedSummary,task.id,task.agent_id,task.claim_token,task.agent_role).run();
   if ((runStart.meta?.changes ?? 0) === 0) return;
   try {
@@ -2316,7 +2339,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
     const leaseStartedAt=new Date();
     const leaseUntil=new Date(leaseStartedAt.getTime()+120_000).toISOString();
     await env.DB.prepare(
-      "UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach') OR (t.task_type='orbit_queue_audit' AND a.role='manager')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') ORDER BY t.priority ASC,t.run_after ASC LIMIT 1)"
+      `UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach') OR (t.task_type='orbit_queue_audit' AND a.role='manager')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND (${TASK_DEPENDENCY_CLAIM_GUARD}) ORDER BY t.priority ASC,t.run_after ASC LIMIT 1)`
     ).bind(claimToken,leaseUntil,nowIso).run();
     const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? ORDER BY t.priority ASC,t.run_after ASC")
       .bind(claimToken).all<TaskRow>();

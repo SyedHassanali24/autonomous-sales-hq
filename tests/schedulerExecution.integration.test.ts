@@ -131,6 +131,62 @@ describe('Worker scheduled() role-aware task execution integration', () => {
       running:0,queued:0,succeeded:2,running_runs:0,succeeded_runs:2,
     });
   });
+  it('keeps queued tasks blocked when a declared prerequisite is missing or not succeeded', async () => {
+    await db.prepare("UPDATE tasks SET status='cancelled' WHERE id IN ('execute-orbit','execute-beacon')").run();
+    await db.batch([
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-failed-parent','agent-beacon','beacon_snapshot','failed',10,'{}','dependency-failed-parent-key','2026-12-19T11:00:00.000Z',3)",
+      ),
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-child-failed','agent-orbit','orbit_queue_audit','queued',1,?,'dependency-child-failed-key','2026-12-19T11:00:00.000Z',3)",
+      ).bind(JSON.stringify({ depends_on:['dependency-failed-parent'] })),
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-child-missing','agent-orbit','orbit_queue_audit','queued',2,?,'dependency-child-missing-key','2026-12-19T11:00:00.000Z',3)",
+      ).bind(JSON.stringify({ depends_on:['dependency-does-not-exist'] })),
+    ]);
+
+    await invokeScheduler('2026-12-19T12:00:00.000Z');
+
+    const children = await db.prepare(
+      "SELECT id,status,attempts,claim_token,lease_until FROM tasks WHERE id IN ('dependency-child-failed','dependency-child-missing') ORDER BY id",
+    ).all<{id:string;status:string;attempts:number;claim_token:string|null;lease_until:string|null}>();
+    expect(children.results).toEqual([
+      {id:'dependency-child-failed',status:'queued',attempts:0,claim_token:null,lease_until:null},
+      {id:'dependency-child-missing',status:'queued',attempts:0,claim_token:null,lease_until:null},
+    ]);
+    const runs = await db.prepare('SELECT COUNT(*) AS total FROM agent_runs').first<{total:number}>();
+    expect(runs?.total).toBe(0);
+  });
+
+  it('fails closed on malformed dependency declarations and permits a task after all prerequisites succeed', async () => {
+    await db.prepare("UPDATE tasks SET status='cancelled' WHERE id IN ('execute-orbit','execute-beacon')").run();
+    await db.batch([
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-parent-ready','agent-beacon','beacon_snapshot','succeeded',10,'{}','dependency-parent-ready-key','2026-12-19T11:00:00.000Z',3)",
+      ),
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-child-ready','agent-orbit','orbit_queue_audit','queued',1,?,'dependency-child-ready-key','2026-12-19T11:00:00.000Z',3)",
+      ).bind(JSON.stringify({ depends_on:['dependency-parent-ready'] })),
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-child-invalid','agent-orbit','orbit_queue_audit','queued',2,?,'dependency-child-invalid-key','2026-12-19T11:00:00.000Z',3)",
+      ).bind(JSON.stringify({ depends_on:'dependency-parent-ready' })),
+    ]);
+
+    await invokeScheduler('2026-12-19T12:00:00.000Z');
+
+    const tasks = await db.prepare(
+      "SELECT id,status,attempts FROM tasks WHERE id IN ('dependency-child-ready','dependency-child-invalid') ORDER BY id",
+    ).all<{id:string;status:string;attempts:number}>();
+    expect(tasks.results).toEqual([
+      {id:'dependency-child-invalid',status:'queued',attempts:0},
+      {id:'dependency-child-ready',status:'succeeded',attempts:1},
+    ]);
+    const run = await db.prepare(
+      "SELECT task_id,status FROM agent_runs WHERE task_id='dependency-child-ready'",
+    ).first<{task_id:string;status:string}>();
+    expect(run).toEqual({task_id:'dependency-child-ready',status:'succeeded'});
+  });
+
   it('executes all ten role-mapped internal handlers across bounded scheduled batches without customer-facing side effects', async () => {
     await db.prepare(
       "UPDATE agents SET enabled=1,status='dry_run',schedule_json='{}'",
