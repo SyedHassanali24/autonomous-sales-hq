@@ -26,9 +26,10 @@ describe('health endpoint dependency readiness', () => {
     expect(healthRoute).toContain("paused === false && enabledAgents.total > 0 ? 'dry_run' : 'disabled'");
   });
 
-  it('preserves the Preview health contract while adding database readiness', () => {
+  it('reports the persisted independent outbound pause state accurately', () => {
     expect(healthRoute).toContain("const environment = c.env.APP_ENV || 'production'");
-    expect(healthRoute).toContain("environment, database: 'ready'");
-    expect(healthRoute).toContain("outbound: 'paused'");
+    expect(healthRoute).toContain("settingValue(c.env.DB,'outbound_globally_paused')");
+    expect(healthRoute).toContain("outboundPause === true ? 'paused' : outboundPause === false ? 'unpaused' : 'unknown'");
+    expect(healthRoute).toContain("environment, database: 'ready', outbound");
   });
 });
