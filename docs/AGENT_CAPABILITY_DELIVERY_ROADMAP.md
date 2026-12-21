@@ -21,8 +21,8 @@ This dated snapshot supersedes earlier status notes in this roadmap where they c
 - Preview D1 is an isolated blank QA database, not Production sales data. The integrated PR #30 Worker has **not** yet been deployed to this Preview.
 
 ### Code and release verification
-- Draft PR #30 head `ad2082c826b254267593759cbdca38143e32672b`: exact-head CI run [#50729218360](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50729218360) passed **471/471 tests, 70/70 files**, type-check, Worker build and dependency audit with **0 vulnerabilities**.
-- Draft PR #33 head `1079f26f54f91864081d9fbf1e7483afbb7f1867`: exact-head CI run [#50728714570](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50728714570) passed **70/70 tests, 17/17 files**, with **0 vulnerabilities**.
+- Draft PR #30 head `292009d5c8d461c4c5a41179a39def35f0d02108`: exact-head CI run [#50731717026](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50731717026) passed **471/471 tests, 70/70 files**, type-check, Worker build and dependency audit with **0 vulnerabilities**.
+- Draft PR #33 head `592c228f3e99a1e48b98f190d7d443968d55f481`: exact-head CI run [#50731597724](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50731597724) passed **70/70 tests, 17/17 files**, with **0 vulnerabilities**.
 - PR #30 and PR #33 remain open, Draft and unmerged; no formal reviewer approvals were present at this snapshot.
 - PR #30 and PR #33 contain byte-identical Production, Preview and CI workflow files. The Preview workflow is manual-only, owner-gated, verifies the exact open PR #30 head, checks Preview D1 ledger/schema read-only, verifies isolated D1/Access/rate-limit bindings, and deploys only the named Preview.
 - The versions of those workflows currently on `main` are older. The `main` Production workflow still has a push-to-main trigger; therefore the safe release order remains PR #33 first, with owner review, before PR #30 can be considered for integration.
