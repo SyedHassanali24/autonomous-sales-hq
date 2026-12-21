@@ -291,4 +291,36 @@ describe('Worker scheduled() role-aware task execution integration', () => {
     });
   });
 
+  it('fails closed on self-dependencies, circular prerequisites and dependency lists over ten entries', async () => {
+    await db.prepare("UPDATE tasks SET status='cancelled' WHERE id IN ('execute-orbit','execute-beacon')").run();
+    const overflowDependencies = Array.from({ length: 11 }, (_, index) => 'missing-dependency-' + index);
+    await db.batch([
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-cycle-a','agent-orbit','orbit_queue_audit','queued',1,?,'dependency-cycle-a-key','2026-12-19T11:00:00.000Z',3)",
+      ).bind(JSON.stringify({ depends_on:['dependency-cycle-b'] })),
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-cycle-b','agent-orbit','orbit_queue_audit','queued',2,?,'dependency-cycle-b-key','2026-12-19T11:00:00.000Z',3)",
+      ).bind(JSON.stringify({ depends_on:['dependency-cycle-a'] })),
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-self','agent-orbit','orbit_queue_audit','queued',3,?,'dependency-self-key','2026-12-19T11:00:00.000Z',3)",
+      ).bind(JSON.stringify({ depends_on:['dependency-self'] })),
+      db.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('dependency-overflow','agent-orbit','orbit_queue_audit','queued',4,?,'dependency-overflow-key','2026-12-19T11:00:00.000Z',3)",
+      ).bind(JSON.stringify({ depends_on:overflowDependencies })),
+    ]);
+
+    await invokeScheduler('2026-12-19T12:00:00.000Z');
+
+    const tasks = await db.prepare(
+      "SELECT id,status,attempts,claim_token,lease_until FROM tasks WHERE id IN ('dependency-cycle-a','dependency-cycle-b','dependency-self','dependency-overflow') ORDER BY id",
+    ).all<{id:string;status:string;attempts:number;claim_token:string|null;lease_until:string|null}>();
+    expect(tasks.results).toEqual([
+      {id:'dependency-cycle-a',status:'queued',attempts:0,claim_token:null,lease_until:null},
+      {id:'dependency-cycle-b',status:'queued',attempts:0,claim_token:null,lease_until:null},
+      {id:'dependency-overflow',status:'queued',attempts:0,claim_token:null,lease_until:null},
+      {id:'dependency-self',status:'queued',attempts:0,claim_token:null,lease_until:null},
+    ]);
+    const runs = await db.prepare('SELECT COUNT(*) AS total FROM agent_runs').first<{total:number}>();
+    expect(runs?.total).toBe(0);
+  });
 });
