@@ -95,3 +95,9 @@ The isolated Preview workflow included in PR #33 is intentionally manual and own
 The workflow is available from `main` only after the workflow change is merged. Preview deployment does not apply migrations. The Preview migration ledger must already match migrations 0001–0010, and the Preview Access, D1 and rate-limit bindings must remain isolated from Production.
 
 A Preview health response may be Access-gated. In that case complete the owner-authenticated browser check; do not treat an Access challenge as proof that application login succeeded.
+
+## Preview-only migration approval boundary
+
+Migration 0010 (`0010_proposal_tax_evidence`) was explicitly approved for the isolated Preview D1 database only. That approval does **not** authorize applying migration 0010 to Production, changing the Production D1 ledger, or deploying a Worker that requires the new Production column.
+
+The PR #33 Production workflow deliberately performs read-only checks for the exact Production migration ledger and `proposals.tax_evidence_ref` column, and it requires zero rows written. If Production does not already match the expected schema, the release must stop. Do not bypass this check, and do not add migration execution to the deploy workflow. A separate, explicit owner approval and a controlled Production-only migration plan are required before any Production schema change. Until then, Production remains outside the migration 0010 scope.
