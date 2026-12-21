@@ -1,5 +1,19 @@
 # Harbour Table Demo — Release QA Record
 
+## Current verified status — 21 December 2026
+
+This dated snapshot supersedes earlier status lines in this record where they conflict.
+
+- Integrated candidate: PR #30, branch `integration/sales-hq-owner-review-candidate`, exact head `1ed776d2b241e7deafcb984c0711eca87100e0c6`. PR #30 is open, Draft and unmerged.
+- Exact-head CI run [#50730126984](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50730126984) passed **70/70 test files and 471/471 tests**, Worker/TypeScript type-check, Worker build and dependency audit with **0 vulnerabilities**.
+- Preview D1 `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`) was independently verified read-only: migration ledger 0001–0010 is complete, including migration 0010 checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`; `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. This is **Preview-only**; Production remains on 0001–0009 and migration 0010 is not applied there.
+- Preview D1 remains a clean isolated QA workspace: all ten seeded agent roles are disabled; global agent pause and outbound pause are true; task and run counts are zero. The database contains no Production sales data.
+- The current integrated PR #30 Worker has **not** been deployed to Harbour Table Preview. The latest named Preview remains the older demo-only Preview #5, source commit `44565cac56fd22c2099d9d579de54b7ee0fc1977`, and must not be used as evidence that the integrated Worker is running.
+- The integrated Preview workflow is manual-only and owner-gated; it requires the exact current open PR #30 head and three explicit Preview attestations. The deployment workflow is not being dispatched by this documentation refresh.
+- Manual browser QA remains **NOT RUN**: owner sign-in, non-owner denial, direct-navigation authorization, 360px/390px responsive layout, tablet/desktop, keyboard/focus, 200% zoom, screen reader, existing-dashboard regression, browser-network capture and post-interaction Preview D1 audit still require evidence.
+- PR #30 and PR #33 remain Draft/unmerged. No merge, integrated Preview deployment, Production deployment/migration, agent activation or customer contact occurred in this refresh.
+
+
 **Feature branch:** feat/harbour-table-demo  
 **Pull request:** #27  
 **Current state:** Draft / not merged / not deployed to production  
