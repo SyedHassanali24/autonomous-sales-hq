@@ -2,6 +2,29 @@
 
 ## Current verified release state — 21 December 2026
 
+This section supersedes all older status notes below where they conflict.
+
+- Current main: b50a9ca15d54f700f59e285a9a2fe421b2a01283.
+- PR #33 (Production workflow safeguards) is merged. The active Production workflow on main is manual-only and owner/schema gated; routine pushes do not deploy Production.
+- PR #30 (integrated application candidate) remains open, Draft and unmerged at 0fb4fc40deb319573170e899d988c7940b5d55e4. Exact-head CI #50757652338 passed 72/72 test files and 506/506 tests, TypeScript/Worker checks, Cloudflare build and locked dependency audit with 0 vulnerabilities.
+- PR #34's Preview D1 preflight diagnostics are merged into main; the current Preview workflow reports Cloudflare's HTTP status and structured error body for a rejected D1 read.
+- The integrated PR #30 Worker has not been deployed to the isolated Preview. The existing Harbour Table Preview #5 is an older demo deployment and is not the integrated candidate.
+- An earlier owner-dispatched Preview run failed at the read-only D1 query with HTTP 403. A non-empty GitHub secret does not prove it has the required permissions. Check CLOUDFLARE_API_TOKEN has D1 Read for the correct account/database and Workers Scripts Write/Editor for the Preview Worker. Do not add D1 Write solely for read-only preflight queries.
+- Preview D1 contains migrations 0001–0010; Production D1 contains 0001–0009 only. Migration 0010 is Preview-only and must not be applied to Production without separate explicit approval.
+- GitHub branch metadata reports main as protected=false; no rulesets were returned. Configure branch protection and required CI directly in Settings → Branches. Do not treat workflow gates as branch protection.
+- No Production deployment/migration, agent activation or customer contact was performed by the PR #33 merge or PR #34 diagnostics change.
+
+### Safe release order
+
+1. Configure and verify main-branch protection and the required quality CI status directly in GitHub Settings → Branches.
+2. Resolve the GitHub Actions Cloudflare token's D1 Read and Workers deployment permission/scope issue.
+3. Keep PR #30 Draft until the exact integrated Preview deployment succeeds and the Owner completes authenticated desktop/mobile QA.
+4. Dispatch the Preview workflow only on main, as the repository owner, with the exact current PR #30 head and all three Preview attestations true.
+5. Keep Production separate. Do not dispatch Production for PR #30 while Production D1 is missing migration 0010. Any Production schema migration requires its own explicit approval.
+
+
+## Current verified release state — 21 December 2026
+
 This dated note supersedes older status statements in this runbook where they conflict.
 
 - Production `main` is at `9aafbecafe9c7706754119d8029ae7785af1162a`. Its live `.github/workflows/deploy.yml` still has a `push: branches: [main]` trigger and can deploy Production when a commit reaches `main`.
