@@ -1,5 +1,29 @@
 # Brandwala Digital Studio — First Verified Sale Playbook
 
+## Current Production readiness snapshot — 21 December 2026
+
+This read-only Production D1 refresh supersedes earlier aggregate counts in this playbook where they differ. The queries reported `rowsWritten=0`.
+
+### What is actually recorded
+- Five business prospects and five contact records.
+- Zero active, evidence-backed, unrevoked and unexpired contact permissions.
+- Zero customer discovery records, conversations, proposals and deals.
+- Zero active services and zero active service packages.
+- Agency legal name is blank, owner identity evidence attestation is not recorded (`identity_verified=0`), and the agency website field is blank.
+- All ten agent roles remain disabled. `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"`; zero active tasks and zero agent runs.
+- Production application migration ledger contains only `0001`–`0009`. The proposal tax-evidence migration `0010` and `proposals.tax_evidence_ref` were approved/verified on isolated Preview only; they are **not** applied in Production.
+
+### Current code/release evidence
+- PR #30 remains Draft, open and unmerged at `df0f9a794b5db6717ec0141b11a22c6d3838fdd6`. Its exact-head CI [#50730390055](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50730390055) passed **471/471 tests, 70/70 files**, type-check/build and dependency audit with zero vulnerabilities.
+- PR #33 remains Draft, open and unmerged at `1079f26f54f91864081d9fbf1e7483afbb7f1867`. Its exact-head CI [#50728714570](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50728714570) passed **70/70 tests, 17/17 files**, with zero vulnerabilities.
+- The integrated PR #30 Worker has not been deployed to the named Preview. No Production deployment/migration, agent activation or customer contact occurred in this refresh.
+
+### Commercial decision
+There is **no approved, ready-to-quote offer and no verified first sale**. The PKR 45,000 and 10–14 working-day values remain unapproved planning placeholders. Before any quote, the Owner must finalize the agency/legal identity, scope and exclusions, delivery capacity, actual price/economics, payment/cancellation/support terms and applicable tax treatment. Separately, a real owner/authorized-manager discovery conversation is needed to record the customer's confirmed need, requested scope and any proposal request. Follow-up permission must be recorded separately for the exact channel and purpose only when explicitly granted.
+
+Do not interpret seeded agent roles, researched prospects, a draft package, an internal proposal readiness result or passing CI as customer acquisition, consent, a sale or permission to contact.
+
+
 **Goal:** convert one real Karachi restaurant prospect into one clearly scoped, customer-approved and paid project. This is a manual, owner-supervised process. It is not a promise that a sale will happen within a fixed number of days.
 
 ## Live gate before any customer-facing quote
