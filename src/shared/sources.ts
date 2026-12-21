@@ -3,7 +3,7 @@ export type SourceRegistryStatus = 'under_review' | 'approved' | 'blocked';
 
 /**
  * Normalize an HTTPS reference while refusing embedded credentials.
- * URLs stored as source metadata must never carry usernames, passwords or tokens.
+ * URLs stored as source metadata must not carry embedded URL user-info credentials.
  */
 export function normalizeCredentialFreeHttpsUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;

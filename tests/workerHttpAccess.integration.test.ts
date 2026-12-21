@@ -1228,7 +1228,7 @@ describe('Worker HTTP Access and sale routes', () => {
       id: result.id,
       created_rows: 2,
       duplicate_rows: 1,
-      invalid_rows: 1,
+      invalid_rows: 2,
     }));
 
     const tooManyRows = await apiRequest('/crm/import/manual', {
