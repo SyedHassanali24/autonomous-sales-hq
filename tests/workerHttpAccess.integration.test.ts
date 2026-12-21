@@ -2793,6 +2793,57 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(auditRemoved?.total).toBe(1);
   });
 
+  it('serializes concurrent suppression adds and removals into one audited state change', async () => {
+    const contactId='contact-suppression-race-http';
+    await testDatabase.prepare(
+      "INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES (?, 'business-http', 'Suppression Race Contact', 'Owner', 'suppression-race@example.test', NULL, 'https://business.example.test/contact')",
+    ).bind(contactId).run();
+
+    const ownerToken=await accessToken('owner-http@test.invalid');
+    const createPath='/crm/contacts/'+contactId+'/suppression';
+    const addBody={channel:'email',reason:'customer_opt_out',evidence_ref:'race-opt-out-source:abc123'};
+    const concurrentAdds=await Promise.all([
+      apiRequest(createPath,{method:'POST',token:ownerToken,body:addBody}),
+      apiRequest(createPath,{method:'POST',token:ownerToken,body:addBody}),
+    ]);
+    expect(concurrentAdds.map(response=>response.status).sort()).toEqual([200,201]);
+
+    const addBodies=await Promise.all(concurrentAdds.map(response=>response.json())) as Array<{
+      success:boolean;duplicate:boolean;id:string;channel:string;
+    }>;
+    expect(addBodies.every(item=>item.success&&item.channel==='email')).toBe(true);
+    expect(addBodies.filter(item=>item.duplicate===false)).toHaveLength(1);
+    expect(addBodies[0].id).toBe(addBodies[1].id);
+    const suppressionId=addBodies[0].id;
+
+    const stored=await testDatabase.prepare(
+      'SELECT COUNT(*) AS total FROM suppression_list WHERE id=?',
+    ).bind(suppressionId).first<{total:number}>();
+    const addAudit=await testDatabase.prepare(
+      "SELECT COUNT(*) AS total FROM audit_log WHERE action='contact_suppression_added' AND entity_id=?",
+    ).bind(suppressionId).first<{total:number}>();
+    expect(stored?.total).toBe(1);
+    expect(addAudit?.total).toBe(1);
+
+    const removeBody={reason:'customer_reconsented',evidence_ref:'race-reconsent-source:xyz789'};
+    const concurrentRemovals=await Promise.all([
+      apiRequest('/crm/suppressions/'+suppressionId,{method:'DELETE',token:ownerToken,body:removeBody}),
+      apiRequest('/crm/suppressions/'+suppressionId,{method:'DELETE',token:ownerToken,body:removeBody}),
+    ]);
+    const removalStatuses=concurrentRemovals.map(response=>response.status);
+    expect(removalStatuses.filter(status=>status===200)).toHaveLength(1);
+    expect(removalStatuses.every(status=>[200,404,409].includes(status))).toBe(true);
+
+    const remaining=await testDatabase.prepare(
+      'SELECT COUNT(*) AS total FROM suppression_list WHERE id=?',
+    ).bind(suppressionId).first<{total:number}>();
+    const removeAudit=await testDatabase.prepare(
+      "SELECT COUNT(*) AS total FROM audit_log WHERE action='contact_suppression_removed' AND entity_id=?",
+    ).bind(suppressionId).first<{total:number}>();
+    expect(remaining?.total).toBe(0);
+    expect(removeAudit?.total).toBe(1);
+  });
+
   it('restricts inbound message reads and requires exact active permission before ECHO drafts', async () => {
     const inbound = await apiRequest('/crm/businesses/business-http/conversations/inbound', {
       method: 'POST',
