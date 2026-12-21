@@ -81,3 +81,12 @@ Owner/admin users can read `GET /agents/orbit/report`. ORBIT inspects the latest
 The report distinguishes malformed task input, non-object input, non-array `depends_on`, more than ten dependencies, malformed dependency IDs, missing prerequisites, prerequisites still queued/running/failed/cancelled, and self-references. A prerequisite is considered satisfied only at status `succeeded`. Circular task chains remain blocked because every member waits on another non-succeeded member; the report shows each unresolved prerequisite and its current state.
 
 The AI Agents screen presents blocked task counts, invalid declaration counts, task IDs and prerequisite states. This is diagnostic visibility only: it does not retry, edit, cancel, repair or enqueue tasks. Admins may read the report; only the owner retains scheduler controls.
+
+
+## Owner-approved ORBIT handoff queue
+
+ORBIT does not autonomously create or approve work. The Owner may explicitly propose a handoff from a task that has already succeeded, selecting a mapped internal role (excluding ORBIT and the generic heartbeat). A pending proposal is stored in the existing `approvals` table and audited; no child task is created at proposal time.
+
+Only the Owner can approve or reject. Approval revalidates the source task, target role/task mapping, target agent `enabled=1` and `status='dry_run'`, and requires the workspace-wide outbound pause to remain true. Approval then creates one idempotent child task whose `depends_on` contains the succeeded parent. It cannot run while the global scheduler pause is active. Admin can read approval summaries but cannot propose, approve, reject, enable agents or resume the scheduler.
+
+The decision endpoint never sends a message, creates a proposal for a customer, calls an AI provider, or runs a task. Owner approval is a queue transition only; the regular scheduler still applies global pause, enabled-agent, role allowlist, dependency, claim-token and lease gates.

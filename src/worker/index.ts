@@ -2381,6 +2381,230 @@ api.get('/agents/orbit/report', async (c) => {
   return c.json(await loadOrbitQueueAudit(c.env.DB,new Date()));
 });
 
+type OrbitHandoffApprovalRow = {
+  id:string;
+  task_id:string;
+  draft_json:string;
+  status:string;
+};
+
+api.get('/approvals', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
+  const result=await c.env.DB.prepare(
+    `SELECT ap.id,ap.task_id AS parent_task_id,parent.task_type AS parent_task_type,
+      parent_agent.name AS parent_agent_name,ap.status,
+      json_extract(ap.draft_json,'$.target_agent_id') AS target_agent_id,
+      json_extract(ap.draft_json,'$.target_agent_name') AS target_agent_name,
+      json_extract(ap.draft_json,'$.target_role') AS target_role,
+      json_extract(ap.draft_json,'$.task_type') AS task_type,
+      target.enabled AS target_enabled,target.status AS target_agent_status,
+      child.id AS child_task_id,child.status AS child_task_status,
+      COALESCE((SELECT MIN(al.created_at) FROM audit_log al
+        WHERE al.entity_type='approval' AND al.entity_id=ap.id
+          AND al.action='orbit_handoff_proposed'),CURRENT_TIMESTAMP) AS requested_at,
+      ap.decided_at,ap.decision_reason
+    FROM approvals ap
+    JOIN tasks parent ON parent.id=ap.task_id
+    JOIN agents parent_agent ON parent_agent.id=parent.agent_id
+    LEFT JOIN agents target ON target.id=json_extract(ap.draft_json,'$.target_agent_id')
+    LEFT JOIN tasks child ON child.idempotency_key='orbit-handoff:'||ap.id
+    WHERE ap.approval_type='orbit_handoff'
+    ORDER BY CASE WHEN ap.status='pending' THEN 0 ELSE 1 END,
+      COALESCE(ap.decided_at,requested_at) DESC,ap.id DESC LIMIT 100`,
+  ).all();
+  return c.json({approvals:result.results||[]});
+});
+
+api.post('/tasks/:id/handoff-proposals', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const parentTaskId=c.req.param('id');
+  const body=await readJsonObject(c.req.raw);
+  if(!body) return c.json({error:'INVALID_JSON'},400);
+  if(typeof body.target_agent_id!=='string' || !validText(body.target_agent_id,1,128) || body.target_agent_id.trim()!==body.target_agent_id) {
+    return c.json({error:'INVALID_TARGET_AGENT'},400);
+  }
+  const parentTask=await c.env.DB.prepare(
+    'SELECT id,agent_id,task_type,status FROM tasks WHERE id=?',
+  ).bind(parentTaskId).first<{id:string;agent_id:string;task_type:string;status:string}>();
+  if(!parentTask) return c.json({error:'PARENT_TASK_NOT_FOUND'},404);
+  if(parentTask.status!=='succeeded') return c.json({error:'PARENT_TASK_NOT_SUCCEEDED',message:'A handoff can only be proposed from a succeeded task.'},409);
+  const target=await c.env.DB.prepare(
+    'SELECT id,name,role,enabled,status FROM agents WHERE id=?',
+  ).bind(body.target_agent_id).first<{id:string;name:string;role:string;enabled:number;status:string}>();
+  if(!target) return c.json({error:'TARGET_AGENT_NOT_FOUND'},404);
+  const taskType=getScheduledAgentTaskType(target.role);
+  if(!taskType || taskType==='dry_run' || taskType==='orbit_queue_audit' || !isAllowedAgentTask(target.role,taskType)) {
+    return c.json({error:'TARGET_ROLE_NOT_HANDOFF_ELIGIBLE'},409);
+  }
+  const existing=await c.env.DB.prepare(
+    `SELECT id,status FROM approvals
+      WHERE task_id=? AND approval_type='orbit_handoff'
+        AND status IN ('pending','approved')
+        AND json_extract(draft_json,'$.target_agent_id')=?
+      ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END LIMIT 1`,
+  ).bind(parentTaskId,target.id).first<{id:string;status:string}>();
+  if(existing) return c.json({success:true,duplicate:true,approval:{id:existing.id,status:existing.status}},200);
+
+  const approvalId=crypto.randomUUID();
+  const draft={
+    version:1,
+    parent_task_id:parentTask.id,
+    parent_task_type:parentTask.task_type,
+    parent_agent_id:parentTask.agent_id,
+    target_agent_id:target.id,
+    target_agent_name:target.name,
+    target_role:target.role,
+    task_type:taskType,
+    dependency_ids:[parentTask.id],
+    source:'owner_approved_orbit_handoff',
+  };
+  const writes=await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO approvals(id,task_id,approval_type,draft_json,status,requested_by)
+       SELECT ?,?, 'orbit_handoff',?,'pending',?
+       WHERE EXISTS (SELECT 1 FROM tasks WHERE id=? AND status='succeeded')
+         AND EXISTS (SELECT 1 FROM agents WHERE id=? AND role=?)
+         AND NOT EXISTS (SELECT 1 FROM approvals WHERE task_id=?
+           AND approval_type='orbit_handoff' AND status IN ('pending','approved')
+           AND json_extract(draft_json,'$.target_agent_id')=?)`,
+    ).bind(approvalId,parentTaskId,JSON.stringify(draft),actor.id,parentTaskId,target.id,target.role,parentTaskId,target.id),
+    c.env.DB.prepare(
+      `INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json)
+       SELECT ?,?,?,?,?,? WHERE changes()>0`,
+    ).bind(crypto.randomUUID(),actor.id,'orbit_handoff_proposed','approval',approvalId,JSON.stringify({
+      parent_task_id:parentTaskId,target_agent_id:target.id,target_role:target.role,task_type:taskType,
+    })),
+  ]);
+  if((writes[0]?.meta?.changes??0)===0) {
+    const duplicate=await c.env.DB.prepare(
+      `SELECT id,status FROM approvals WHERE task_id=? AND approval_type='orbit_handoff'
+        AND status IN ('pending','approved')
+        AND json_extract(draft_json,'$.target_agent_id')=? LIMIT 1`,
+    ).bind(parentTaskId,target.id).first<{id:string;status:string}>();
+    if(duplicate) return c.json({success:true,duplicate:true,approval:{id:duplicate.id,status:duplicate.status}},200);
+    return c.json({error:'HANDOFF_PROPOSAL_CONFLICT'},409);
+  }
+  return c.json({success:true,duplicate:false,approval:{
+    id:approvalId,status:'pending',parent_task_id:parentTaskId,
+    target_agent_id:target.id,target_agent_name:target.name,target_role:target.role,task_type:taskType,
+  }},201);
+});
+
+api.post('/approvals/:id/decision', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const approvalId=c.req.param('id');
+  const body=await readJsonObject(c.req.raw);
+  if(!body) return c.json({error:'INVALID_JSON'},400);
+  if(body.decision!=='approve' && body.decision!=='reject') return c.json({error:'INVALID_APPROVAL_DECISION'},400);
+  const reason=body.reason===undefined?'':body.reason;
+  if(typeof reason!=='string' || reason.length>500) return c.json({error:'INVALID_DECISION_REASON'},400);
+  const approval=await c.env.DB.prepare(
+    `SELECT id,task_id,draft_json,status FROM approvals
+      WHERE id=? AND approval_type='orbit_handoff' LIMIT 1`,
+  ).bind(approvalId).first<OrbitHandoffApprovalRow>();
+  if(!approval) return c.json({error:'HANDOFF_APPROVAL_NOT_FOUND'},404);
+  if(approval.status!=='pending') {
+    const existingTask=await c.env.DB.prepare(
+      'SELECT id,status FROM tasks WHERE idempotency_key=?',
+    ).bind('orbit-handoff:'+approvalId).first<{id:string;status:string}>();
+    return c.json({error:'APPROVAL_ALREADY_DECIDED',status:approval.status,task:existingTask||null},409);
+  }
+  if(body.decision==='reject') {
+    const now=new Date().toISOString();
+    const writes=await c.env.DB.batch([
+      c.env.DB.prepare(
+        `UPDATE approvals SET status='rejected',decided_by_member_id=?,decided_at=?,decision_reason=?
+          WHERE id=? AND approval_type='orbit_handoff' AND status='pending'`,
+      ).bind(actor.id,now,reason,approvalId),
+      c.env.DB.prepare(
+        `INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json)
+          SELECT ?,?,?,?,?,? WHERE changes()>0`,
+      ).bind(crypto.randomUUID(),actor.id,'orbit_handoff_rejected','approval',approvalId,JSON.stringify({reason})),
+    ]);
+    if((writes[0]?.meta?.changes??0)===0) return c.json({error:'APPROVAL_ALREADY_DECIDED'},409);
+    return c.json({success:true,status:'rejected'});
+  }
+
+  let draft:Record<string,unknown>;
+  try {
+    const parsed=JSON.parse(approval.draft_json) as unknown;
+    if(!parsed || typeof parsed!=='object' || Array.isArray(parsed)) throw new Error('invalid');
+    draft=parsed as Record<string,unknown>;
+  } catch {
+    return c.json({error:'HANDOFF_DRAFT_INVALID'},409);
+  }
+  if(draft.version!==1 || draft.parent_task_id!==approval.task_id ||
+    typeof draft.target_agent_id!=='string' || typeof draft.target_role!=='string' ||
+    typeof draft.task_type!=='string') {
+    return c.json({error:'HANDOFF_DRAFT_INVALID'},409);
+  }
+  const [parentTask,targetAgent,outboundPause]=await Promise.all([
+    c.env.DB.prepare('SELECT status FROM tasks WHERE id=?').bind(approval.task_id).first<{status:string}>(),
+    c.env.DB.prepare('SELECT id,role,enabled,status FROM agents WHERE id=?').bind(draft.target_agent_id).first<{id:string;role:string;enabled:number;status:string}>(),
+    settingValue(c.env.DB,'outbound_globally_paused'),
+  ]);
+  if(parentTask?.status!=='succeeded') return c.json({error:'PARENT_TASK_NOT_SUCCEEDED'},409);
+  const mappedTaskType=targetAgent?getScheduledAgentTaskType(targetAgent.role):null;
+  if(!targetAgent || targetAgent.role!==draft.target_role || mappedTaskType!==draft.task_type ||
+    !mappedTaskType || mappedTaskType==='dry_run' || mappedTaskType==='orbit_queue_audit' ||
+    !isAllowedAgentTask(targetAgent.role,mappedTaskType)) {
+    return c.json({error:'HANDOFF_TARGET_CHANGED'},409);
+  }
+  if(targetAgent.enabled!==1 || targetAgent.status!=='dry_run') {
+    return c.json({error:'HANDOFF_TARGET_NOT_ENABLED',message:'Enable the target role in dry-run mode before approving this handoff.'},409);
+  }
+  if(outboundPause!==true) {
+    return c.json({error:'OUTBOUND_MUST_REMAIN_PAUSED',message:'Handoffs can only be approved while the global outbound pause remains enabled.'},409);
+  }
+
+  const taskId=crypto.randomUUID();
+  const now=new Date().toISOString();
+  const idempotencyKey='orbit-handoff:'+approvalId;
+  const inputJson=JSON.stringify({
+    source:'owner_approved_orbit_handoff',
+    approval_id:approvalId,
+    depends_on:[approval.task_id],
+  });
+  const writes=await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts)
+       SELECT ?,a.id,?,'queued',20,?,?,?,3
+       FROM approvals ap
+       JOIN tasks parent ON parent.id=ap.task_id
+       JOIN agents a ON a.id=?
+       WHERE ap.id=? AND ap.approval_type='orbit_handoff' AND ap.status='pending'
+         AND parent.status='succeeded' AND a.role=? AND a.enabled=1 AND a.status='dry_run'
+         AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='outbound_globally_paused' AND value_json='true')`,
+    ).bind(taskId,mappedTaskType,inputJson,idempotencyKey,now,targetAgent.id,approvalId,targetAgent.role),
+    c.env.DB.prepare(
+      `UPDATE approvals SET status='approved',decided_by_member_id=?,decided_at=?,decision_reason=?
+       WHERE id=? AND approval_type='orbit_handoff' AND status='pending'
+         AND EXISTS (SELECT 1 FROM tasks WHERE idempotency_key=? AND agent_id=? AND task_type=? AND input_json=?)`,
+    ).bind(actor.id,now,reason,approvalId,idempotencyKey,targetAgent.id,mappedTaskType,inputJson),
+    c.env.DB.prepare(
+      `INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json)
+       SELECT ?,?,?,?,?,? WHERE changes()>0`,
+    ).bind(crypto.randomUUID(),actor.id,'orbit_handoff_approved','approval',approvalId,JSON.stringify({
+      task_id:taskId,target_agent_id:targetAgent.id,target_role:targetAgent.role,task_type:mappedTaskType,
+    })),
+  ]);
+  const [currentApproval,queuedTask]=await Promise.all([
+    c.env.DB.prepare('SELECT status FROM approvals WHERE id=?').bind(approvalId).first<{status:string}>(),
+    c.env.DB.prepare('SELECT id,status FROM tasks WHERE idempotency_key=?').bind(idempotencyKey).first<{id:string;status:string}>(),
+  ]);
+  if(currentApproval?.status!=='approved' || !queuedTask) {
+    return c.json({error:'HANDOFF_NOT_READY',message:'The handoff stayed pending. Check the parent task, target dry-run status and outbound pause, then try again.'},409);
+  }
+  return c.json({
+    success:true,status:'approved',duplicate:(writes[0]?.meta?.changes??0)===0,
+    task:{id:queuedTask.id,status:queuedTask.status,task_type:mappedTaskType,agent_id:targetAgent.id},
+    note:'Owner-approved internal task queued behind its succeeded parent. Global scheduler pause still controls execution; no customer message is sent.',
+  });
+});
+
+
 api.get('/agents', async (c) => {
   if (!permits(c.get('member'), ['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
   const owner = c.get('member').role === 'owner';

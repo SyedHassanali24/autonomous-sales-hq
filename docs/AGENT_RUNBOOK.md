@@ -6,7 +6,7 @@ Every role begins disabled. The scheduler uses one bounded task engine; it does 
 
 | Agent | Role | Bounded internal task | What it does not do |
 |---|---|---|---|
-| ORBIT | Central manager | `orbit_queue_audit`: read-only queue, lease, pause and role/task consistency audit | Does not orchestrate, claim, enqueue, retry, repair, cancel or hand off work |
+| ORBIT | Central manager | `orbit_queue_audit`: read-only queue, dependency and role/task consistency audit; owner may create a handoff proposal from a succeeded task | Does not autonomously create tasks or approve handoffs; only an Owner decision can queue one internal dependent task |
 | SCOUT | Lead scout | `scout_source_readiness_digest`: checks the Source Registry for owner review, documented API, HTTPS terms and quotas | Does not query a source or discover/import leads |
 | LENS | Research | `lens_evidence_digest`: reviews saved source evidence and owner-review history | Does not fetch websites or update scores |
 | SIGNAL | Qualification | `signal_review_digest`: checks stored score consistency, priority alignment and evidence completeness | Does not rescore leads or infer buying intent |
@@ -23,7 +23,7 @@ These are code-level capabilities in the integrated draft PR #30. They are not e
 
 - The task engine accepts only the explicit role-to-task allowlist above, plus the `dry_run` heartbeat task; role/task mismatches fail closed.
 - Every task has an idempotency key, bounded attempt count and claim-token/lease protections.
-- Optional task dependencies are declared as `input_json.depends_on`: an array of at most 10 existing task IDs. The scheduler claim and run-start gates fail closed unless every dependency is a text ID (1–128 characters) whose task status is `succeeded`. Missing, failed, cancelled, pending, malformed, self-referencing and cyclic dependencies therefore remain unclaimable. No dependency tasks are created automatically; this is an execution prerequisite, not an autonomous enqueue/handoff feature.
+- Optional task dependencies are declared as `input_json.depends_on`: an array of at most 10 existing task IDs. The scheduler claim and run-start gates fail closed unless every dependency is a text ID (1–128 characters) whose task status is `succeeded`. Missing, failed, cancelled, pending, malformed, self-referencing and cyclic dependencies therefore remain unclaimable. ORBIT handoffs are owner-initiated: the Owner may propose a mapped internal task from a succeeded parent; a pending approval creates no task. Approval rechecks the parent, target role mapping, target dry-run enablement and global outbound pause, then inserts exactly one idempotent child task with the succeeded parent in `depends_on`. The child can remain queued while the global scheduler pause is active.
 - The scheduler re-checks global pause and agent-enabled state when work is enqueued and claimed. STOP ALL takes precedence and prevents further claims.
 - Dry-run heartbeat output records `ai_calls=0`, `lead_discovery=not_run`, and `outbound_messages=0`.
 - Role-specific task outputs are stored in internal task/run history. They do not create customer-facing sends, proposals, payment records or sales.
@@ -59,3 +59,13 @@ Until those gates are implemented and independently tested, the suppression tabl
 ## Deferred capabilities
 
 Approved-source discovery, website research, live scoring, AI-generated content, inbox integrations, outbound messaging, quote delivery and customer onboarding remain separate work and approval stages. No provider, paid storage or paid proxy is assumed. Public contact details never imply permission to contact.
+
+
+## ORBIT owner-approved handoffs
+
+- `GET /approvals` returns sanitized ORBIT handoff approval summaries to Owner/Admin; raw draft JSON and task inputs are never returned.
+- `POST /tasks/:id/handoff-proposals` is Owner-only and accepts only a target agent ID. The parent must already be `succeeded`; the target must map to a bounded non-heartbeat internal task other than ORBIT. One pending/approved handoff per parent/target pair is allowed.
+- A proposal writes only an `approvals` row and an audit event. It does **not** create a task, enable an agent, resume the scheduler, call a provider or contact a customer.
+- `POST /approvals/:id/decision` is Owner-only. Reject records the decision and audit event without creating a task. Approve revalidates the succeeded parent, exact role-to-task map, target agent `enabled=1` and `status='dry_run'`, and requires `outbound_globally_paused=true`.
+- An approved handoff creates one child task with idempotency key `orbit-handoff:<approval-id>` and `depends_on:[parent-task-id]`. It stays queued while the global scheduler pause is active; the approval endpoint does not run the scheduler.
+- STOP ALL remains authoritative for task execution. No customer messaging or external provider is part of a handoff.

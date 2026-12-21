@@ -452,6 +452,162 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(child?.input_json).toContain('must-never-leave-the-database');
   });
 
+  it('creates an owner-only ORBIT handoff proposal without enqueueing a task', async () => {
+    await testDatabase.prepare(
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-proposal-http','agent-orbit','orbit_queue_audit','succeeded',10,'{}','orbit-parent-proposal-key','2026-12-19T10:00:00.000Z',3)",
+    ).run();
+    const before = await testDatabase.prepare('SELECT COUNT(*) AS total FROM tasks').first<{total:number}>();
+
+    const adminDenied = await apiRequest('/tasks/orbit-parent-proposal-http/handoff-proposals', {
+      method:'POST',token:await accessToken('admin-http@test.invalid'),body:{target_agent_id:'agent-scout'},
+    });
+    expect(adminDenied.status).toBe(403);
+    expect(await adminDenied.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const failedParent = await testDatabase.prepare(
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-failed-http','agent-orbit','orbit_queue_audit','failed',10,'{}','orbit-parent-failed-key','2026-12-19T10:00:00.000Z',3)",
+    ).run();
+    expect(failedParent.meta.changes).toBe(1);
+    const rejectedParent = await apiRequest('/tasks/orbit-parent-failed-http/handoff-proposals', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{target_agent_id:'agent-scout'},
+    });
+    expect(rejectedParent.status).toBe(409);
+    expect(await rejectedParent.json()).toMatchObject({error:'PARENT_TASK_NOT_SUCCEEDED'});
+
+    const response = await apiRequest('/tasks/orbit-parent-proposal-http/handoff-proposals', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{target_agent_id:'agent-scout'},
+    });
+    expect(response.status).toBe(201);
+    const result = await response.json() as {success:boolean;duplicate:boolean;approval:{id:string;status:string;task_type:string}};
+    expect(result).toMatchObject({success:true,duplicate:false,approval:{status:'pending',task_type:'scout_source_readiness_digest'}});
+
+    const duplicate = await apiRequest('/tasks/orbit-parent-proposal-http/handoff-proposals', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{target_agent_id:'agent-scout'},
+    });
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({success:true,duplicate:true,approval:{id:result.approval.id,status:'pending'}});
+
+    const after = await testDatabase.prepare('SELECT COUNT(*) AS total FROM tasks').first<{total:number}>();
+    expect(after?.total).toBe((before?.total||0)+2);
+    const approval = await testDatabase.prepare('SELECT task_id,approval_type,status,requested_by FROM approvals WHERE id=?')
+      .bind(result.approval.id).first<{task_id:string;approval_type:string;status:string;requested_by:string}>();
+    expect(approval).toEqual({
+      task_id:'orbit-parent-proposal-http',approval_type:'orbit_handoff',status:'pending',requested_by:'owner-http',
+    });
+    const audit = await testDatabase.prepare("SELECT COUNT(*) AS total FROM audit_log WHERE action='orbit_handoff_proposed' AND entity_id=?")
+      .bind(result.approval.id).first<{total:number}>();
+    expect(audit?.total).toBe(1);
+  });
+
+  it('lets only Owner decide a handoff and queues one dependent task without running it', async () => {
+    await testDatabase.prepare(
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-approve-http','agent-orbit','orbit_queue_audit','succeeded',10,'{}','orbit-parent-approve-key','2026-12-19T10:00:00.000Z',3)",
+    ).run();
+    const proposalResponse = await apiRequest('/tasks/orbit-parent-approve-http/handoff-proposals', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{target_agent_id:'agent-scout'},
+    });
+    expect(proposalResponse.status).toBe(201);
+    const proposal = await proposalResponse.json() as {approval:{id:string}};
+
+    const adminDenied = await apiRequest('/approvals/'+proposal.approval.id+'/decision', {
+      method:'POST',token:await accessToken('admin-http@test.invalid'),body:{decision:'approve'},
+    });
+    expect(adminDenied.status).toBe(403);
+    expect(await adminDenied.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const disabledTarget = await apiRequest('/approvals/'+proposal.approval.id+'/decision', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{decision:'approve'},
+    });
+    expect(disabledTarget.status).toBe(409);
+    expect(await disabledTarget.json()).toMatchObject({error:'HANDOFF_TARGET_NOT_ENABLED'});
+    const stillPending = await testDatabase.prepare('SELECT status FROM approvals WHERE id=?')
+      .bind(proposal.approval.id).first<{status:string}>();
+    expect(stillPending?.status).toBe('pending');
+
+    await testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE id='agent-scout'").run();
+    const outboundOpen = await testDatabase.prepare(
+      "UPDATE workspace_settings SET value_json='false' WHERE setting_key='outbound_globally_paused'",
+    ).run();
+    expect(outboundOpen.meta.changes).toBe(1);
+    const outboundDenied = await apiRequest('/approvals/'+proposal.approval.id+'/decision', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{decision:'approve'},
+    });
+    expect(outboundDenied.status).toBe(409);
+    expect(await outboundDenied.json()).toMatchObject({error:'OUTBOUND_MUST_REMAIN_PAUSED'});
+    await testDatabase.prepare(
+      "UPDATE workspace_settings SET value_json='true' WHERE setting_key='outbound_globally_paused'",
+    ).run();
+
+    const before = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM agent_runs) AS runs,(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{tasks:number;runs:number;messages:number}>();
+    const approved = await apiRequest('/approvals/'+proposal.approval.id+'/decision', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{decision:'approve',reason:'Internal next-step handoff approved.'},
+    });
+    expect(approved.status).toBe(200);
+    const approvedBody = await approved.json() as {success:boolean;status:string;duplicate:boolean;task:{id:string;status:string;task_type:string;agent_id:string}};
+    expect(approvedBody).toMatchObject({
+      success:true,status:'approved',duplicate:false,
+      task:{status:'queued',task_type:'scout_source_readiness_digest',agent_id:'agent-scout'},
+    });
+
+    const repeated = await apiRequest('/approvals/'+proposal.approval.id+'/decision', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{decision:'approve'},
+    });
+    expect(repeated.status).toBe(409);
+    expect(await repeated.json()).toMatchObject({error:'APPROVAL_ALREADY_DECIDED',status:'approved'});
+
+    const child = await testDatabase.prepare(
+      'SELECT agent_id,task_type,status,input_json,attempts,idempotency_key FROM tasks WHERE id=?',
+    ).bind(approvedBody.task.id).first<{
+      agent_id:string;task_type:string;status:string;input_json:string;attempts:number;idempotency_key:string;
+    }>();
+    expect(child).toMatchObject({
+      agent_id:'agent-scout',task_type:'scout_source_readiness_digest',status:'queued',
+      attempts:0,idempotency_key:'orbit-handoff:'+proposal.approval.id,
+    });
+    expect(JSON.parse(child!.input_json)).toEqual({
+      source:'owner_approved_orbit_handoff',
+      approval_id:proposal.approval.id,
+      depends_on:['orbit-parent-approve-http'],
+    });
+    const parent = await testDatabase.prepare('SELECT status FROM tasks WHERE id=?')
+      .bind('orbit-parent-approve-http').first<{status:string}>();
+    expect(parent?.status).toBe('succeeded');
+    const audit = await testDatabase.prepare("SELECT COUNT(*) AS total FROM audit_log WHERE action='orbit_handoff_approved' AND entity_id=?")
+      .bind(proposal.approval.id).first<{total:number}>();
+    expect(audit?.total).toBe(1);
+    const after = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM agent_runs) AS runs,(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{tasks:number;runs:number;messages:number}>();
+    expect(after).toEqual({tasks:(before?.tasks||0)+1,runs:before?.runs||0,messages:before?.messages||0});
+  });
+
+  it('allows the Owner to reject a proposed handoff without creating a task', async () => {
+    await testDatabase.prepare(
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-parent-reject-http','agent-orbit','orbit_queue_audit','succeeded',10,'{}','orbit-parent-reject-key','2026-12-19T10:00:00.000Z',3)",
+    ).run();
+    const proposal = await apiRequest('/tasks/orbit-parent-reject-http/handoff-proposals', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{target_agent_id:'agent-scout'},
+    });
+    const proposalBody = await proposal.json() as {approval:{id:string}};
+    const before = await testDatabase.prepare('SELECT COUNT(*) AS total FROM tasks').first<{total:number}>();
+
+    const rejected = await apiRequest('/approvals/'+proposalBody.approval.id+'/decision', {
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{decision:'reject',reason:'Not required for this workflow.'},
+    });
+    expect(rejected.status).toBe(200);
+    expect(await rejected.json()).toMatchObject({success:true,status:'rejected'});
+    const approval = await testDatabase.prepare('SELECT status,decision_reason,decided_by_member_id FROM approvals WHERE id=?')
+      .bind(proposalBody.approval.id).first<{status:string;decision_reason:string;decided_by_member_id:string}>();
+    expect(approval).toEqual({status:'rejected',decision_reason:'Not required for this workflow.',decided_by_member_id:'owner-http'});
+    const after = await testDatabase.prepare('SELECT COUNT(*) AS total FROM tasks').first<{total:number}>();
+    expect(after).toEqual(before);
+    const audit = await testDatabase.prepare("SELECT COUNT(*) AS total FROM audit_log WHERE action='orbit_handoff_rejected' AND entity_id=?")
+      .bind(proposalBody.approval.id).first<{total:number}>();
+    expect(audit?.total).toBe(1);
+  });
+
   it('allows only Owner to cancel a queued task once and atomically clears its lease', async () => {
     await testDatabase.prepare(
       "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,lease_until,claim_token) VALUES ('cancel-task-http','agent-scout','scout_source_readiness_digest','queued',10,'{}','cancel-task-http-idempotency',CURRENT_TIMESTAMP,'2026-12-19T06:30:00.000Z','claim-token-http')",
