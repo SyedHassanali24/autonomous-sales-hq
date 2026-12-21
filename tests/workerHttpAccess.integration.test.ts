@@ -481,6 +481,23 @@ describe('Worker HTTP Access and sale routes', () => {
     const result = await response.json() as {success:boolean;duplicate:boolean;approval:{id:string;status:string;task_type:string}};
     expect(result).toMatchObject({success:true,duplicate:false,approval:{status:'pending',task_type:'scout_source_readiness_digest'}});
 
+    const ownerList = await apiRequest('/approvals?type=orbit_handoff', {
+      token:await accessToken('owner-http@test.invalid'),
+    });
+    expect(ownerList.status).toBe(200);
+    const ownerListBody = await ownerList.json() as {approvals:Array<{id:string;status:string;parent_task_id:string;target_agent_id:string}>};
+    expect(ownerListBody.approvals).toContainEqual(expect.objectContaining({
+      id:result.approval.id,status:'pending',parent_task_id:'orbit-parent-proposal-http',target_agent_id:'agent-scout',
+    }));
+    const adminList = await apiRequest('/approvals?type=orbit_handoff', {
+      token:await accessToken('admin-http@test.invalid'),
+    });
+    expect(adminList.status).toBe(200);
+    const operatorList = await apiRequest('/approvals?type=orbit_handoff', {
+      token:await accessToken('operator-http@test.invalid'),
+    });
+    expect(operatorList.status).toBe(403);
+
     const duplicate = await apiRequest('/tasks/orbit-parent-proposal-http/handoff-proposals', {
       method:'POST',token:await accessToken('owner-http@test.invalid'),body:{target_agent_id:'agent-scout'},
     });
@@ -488,7 +505,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await duplicate.json()).toMatchObject({success:true,duplicate:true,approval:{id:result.approval.id,status:'pending'}});
 
     const after = await testDatabase.prepare('SELECT COUNT(*) AS total FROM tasks').first<{total:number}>();
-    expect(after?.total).toBe((before?.total||0)+2);
+    expect(after?.total).toBe((before?.total||0)+1);
     const approval = await testDatabase.prepare('SELECT task_id,approval_type,status,requested_by FROM approvals WHERE id=?')
       .bind(result.approval.id).first<{task_id:string;approval_type:string;status:string;requested_by:string}>();
     expect(approval).toEqual({
