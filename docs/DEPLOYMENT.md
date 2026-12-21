@@ -107,3 +107,17 @@ A Preview health response may be Access-gated. In that case complete the owner-a
 Migration 0010 (`0010_proposal_tax_evidence`) was explicitly approved for the isolated Preview D1 database only. That approval does **not** authorize applying migration 0010 to Production, changing the Production D1 ledger, or deploying a Worker that requires the new Production column.
 
 The PR #33 Production workflow deliberately performs read-only checks for the exact Production migration ledger and `proposals.tax_evidence_ref` column, and it requires zero rows written. If Production does not already match the expected schema, the release must stop. Do not bypass this check, and do not add migration execution to the deploy workflow. A separate, explicit owner approval and a controlled Production-only migration plan are required before any Production schema change. Until then, Production remains outside the migration 0010 scope.
+
+## Required PR integration order
+
+Do not merge PR #30 while the current `main` branch still contains the push-triggered Production workflow. A merge of PR #30 to `main` before the Production workflow is made manual-only could trigger a Production Worker deployment.
+
+Use this sequence only after the owner has reviewed and approved each relevant step:
+
+1. Configure and verify the `main` branch ruleset described above, including the `quality` check.
+2. Review PR #33 and confirm its exact latest-head CI is green. Integrate PR #33 first so the `main` Production workflow no longer has a `push` trigger.
+3. Verify the workflow file on `main` now has only the owner-gated manual Production release trigger. Do not dispatch it; its approval inputs must remain false unless a separate Production release is intentionally approved.
+4. Update PR #30 from the new `main` head. Resolve the shared workflow files by retaining the reviewed PR #33 hardened versions, then rerun CI against the exact resulting PR #30 head.
+5. Keep PR #30 unmerged until its application changes have received their own review. Only then use the owner-gated Preview workflow with the exact current PR #30 head and the three Preview attestations.
+
+This order is a safety dependency, not permission to merge either PR or to deploy. Preview deployment remains separate from Production and does not execute database migrations.
