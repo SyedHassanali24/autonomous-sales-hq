@@ -45,7 +45,7 @@ describe('SCOUT read-only source readiness',()=>{
     ],'2026-12-16T10:00:00.000Z');
     expect(report.approved_automation_ready).toBe(0);
     expect(report.approved_manual_only).toBe(1);
-    expect(report.items[0]).toMatchObject({state:'approved_manual_only',base_url_recorded:false});
+    expect(report.items[0]).toMatchObject({state:'approved_manual_only',base_url_recorded:false,automation_allowed:false,automation_configured:true});
   });
 
   it('does not mark a credential-bearing HTTPS terms URL as recorded or automation-ready',()=>{

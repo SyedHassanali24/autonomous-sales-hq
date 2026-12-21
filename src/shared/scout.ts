@@ -44,7 +44,9 @@ export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedA
       base_url_recorded:baseUrlReviewed,
       terms_recorded:termsReviewed,
       owner_review_recorded:!!source.approved_by_member_id && !!source.reviewed_at && !!source.review_notes?.trim(),
-      automation_allowed:source.automation_allowed===1,
+      // Expose effective readiness, not just the persisted owner toggle.
+      automation_allowed:automationReady,
+      automation_configured:source.automation_allowed===1,
       rate_limit_per_minute:source.rate_limit_per_minute,
       daily_limit:source.daily_limit,
     };
@@ -61,7 +63,7 @@ export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedA
     items,
     notes:[
       'This task reads only the saved source registry; it does not fetch source websites or APIs.',
-      'Automated discovery requires a documented API, recorded HTTPS terms, explicit owner approval, quotas and a review record.',
+      'Automated discovery requires a credential-free HTTPS base URL and terms URL, a documented API, explicit owner approval, quotas and a review record.',
       'No lead is discovered or added; no customer is contacted.',
     ],
   };
