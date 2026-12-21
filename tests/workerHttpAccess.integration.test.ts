@@ -374,6 +374,84 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('serves ORBIT dependency diagnostics to Owner/Admin only without leaking task secrets or writing data', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('orbit-dep-parent-http','agent-beacon','beacon_snapshot','failed',10,'{}','orbit-dep-parent-secret-key','2026-12-19T11:00:00.000Z',3)",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts,claim_token,lease_until) VALUES ('orbit-dep-child-http','agent-orbit','orbit_queue_audit','queued',1,?,'orbit-dep-child-secret-key','2026-12-19T11:00:00.000Z',3,'opaque-orbit-claim-secret','2026-12-19T12:00:00.000Z')",
+      ).bind(JSON.stringify({
+        depends_on: ['orbit-dep-parent-http'],
+        private_note: 'must-never-leave-the-database',
+      })),
+    ]);
+
+    const before = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM agent_runs) AS runs,(SELECT COUNT(*) FROM audit_log) AS audits',
+    ).first<{tasks:number;runs:number;audits:number}>();
+
+    for (const role of ['operator', 'viewer']) {
+      const denied = await apiRequest('/agents/orbit/report', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(denied.status, role).toBe(403);
+      expect(await denied.json()).toMatchObject({ error: 'FORBIDDEN' });
+    }
+
+    for (const role of ['owner', 'admin']) {
+      const response = await apiRequest('/agents/orbit/report', {
+        token: await accessToken(role + '-http@test.invalid'),
+      });
+      expect(response.status, role).toBe(200);
+      const body = await response.json() as {
+        agent: string;
+        mode: string;
+        dependency_blocked: number;
+        items: Array<{
+          task_id: string;
+          dependency_blockers: Array<{task_id:string;status:string;self_reference:boolean}>;
+          attention_flags: string[];
+        }>;
+      };
+      expect(body.agent).toBe('ORBIT');
+      expect(body.mode).toBe('read_only');
+      expect(body.dependency_blocked).toBeGreaterThanOrEqual(1);
+      const child = body.items.find(item => item.task_id === 'orbit-dep-child-http');
+      expect(child?.attention_flags).toContain('DEPENDENCY_BLOCKED');
+      expect(child?.dependency_blockers).toEqual([
+        {task_id:'orbit-dep-parent-http',status:'failed',self_reference:false},
+      ]);
+      const serialized = JSON.stringify(body);
+      for (const secret of [
+        'must-never-leave-the-database',
+        'opaque-orbit-claim-secret',
+        'orbit-dep-child-secret-key',
+        'input_json',
+        'idempotency_key',
+        'claim_token',
+        'lease_until',
+      ]) expect(serialized).not.toContain(secret);
+    }
+
+    const after = await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM tasks) AS tasks,(SELECT COUNT(*) FROM agent_runs) AS runs,(SELECT COUNT(*) FROM audit_log) AS audits',
+    ).first<{tasks:number;runs:number;audits:number}>();
+    expect(after).toEqual(before);
+    const child = await testDatabase.prepare(
+      'SELECT status,attempts,claim_token,lease_until,input_json FROM tasks WHERE id=?',
+    ).bind('orbit-dep-child-http').first<{
+      status:string;attempts:number;claim_token:string|null;lease_until:string|null;input_json:string;
+    }>();
+    expect(child).toMatchObject({
+      status:'queued',
+      attempts:0,
+      claim_token:'opaque-orbit-claim-secret',
+      lease_until:'2026-12-19T12:00:00.000Z',
+    });
+    expect(child?.input_json).toContain('must-never-leave-the-database');
+  });
+
   it('allows only Owner to cancel a queued task once and atomically clears its lease', async () => {
     await testDatabase.prepare(
       "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,lease_until,claim_token) VALUES ('cancel-task-http','agent-scout','scout_source_readiness_digest','queued',10,'{}','cancel-task-http-idempotency',CURRENT_TIMESTAMP,'2026-12-19T06:30:00.000Z','claim-token-http')",
