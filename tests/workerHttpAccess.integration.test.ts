@@ -308,10 +308,6 @@ describe('Worker HTTP Access and sale routes', () => {
       token: await accessToken('admin-http@test.invalid'),
     });
     expect(adminList.status).toBe(200);
-    const adminListBody = await adminList.json() as {approvals:Array<Record<string,unknown>>};
-    const adminListJson = JSON.stringify(adminListBody);
-    expect(adminListJson).not.toContain('must-never-leave');
-    expect(adminListJson).not.toMatch(/"(draft_json|input_json|idempotency_key|claim_token|lease_until)"/);
     const members = await adminList.json() as { members: Array<{ id: string; email: string }> };
     expect(members.members).toContainEqual(expect.objectContaining({
       id: created.member.id,
@@ -507,6 +503,10 @@ describe('Worker HTTP Access and sale routes', () => {
       token:await accessToken('admin-http@test.invalid'),
     });
     expect(adminList.status).toBe(200);
+    const adminHandoffList = await adminList.json() as {approvals:Array<Record<string,unknown>>};
+    const adminHandoffListJson = JSON.stringify(adminHandoffList);
+    expect(adminHandoffListJson).not.toContain('must-never-leave');
+    expect(adminHandoffListJson).not.toMatch(/"(draft_json|input_json|idempotency_key|claim_token|lease_until)");
     const operatorList = await apiRequest('/approvals?type=orbit_handoff', {
       token:await accessToken('operator-http@test.invalid'),
     });
