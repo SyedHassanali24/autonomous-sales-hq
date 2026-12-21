@@ -20,7 +20,7 @@ describe('PULSE scheduled follow-up digest stays internal and read-only', () => 
   const taskHandler = worker.slice(worker.indexOf('async function runScheduledAgentTask'), worker.indexOf('async function runScheduler'));
 
   it('reads only each business latest discovery and its recorded follow-up date', () => {
-    expect(loader).toContain('ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC)');
+    expect(loader).toContain('ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC,d.id DESC)');
     expect(loader).toContain('WHERE row_num=1 AND follow_up_on IS NOT NULL');
     expect(loader).toContain('buildPulseReport(result.results||[],asOf)');
     expect(loader).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
