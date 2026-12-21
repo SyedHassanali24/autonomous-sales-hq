@@ -43,10 +43,14 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain("if [ -z \"$(printf '%s' \"$RELEASE_REFERENCE\" | tr -d '[:space:]')\" ] || [ \"${#RELEASE_REFERENCE}\" -gt 200 ]; then");
     expect(deployWorkflow).toContain('A non-empty release reference of at most 200 characters is required.');
   });
-  it('requires the approved release commit to remain reachable from current main', () => {
-    expect(deployWorkflow).toContain('/compare/$SOURCE_COMMIT...main');
-    expect(deployWorkflow).toContain('.status == "ahead" or .status == "identical"');
-    expect(deployWorkflow).toContain('Verified the exact approved release commit remains reachable from current main.');
+  it('requires the approved release commit to be the exact current main HEAD and rechecks before upload', () => {
+    expect(deployWorkflow).toContain('/git/ref/heads/main');
+    expect(deployWorkflow).toContain('.object.sha == $commit');
+    expect(deployWorkflow).toContain('Verified the approved release commit is the exact current main HEAD; stale releases are rejected.');
+    const finalCheck = deployWorkflow.indexOf('Recheck approved commit is still current main before upload');
+    const deploy = deployWorkflow.indexOf('      - name: Deploy Worker');
+    expect(finalCheck).toBeGreaterThan(-1);
+    expect(deploy).toBeGreaterThan(finalCheck);
   });
 
   it('checks out and verifies the exact approved production commit before building', () => {
