@@ -1,3 +1,5 @@
+import { normalizeCredentialFreeHttpsUrl } from './sources';
+
 export type ScoutSourceRecord = {
   id: string;
   name: string;
@@ -15,7 +17,7 @@ export type ScoutSourceRecord = {
 
 export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedAt:string) {
   const items=records.map(source=>{
-    const termsReviewed=typeof source.terms_url==='string' && source.terms_url.startsWith('https://');
+    const termsReviewed=normalizeCredentialFreeHttpsUrl(source.terms_url)!==null;
     const automationReady=source.status==='approved' &&
       source.automation_allowed===1 &&
       source.access_method==='documented_api' &&

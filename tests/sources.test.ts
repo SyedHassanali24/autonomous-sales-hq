@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { canAutomateSource, validateSourceApproval } from '../src/shared/sources';
+import { canAutomateSource, normalizeCredentialFreeHttpsUrl, validateSourceApproval } from '../src/shared/sources';
 
 describe('approved source automation gate', () => {
   it('allows only an approved documented API with HTTPS terms', () => {
@@ -8,6 +8,15 @@ describe('approved source automation gate', () => {
       accessMethod:'documented_api',status:'approved',automationAllowed:true,
       termsUrl:'https://example.org/terms',
     })).toBe(true);
+  });
+
+  it('rejects HTTPS URLs that embed username or password credentials', () => {
+    const credentialUrl='https://api-user:secret@example.org/terms';
+    expect(normalizeCredentialFreeHttpsUrl(credentialUrl)).toBeNull();
+    expect(canAutomateSource({
+      accessMethod:'documented_api',status:'approved',automationAllowed:true,
+      termsUrl:credentialUrl,
+    })).toBe(false);
   });
 
   it('blocks manual research and unreviewed sources', () => {
@@ -101,6 +110,11 @@ describe('source registry audit atomicity', () => {
   const nextRoute = worker.indexOf("api.get('/proposals'", reviewStart);
   const createRoute = worker.slice(createStart, reviewStart);
   const reviewRoute = worker.slice(reviewStart, nextRoute);
+
+  it('rejects credentials in source base and terms URLs before storing registry data', () => {
+    expect(createRoute).toContain('normalizeCredentialFreeHttpsUrl(body.base_url)');
+    expect(createRoute).toContain('normalizeCredentialFreeHttpsUrl(body.terms_url)');
+  });
 
   it('creates the registry source and its audit record in one batch', () => {
     expect(createRoute).toContain('registryWrites = await c.env.DB.batch([');

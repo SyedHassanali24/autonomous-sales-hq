@@ -38,6 +38,15 @@ describe('SCOUT read-only source readiness',()=>{
     expect(report.items[0].owner_review_recorded).toBe(false);
   });
 
+  it('does not mark a credential-bearing HTTPS terms URL as recorded or automation-ready',()=>{
+    const report=buildScoutSourceReadiness([
+      makeSource({terms_url:'https://api-user:secret@example.com/terms'}),
+    ],'2026-12-16T10:00:00.000Z');
+    expect(report.approved_automation_ready).toBe(0);
+    expect(report.approved_manual_only).toBe(1);
+    expect(report.items[0]).toMatchObject({state:'approved_manual_only',terms_recorded:false});
+  });
+
   it('preserves under-review and blocked statuses',()=>{
     const report=buildScoutSourceReadiness([
       makeSource({id:'source-2',status:'under_review'}),

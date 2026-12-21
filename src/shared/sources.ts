@@ -1,6 +1,23 @@
 export type SourceAccessMethod = 'manual_research' | 'documented_api' | 'owner_provided' | 'manual_import';
 export type SourceRegistryStatus = 'under_review' | 'approved' | 'blocked';
 
+/**
+ * Normalize an HTTPS reference while refusing embedded credentials.
+ * URLs stored as source metadata must never carry usernames, passwords or tokens.
+ */
+export function normalizeCredentialFreeHttpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const candidate = value.trim();
+  if (!candidate || candidate.length > 1000) return null;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function validateSourceApproval(input: {
   status: SourceRegistryStatus;
   reviewNotes: unknown;
@@ -34,10 +51,6 @@ export function canAutomateSource(input: {
   termsUrl: string | null;
 }): boolean {
   if (input.status !== 'approved' || !input.automationAllowed) return false;
-  if (input.accessMethod !== 'documented_api' || !input.termsUrl) return false;
-  try {
-    return new URL(input.termsUrl).protocol === 'https:';
-  } catch {
-    return false;
-  }
+  if (input.accessMethod !== 'documented_api' || !normalizeCredentialFreeHttpsUrl(input.termsUrl)) return false;
+  return true;
 }

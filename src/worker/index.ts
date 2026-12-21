@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { validateSourceApproval } from '../shared/sources';
+import { normalizeCredentialFreeHttpsUrl, validateSourceApproval } from '../shared/sources';
 import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete, isValidPaymentEvidenceReference } from '../shared/saleVerification';
 import { karachiDateOnly } from '../shared/karachiDateTime';
 import { validateDiscoveryInput } from '../shared/discovery';
@@ -1358,8 +1358,10 @@ api.post('/compliance/sources', async (c) => {
   if(typeof body.base_url!=='string' || body.base_url.length>500) return c.json({error:'SOURCE_BASE_URL_REQUIRED'},400);
   let baseUrl:URL;
   try {
-    baseUrl=new URL(body.base_url);
-    if(baseUrl.protocol!=='https:' || !baseUrl.hostname.includes('.')) return c.json({error:'SOURCE_BASE_URL_MUST_BE_HTTPS'},400);
+    const normalizedBaseUrl=normalizeCredentialFreeHttpsUrl(body.base_url);
+    if(!normalizedBaseUrl) return c.json({error:'SOURCE_BASE_URL_MUST_BE_HTTPS'},400);
+    baseUrl=new URL(normalizedBaseUrl);
+    if(!baseUrl.hostname.includes('.')) return c.json({error:'SOURCE_BASE_URL_MUST_BE_HTTPS'},400);
     baseUrl.pathname=baseUrl.pathname.replace(/\/+$/,'');
     baseUrl.search='';
     baseUrl.hash='';
@@ -1371,8 +1373,9 @@ api.post('/compliance/sources', async (c) => {
   let termsUrl:string|null=null;
   if(body.terms_url!==undefined && body.terms_url!==null && body.terms_url!=='') {
     if(typeof body.terms_url!=='string' || body.terms_url.length>1000) return c.json({error:'INVALID_TERMS_URL'},400);
-    try { const terms=new URL(body.terms_url); if(terms.protocol!=='https:') return c.json({error:'TERMS_URL_MUST_BE_HTTPS'},400); termsUrl=terms.toString(); }
-    catch { return c.json({error:'INVALID_TERMS_URL'},400); }
+    const normalizedTermsUrl=normalizeCredentialFreeHttpsUrl(body.terms_url);
+    if(!normalizedTermsUrl) return c.json({error:'TERMS_URL_MUST_BE_HTTPS'},400);
+    termsUrl=normalizedTermsUrl;
   }
   if(body.access_method==='documented_api' && !termsUrl) return c.json({error:'DOCUMENTED_API_REQUIRES_TERMS_URL'},400);
   const rate=Number.isInteger(body.rate_limit_per_minute) ? Number(body.rate_limit_per_minute) : 1;
