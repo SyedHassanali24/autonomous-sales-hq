@@ -85,6 +85,11 @@ describe('business source evidence audit atomicity', () => {
   const createRoute = worker.slice(createStart, reviewStart);
   const reviewRoute = worker.slice(reviewStart, scoreStart);
 
+  it('rejects URLs containing embedded credentials before storing business source evidence', () => {
+    expect(createRoute).toContain('sourceUrl.username || sourceUrl.password');
+    expect(createRoute).toContain("['https:','http:'].includes(sourceUrl.protocol)");
+  });
+
   it('creates source evidence, lead event and audit row in one conditional batch', () => {
     expect(createRoute).toContain('const sourceWrites = await c.env.DB.batch([');
     expect(createRoute).toContain("INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status,registry_id) SELECT ?,id,?,?,?,?,'unverified',? FROM businesses WHERE id=?");

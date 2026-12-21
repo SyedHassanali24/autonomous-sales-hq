@@ -1109,7 +1109,9 @@ api.post('/crm/businesses/:id/sources', async (c) => {
   let sourceUrl: URL;
   try {
     sourceUrl = new URL(body.source_url);
-    if (!['https:','http:'].includes(sourceUrl.protocol) || !sourceUrl.hostname.includes('.')) return c.json({ error: 'INVALID_SOURCE_URL' }, 400);
+    if (!['https:','http:'].includes(sourceUrl.protocol) || !sourceUrl.hostname.includes('.') || sourceUrl.username || sourceUrl.password) {
+      return c.json({ error: 'INVALID_SOURCE_URL' }, 400);
+    }
     sourceUrl.hash = '';
   } catch { return c.json({ error: 'INVALID_SOURCE_URL' }, 400); }
   if (!['manual','owner_provided','permitted_public_page','referral'].includes(body.collection_method)) {
