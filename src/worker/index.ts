@@ -808,7 +808,7 @@ api.post('/crm/contacts/:contactId/suppression', async (c) => {
   }
   const evidenceRef=body.evidence_ref;
   if(typeof evidenceRef!=='string' || evidenceRef.trim()!==evidenceRef || evidenceRef.length<8 || evidenceRef.length>200 ||
-    evidenceRef.includes('@') || /\\+?\\d[\\d\\s().-]{6,}\\d/.test(evidenceRef)) {
+    evidenceRef.includes('@') || /\+?\d[\d\s().-]{6,}\d/.test(evidenceRef)) {
     return c.json({error:'SAFE_SUPPRESSION_EVIDENCE_REFERENCE_REQUIRED'},400);
   }
   const channel=String(body.channel) as ContactFingerprintChannel;
@@ -855,7 +855,7 @@ api.delete('/crm/suppressions/:id', async (c) => {
   }
   const evidenceRef=body.evidence_ref;
   if(typeof evidenceRef!=='string' || evidenceRef.trim()!==evidenceRef || evidenceRef.length<8 || evidenceRef.length>200 ||
-    evidenceRef.includes('@') || /\\+?\\d[\\d\\s().-]{6,}\\d/.test(evidenceRef)) {
+    evidenceRef.includes('@') || /\+?\d[\d\s().-]{6,}\d/.test(evidenceRef)) {
     return c.json({error:'SAFE_SUPPRESSION_EVIDENCE_REFERENCE_REQUIRED'},400);
   }
   const suppressionId=c.req.param('id');
