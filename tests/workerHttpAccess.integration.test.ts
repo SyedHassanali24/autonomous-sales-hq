@@ -2725,6 +2725,74 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await viewerResponse.json()).toMatchObject({ error: 'FORBIDDEN' });
   });
 
+  it('records, lists and explicitly removes channel suppressions with Owner-only audited writes', async () => {
+    const ownerToken=await accessToken('owner-http@test.invalid');
+    const adminToken=await accessToken('admin-http@test.invalid');
+    const operatorToken=await accessToken('operator-http@test.invalid');
+    const createPath='/crm/contacts/contact-http/suppression';
+    const invalidEvidence=await apiRequest(createPath,{
+      method:'POST',token:ownerToken,body:{channel:'email',reason:'customer_opt_out',evidence_ref:'decision-maker@example.test'},
+    });
+    expect(invalidEvidence.status).toBe(400);
+    expect(await invalidEvidence.json()).toMatchObject({error:'SAFE_SUPPRESSION_EVIDENCE_REFERENCE_REQUIRED'});
+
+    const adminCreate=await apiRequest(createPath,{
+      method:'POST',token:adminToken,body:{channel:'email',reason:'customer_opt_out',evidence_ref:'inbound-message:abc123'},
+    });
+    expect(adminCreate.status).toBe(403);
+    expect(await adminCreate.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const created=await apiRequest(createPath,{
+      method:'POST',token:ownerToken,body:{channel:'email',reason:'customer_opt_out',evidence_ref:'inbound-message:abc123'},
+    });
+    expect(created.status).toBe(201);
+    const createdBody=await created.json() as {success:boolean;duplicate:boolean;id:string;channel:string};
+    expect(createdBody).toMatchObject({success:true,duplicate:false,channel:'email'});
+
+    const duplicate=await apiRequest(createPath,{
+      method:'POST',token:ownerToken,body:{channel:'email',reason:'customer_opt_out',evidence_ref:'inbound-message:abc123'},
+    });
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({success:true,duplicate:true,id:createdBody.id});
+
+    const operatorList=await apiRequest('/crm/suppressions',{token:operatorToken});
+    expect(operatorList.status).toBe(403);
+    const adminList=await apiRequest('/crm/suppressions',{token:adminToken});
+    expect(adminList.status).toBe(200);
+    const listBody=await adminList.json() as {suppressions:Array<Record<string,unknown>>};
+    const row=listBody.suppressions.find(item=>item.id===createdBody.id);
+    expect(row).toMatchObject({id:createdBody.id,channel:'email',reason:'customer_opt_out'});
+    expect(JSON.stringify(row)).not.toContain('decision-maker@example.test');
+    const auditAdded=await testDatabase.prepare(
+      "SELECT COUNT(*) AS total FROM audit_log WHERE action='contact_suppression_added' AND entity_id=?",
+    ).bind(createdBody.id).first<{total:number}>();
+    expect(auditAdded?.total).toBe(1);
+
+    const removeWithoutEvidence=await apiRequest('/crm/suppressions/'+createdBody.id,{
+      method:'DELETE',token:ownerToken,body:{reason:'customer_reconsented'},
+    });
+    expect(removeWithoutEvidence.status).toBe(400);
+    expect(await removeWithoutEvidence.json()).toMatchObject({error:'SAFE_SUPPRESSION_EVIDENCE_REFERENCE_REQUIRED'});
+    const adminRemove=await apiRequest('/crm/suppressions/'+createdBody.id,{
+      method:'DELETE',token:adminToken,body:{reason:'customer_reconsented',evidence_ref:'new-consent-reference:xyz789'},
+    });
+    expect(adminRemove.status).toBe(403);
+    expect(await adminRemove.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const removed=await apiRequest('/crm/suppressions/'+createdBody.id,{
+      method:'DELETE',token:ownerToken,body:{reason:'customer_reconsented',evidence_ref:'new-consent-reference:xyz789'},
+    });
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toMatchObject({success:true,removed:true,id:createdBody.id});
+    const remaining=await testDatabase.prepare('SELECT COUNT(*) AS total FROM suppression_list WHERE id=?')
+      .bind(createdBody.id).first<{total:number}>();
+    expect(remaining?.total).toBe(0);
+    const auditRemoved=await testDatabase.prepare(
+      "SELECT COUNT(*) AS total FROM audit_log WHERE action='contact_suppression_removed' AND entity_id=?",
+    ).bind(createdBody.id).first<{total:number}>();
+    expect(auditRemoved?.total).toBe(1);
+  });
+
   it('restricts inbound message reads and requires exact active permission before ECHO drafts', async () => {
     const inbound = await apiRequest('/crm/businesses/business-http/conversations/inbound', {
       method: 'POST',

@@ -787,6 +787,95 @@ api.post('/crm/businesses', async (c) => {
   return c.json({ id, name, website_url: website.url, pipeline_stage: stage, priority }, 201);
 });
 
+api.get('/crm/suppressions', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
+  const result=await c.env.DB.prepare(
+    'SELECT id,contact_fingerprint,channel,reason,created_at FROM suppression_list ORDER BY created_at DESC,id DESC LIMIT 100',
+  ).all<{id:string;contact_fingerprint:string;channel:string;reason:string;created_at:string}>();
+  return c.json({suppressions:result.results||[]});
+});
+
+api.post('/crm/contacts/:contactId/suppression', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const body=await readJsonObject(c.req.raw);
+  if(!body) return c.json({error:'INVALID_JSON'},400);
+  if(!['email','whatsapp','phone','website_chat'].includes(String(body.channel))) {
+    return c.json({error:'INVALID_SUPPRESSION_CHANNEL'},400);
+  }
+  if(!['customer_opt_out','legal_request','owner_risk_hold','other'].includes(String(body.reason))) {
+    return c.json({error:'INVALID_SUPPRESSION_REASON'},400);
+  }
+  const evidenceRef=body.evidence_ref;
+  if(typeof evidenceRef!=='string' || evidenceRef.trim()!==evidenceRef || evidenceRef.length<8 || evidenceRef.length>200 ||
+    evidenceRef.includes('@') || /\\+?\\d[\\d\\s().-]{6,}\\d/.test(evidenceRef)) {
+    return c.json({error:'SAFE_SUPPRESSION_EVIDENCE_REFERENCE_REQUIRED'},400);
+  }
+  const channel=String(body.channel) as ContactFingerprintChannel;
+  const contactId=c.req.param('contactId');
+  const contact=await c.env.DB.prepare(
+    'SELECT id,business_email,business_phone FROM contacts WHERE id=?',
+  ).bind(contactId).first<{id:string;business_email:string|null;business_phone:string|null}>();
+  if(!contact) return c.json({error:'CONTACT_NOT_FOUND'},404);
+  const fingerprint=await createContactFingerprint({
+    channel,
+    email:contact.business_email,
+    phone:contact.business_phone,
+    contact_id:contact.id,
+  });
+  if(!fingerprint) return c.json({error:'CONTACT_FINGERPRINT_UNAVAILABLE'},409);
+  const id=crypto.randomUUID();
+  const writes=await c.env.DB.batch([
+    c.env.DB.prepare(
+      'INSERT OR IGNORE INTO suppression_list(id,contact_fingerprint,channel,reason) VALUES (?,?,?,?)',
+    ).bind(id,fingerprint,channel,String(body.reason)),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'contact_suppression_added','contact_suppression',?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,id,JSON.stringify({
+      contact_id:contact.id,channel,reason:String(body.reason),evidence_ref:evidenceRef,
+    })),
+  ]);
+  if((writes[0]?.meta?.changes??0)===0) {
+    const existing=await c.env.DB.prepare(
+      'SELECT id,reason FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1',
+    ).bind(fingerprint,channel).first<{id:string;reason:string}>();
+    if(!existing) return c.json({error:'SUPPRESSION_WRITE_CONFLICT'},409);
+    return c.json({success:true,duplicate:true,id:existing.id,channel,reason:existing.reason});
+  }
+  return c.json({success:true,duplicate:false,id,channel,reason:String(body.reason)},201);
+});
+
+api.delete('/crm/suppressions/:id', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const body=await readJsonObject(c.req.raw);
+  if(!body) return c.json({error:'INVALID_JSON'},400);
+  if(!['customer_reconsented','incorrect_entry','duplicate_entry'].includes(String(body.reason))) {
+    return c.json({error:'INVALID_SUPPRESSION_REMOVAL_REASON'},400);
+  }
+  const evidenceRef=body.evidence_ref;
+  if(typeof evidenceRef!=='string' || evidenceRef.trim()!==evidenceRef || evidenceRef.length<8 || evidenceRef.length>200 ||
+    evidenceRef.includes('@') || /\\+?\\d[\\d\\s().-]{6,}\\d/.test(evidenceRef)) {
+    return c.json({error:'SAFE_SUPPRESSION_EVIDENCE_REFERENCE_REQUIRED'},400);
+  }
+  const suppressionId=c.req.param('id');
+  const existing=await c.env.DB.prepare(
+    'SELECT id,contact_fingerprint,channel,reason FROM suppression_list WHERE id=?',
+  ).bind(suppressionId).first<{id:string;contact_fingerprint:string;channel:string;reason:string}>();
+  if(!existing) return c.json({error:'SUPPRESSION_NOT_FOUND'},404);
+  const writes=await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM suppression_list WHERE id=?').bind(suppressionId),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'contact_suppression_removed','contact_suppression',?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,suppressionId,JSON.stringify({
+      contact_fingerprint:existing.contact_fingerprint,channel:existing.channel,
+      original_reason:existing.reason,removal_reason:String(body.reason),evidence_ref:evidenceRef,
+    })),
+  ]);
+  if((writes[0]?.meta?.changes??0)===0) return c.json({error:'SUPPRESSION_REMOVE_CONFLICT'},409);
+  return c.json({success:true,removed:true,id:suppressionId});
+});
+
 api.get('/crm/messages/:messageId/echo-draft', async (c) => {
   const actor = c.get('member');
   if (!permits(actor, ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
