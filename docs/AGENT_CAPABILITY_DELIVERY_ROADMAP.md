@@ -210,9 +210,9 @@ The integrated candidate now commits the CRM record and its dependent event/audi
 
 The CSV import rechecks business identity inside each insert so concurrent imports cannot create a second matching domain/name-city record. Dependent contact/source/event rows are skipped if that business insert did not succeed; returned import counts and the audit snapshot are derived from the actual committed batch state.
 
-Scheduler task/run transitions are reconciled so STOP ALL and expired leases cannot leave a cancelled task represented as a successful agent run. The executor now uses an explicit role-to-task allowlist for all ten seeded roles. BEACON, PULSE, CLOSER, RELAY, SIGNAL, STUDIO, SCOUT, LENS, ECHO and ORBIT have bounded internal task handlers/readiness checks; ORBIT remains a queue audit, not an orchestrator. The executor does not call an LLM or contact customers.
+Scheduler task/run transitions are reconciled so STOP ALL and expired leases cannot leave a cancelled task represented as a successful agent run. The executor now uses an explicit role-to-task allowlist for all ten seeded roles. BEACON, PULSE, CLOSER, RELAY, SIGNAL, STUDIO, SCOUT, LENS, ECHO and ORBIT have bounded internal task handlers/readiness checks. ORBIT's scheduled queue-audit handler is read-only; a separate Owner-only approval flow supports one-step internal handoffs from succeeded parent tasks, but ORBIT does not independently plan, approve or chain work. The executor does not call an LLM or contact customers.
 
-These changes are code and tests in draft PR #30 only. No live CRM data, Preview D1 or production D1 was changed. PULSE currently summarizes saved follow-up dates only; it does not create internal reminder rows or send any notification.
+These changes are code and tests in draft PR #30 only. No live CRM data, Preview D1 or production D1 was changed. PULSE currently summarizes saved follow-up dates only, selecting the latest discovery per business with a deterministic discovery-ID tie-break; it does not create persistent reminder rows or send any notification.
 
 
 ### Role-aware internal scheduled handlers — implemented in draft PR #30
