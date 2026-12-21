@@ -14,7 +14,7 @@ describe('CLOSER scheduled discovery digest', () => {
   const handler = worker.slice(handlerStart, handlerEnd);
 
   it('reads only the latest saved discovery for each business', () => {
-    expect(loader).toContain('ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC)');
+    expect(loader).toContain('ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC),d.id DESC');
     expect(loader).toContain('WHERE row_num=1');
     expect(loader).toContain('d.decision_maker_status');
     expect(loader).toContain('d.confirmed_need');

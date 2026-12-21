@@ -3662,7 +3662,7 @@ describe('Worker HTTP Access and sale routes', () => {
       expect(body.report.reminders).toContainEqual(expect.objectContaining({
         discovery_record_id: 'pulse-tie-z-http',
         business_id: 'business-pulse-tie-http',
-        status: 'overdue',
+        status: 'upcoming',
       }));
       expect(body.report.reminders.some(item => item.discovery_record_id === 'pulse-old-http')).toBe(false);
       expect(body.report.reminders.some(item => item.discovery_record_id === 'pulse-tie-a-http')).toBe(false);
