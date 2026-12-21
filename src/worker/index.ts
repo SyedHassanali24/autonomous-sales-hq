@@ -19,6 +19,7 @@ import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
 import { buildRelayHandover, validateInboundMessage } from '../shared/relay';
 import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
+import { createContactFingerprint, type ContactFingerprintChannel } from '../shared/contactFingerprint';
 import { buildOrbitQueueAudit, type OrbitDependencySnapshot, type OrbitTaskSnapshot } from '../shared/orbit';
 import { validateSourceReview } from '../shared/lens';
 import { verifyCloudflareAccessJwt } from '../shared/accessJwt';
@@ -814,6 +815,17 @@ api.get('/crm/messages/:messageId/echo-draft', async (c) => {
   if (!permission || !permission.evidence_ref || permission.evidence_ref.trim().length < 8) {
     return c.json({ error: 'EXPLICIT_RESPONSE_PERMISSION_REQUIRED', required_purpose: ECHO_PERMISSION_PURPOSE, message: 'An active, evidence-backed permission for customer-requested service responses on this exact channel is required.' }, 403);
   }
+  const contactFingerprint = await createContactFingerprint({
+    channel:permissionChannel as ContactFingerprintChannel,
+    email:message.business_email,
+    phone:message.business_phone,
+    contact_id:message.contact_id,
+  });
+  if (!contactFingerprint) return c.json({error:'CONTACT_FINGERPRINT_UNAVAILABLE',message:'A safe channel-specific contact fingerprint could not be generated; ECHO did not prepare a draft.'},409);
+  const suppression = await c.env.DB.prepare(
+    'SELECT id FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1',
+  ).bind(contactFingerprint,permissionChannel).first<{id:string}>();
+  if (suppression) return c.json({error:'CONTACT_CHANNEL_SUPPRESSED',channel:permissionChannel,message:'This contact has an active workspace suppression for this channel; ECHO did not prepare a draft.'},403);
   const priorReply = await c.env.DB.prepare(
     "SELECT id FROM messages WHERE conversation_id=? AND direction='outbound' LIMIT 1",
   ).bind(message.conversation_id).first<{id:string}>();
@@ -1950,6 +1962,7 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
       generated_at:generatedAt.toISOString(),
       total:0,
       drafts:[],
+      suppressed_count:0,
       notes:['ECHO is held until the Owner records an evidence-backed agency identity attestation. No message was sent or queued.'],
     };
   }
@@ -1982,7 +1995,8 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
         AND NOT EXISTS (SELECT 1 FROM messages out WHERE out.conversation_id=c.id AND out.direction='outbound')
     )
     SELECT li.message_id,li.conversation_id,li.body,li.business_name,li.contact_name,
-      li.permission_channel,li.contact_id,ap.id AS permission_id,ap.evidence_ref
+      li.permission_channel,li.contact_id,li.business_email,li.business_phone,
+      ap.id AS permission_id,ap.evidence_ref
     FROM latest_inbound li
     JOIN active_permission ap ON ap.contact_id=li.contact_id
       AND ap.channel=li.permission_channel AND ap.permission_rank=1
@@ -1992,9 +2006,26 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
   ).bind(ECHO_PERMISSION_PURPOSE).all<{
     message_id:string;conversation_id:string;body:string;business_name:string;
     contact_name:string|null;permission_channel:'email'|'whatsapp'|'phone'|'website_chat';
-    contact_id:string;permission_id:string;evidence_ref:string;
+    contact_id:string;business_email:string|null;business_phone:string|null;
+    permission_id:string;evidence_ref:string;
   }>();
-  const drafts=(eligible.results||[]).map(message=>({
+  const candidates=eligible.results||[];
+  const fingerprinted=await Promise.all(candidates.map(async message=>({
+    message,
+    fingerprint:await createContactFingerprint({
+      channel:message.permission_channel,
+      email:message.business_email,
+      phone:message.business_phone,
+      contact_id:message.contact_id,
+    }),
+  })));
+  const suppressionRows=await db.prepare(
+    'SELECT contact_fingerprint,channel FROM suppression_list',
+  ).all<{contact_fingerprint:string;channel:string}>();
+  const suppressedKeys=new Set((suppressionRows.results||[]).map(row=>row.channel+':'+row.contact_fingerprint));
+  const allowed=fingerprinted.filter(item=>item.fingerprint && !suppressedKeys.has(item.message.permission_channel+':'+item.fingerprint));
+  const suppressedCount=candidates.length-allowed.length;
+  const drafts=allowed.map(({message})=>({
     message_id:message.message_id,
     conversation_id:message.conversation_id,
     permission_id:message.permission_id,
@@ -2012,9 +2043,11 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
     generated_at:generatedAt.toISOString(),
     total:drafts.length,
     drafts,
+    suppressed_count:suppressedCount,
     notes:[
       'Only the latest inbound message in an open conversation with an active evidence-backed permission for the exact channel is included.',
       'The conversation must have a linked contact, channel details and no existing outbound reply.',
+      'The workspace suppression list is checked using versioned channel-specific SHA-256 fingerprints; suppressed or un-fingerprintable contacts are withheld.',
       'Drafts are deterministic internal scaffolds; they include the inbound customer text verbatim and require owner review.',
       'No email, WhatsApp, phone or website message is sent or queued; no customer is contacted.',
     ],

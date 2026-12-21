@@ -27,6 +27,13 @@ describe('ECHO permission-gated internal draft digest', () => {
     expect(loader).toContain("NOT EXISTS (SELECT 1 FROM messages out WHERE out.conversation_id=c.id AND out.direction='outbound')");
   });
 
+  it('checks the workspace suppression list and withholds suppressed or un-fingerprintable candidates', () => {
+    expect(loader).toContain('createContactFingerprint(');
+    expect(loader).toContain('SELECT contact_fingerprint,channel FROM suppression_list');
+    expect(loader).toContain('suppressedCount');
+    expect(loader).toContain('suppressed_count:suppressedCount');
+  });
+
   it('maps ECHO draft preparation only to outreach role', () => {
     expect(policy).toContain("if (role === 'outreach') return 'echo_draft_digest';");
     expect(handler).toContain("task.task_type==='echo_draft_digest'");

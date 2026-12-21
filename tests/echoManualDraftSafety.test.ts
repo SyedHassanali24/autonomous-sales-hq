@@ -50,6 +50,13 @@ describe('manual ECHO draft eligibility', () => {
     expect(manualDraftRoute).toContain('EXPLICIT_RESPONSE_PERMISSION_REQUIRED');
   });
 
+  it('checks exact-channel workspace suppression before preparing a manual draft', () => {
+    expect(manualDraftRoute).toContain('createContactFingerprint(');
+    expect(manualDraftRoute).toContain('FROM suppression_list WHERE contact_fingerprint=? AND channel=?');
+    expect(manualDraftRoute).toContain('CONTACT_CHANNEL_SUPPRESSED');
+    expect(manualDraftRoute).toContain('CONTACT_FINGERPRINT_UNAVAILABLE');
+  });
+
   it('keeps manual draft preparation read-only and never sends or queues a message', () => {
     expect(manualDraftRoute).toContain('draft });');
     expect(manualDraftRoute).not.toMatch(/\.run\s*\(|\.batch\s*\(/);

@@ -1,4 +1,5 @@
 import { createTestServer } from '@cloudflare/test-server';
+import { createContactFingerprint } from '../src/shared/contactFingerprint';
 import { bindings } from 'cf/config';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -2765,6 +2766,20 @@ describe('Worker HTTP Access and sale routes', () => {
     await db.prepare(
       "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('echo-permission-http','contact-http','email','customer_requested_service_response','owner-reviewed-customer-email-consent-reference','granted')",
     ).run();
+
+    const suppressionFingerprint=await createContactFingerprint({channel:'email',email:'decision-maker@example.test'});
+    expect(suppressionFingerprint).toMatch(/^[0-9a-f]{64}$/);
+    await db.prepare(
+      "INSERT INTO suppression_list(id,contact_fingerprint,channel,reason) VALUES ('echo-suppression-http',?,'email','Customer opted out of email responses')",
+    ).bind(suppressionFingerprint!).run();
+    const storedSuppression=await db.prepare("SELECT contact_fingerprint FROM suppression_list WHERE id='echo-suppression-http'")
+      .first<{contact_fingerprint:string}>();
+    expect(storedSuppression?.contact_fingerprint).toBe(suppressionFingerprint);
+    expect(storedSuppression?.contact_fingerprint).not.toContain('@');
+    const suppressedDraft=await apiRequest(echoPath,{token:await accessToken('admin-http@test.invalid')});
+    expect(suppressedDraft.status).toBe(403);
+    expect(await suppressedDraft.json()).toMatchObject({error:'CONTACT_CHANNEL_SUPPRESSED',channel:'email'});
+    await db.prepare("DELETE FROM suppression_list WHERE id='echo-suppression-http'").run();
 
     const draftResponse = await apiRequest(echoPath, { token: await accessToken('admin-http@test.invalid') });
     expect(draftResponse.status).toBe(200);
