@@ -1130,7 +1130,9 @@ api.post('/crm/businesses/:id/sources', async (c) => {
     ).bind(body.registry_id).first<{id:string;base_url:string;status:string}>();
     if (!registry || registry.status !== 'approved') return c.json({ error: 'REGISTRY_SOURCE_NOT_APPROVED' }, 409);
     try {
-      const approvedBase = new URL(registry.base_url);
+      const normalizedApprovedBase = normalizeCredentialFreeHttpsUrl(registry.base_url);
+      if (!normalizedApprovedBase) return c.json({ error: 'INVALID_REGISTRY_BASE_URL' }, 400);
+      const approvedBase = new URL(normalizedApprovedBase);
       if (sourceUrl.hostname !== approvedBase.hostname && !sourceUrl.hostname.endsWith('.' + approvedBase.hostname)) {
         return c.json({ error: 'SOURCE_URL_DOMAIN_MISMATCH' }, 400);
       }

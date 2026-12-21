@@ -2042,6 +2042,23 @@ describe('Worker HTTP Access and sale routes', () => {
       expect(await response.json()).toMatchObject({ error: 'INVALID_SOURCE_URL' });
     }
 
+    await db.prepare(
+      "INSERT INTO source_registry(id,name,base_url,source_type,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES('legacy-bad-registry','Legacy malformed registry','https://source-user:secret@business.example.test','official_website','manual_research','approved',0,1,10)",
+    ).run();
+    const malformedRegistryAttempt = await apiRequest(createPath, {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        source_name: 'Legacy registry-linked source',
+        collection_method: 'permitted_public_page',
+        source_url: 'https://business.example.test/about',
+        evidence_summary: 'This legacy registry base URL contains embedded credentials.',
+        registry_id: 'legacy-bad-registry',
+      },
+    });
+    expect(malformedRegistryAttempt.status).toBe(400);
+    expect(await malformedRegistryAttempt.json()).toMatchObject({ error: 'INVALID_REGISTRY_BASE_URL' });
+
     const sources = await db.prepare('SELECT COUNT(*) AS count FROM sources WHERE business_id=?')
       .bind('business-http').first<{count:number}>();
     const sourceEvents = await db.prepare("SELECT COUNT(*) AS count FROM lead_events WHERE business_id=? AND event_type='source_added'")

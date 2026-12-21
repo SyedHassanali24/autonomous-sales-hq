@@ -52,6 +52,14 @@ describe('source registry owner review gate', () => {
     });
   });
 
+  it('rejects a credential-bearing legacy terms URL even for manual-only approval', () => {
+    expect(validateSourceApproval({
+      ...base,
+      reviewNotes:'The legacy source terms link contains embedded credentials and must be corrected before approval.',
+      termsUrl:'https://terms-user:secret@example.org/terms',
+    })).toEqual({ok:false,error:'TERMS_URL_MUST_BE_CREDENTIAL_FREE_HTTPS'});
+  });
+
   it('accepts a substantive manual-use review note without enabling automation', () => {
     expect(validateSourceApproval({
       ...base,
@@ -88,6 +96,11 @@ describe('business source evidence audit atomicity', () => {
   it('rejects URLs containing embedded credentials before storing business source evidence', () => {
     expect(createRoute).toContain('sourceUrl.username || sourceUrl.password');
     expect(createRoute).toContain("['https:','http:'].includes(sourceUrl.protocol)");
+  });
+
+  it('rejects a credential-bearing stored registry base URL before domain matching', () => {
+    expect(createRoute).toContain('normalizeCredentialFreeHttpsUrl(registry.base_url)');
+    expect(createRoute).toContain("error: 'INVALID_REGISTRY_BASE_URL'");
   });
 
   it('creates source evidence, lead event and audit row in one conditional batch', () => {

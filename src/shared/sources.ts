@@ -33,6 +33,9 @@ export function validateSourceApproval(input: {
   if (input.status !== 'approved' && reviewNotes.length < 20) {
     return { ok: false, error: 'SOURCE_REVIEW_NOTE_TOO_SHORT' };
   }
+  if (input.status === 'approved' && input.termsUrl !== null && !normalizeCredentialFreeHttpsUrl(input.termsUrl)) {
+    return { ok: false, error: 'TERMS_URL_MUST_BE_CREDENTIAL_FREE_HTTPS' };
+  }
   if (input.automationAllowed && !canAutomateSource({
     accessMethod: input.accessMethod,
     status: input.status,
