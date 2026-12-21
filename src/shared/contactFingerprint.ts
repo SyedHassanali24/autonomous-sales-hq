@@ -16,10 +16,10 @@ export async function createContactFingerprint(input: ContactFingerprintInput): 
   let canonicalRecipient: string;
   if (input.channel === 'email') {
     const email = (input.email || '').normalize('NFKC').trim().toLowerCase();
-    if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return null;
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
     canonicalRecipient = email;
   } else if (input.channel === 'whatsapp' || input.channel === 'phone') {
-    const digits = (input.phone || '').replace(/\\D/g, '');
+    const digits = (input.phone || '').replace(/\D/g, '');
     if (digits.length < 7 || digits.length > 15) return null;
     canonicalRecipient = digits;
   } else {
