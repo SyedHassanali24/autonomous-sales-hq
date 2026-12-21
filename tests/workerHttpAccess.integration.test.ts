@@ -640,6 +640,17 @@ describe('Worker HTTP Access and sale routes', () => {
       outbound: 'paused',
       agents: 'disabled',
     });
+
+    const db = testDatabase;
+    await db.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='outbound_globally_paused'").run();
+    const unpausedResponse = await apiRequest('/health');
+    expect(unpausedResponse.status).toBe(200);
+    expect(await unpausedResponse.json()).toMatchObject({ database: 'ready', outbound: 'unpaused' });
+
+    await db.prepare("DELETE FROM workspace_settings WHERE setting_key='outbound_globally_paused'").run();
+    const missingSettingResponse = await apiRequest('/health');
+    expect(missingSettingResponse.status).toBe(200);
+    expect(await missingSettingResponse.json()).toMatchObject({ database: 'ready', outbound: 'unknown' });
   });
 
   it('rejects cross-origin and non-JSON state-changing requests after authentication', async () => {

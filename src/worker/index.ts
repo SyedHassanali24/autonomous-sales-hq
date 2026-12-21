@@ -131,15 +131,17 @@ api.get('/health', async (c) => {
     return c.json({ error: 'RATE_LIMITED', message: 'Too many requests. Please retry shortly.' }, 429, { 'Retry-After': '60' });
   }
   try {
-    const [database, paused, enabledAgents] = await Promise.all([
+    const [database, paused, enabledAgents, outboundPause] = await Promise.all([
       c.env.DB.prepare('SELECT 1 AS ready').first<{ready:number}>(),
       settingValue(c.env.DB,'agents_globally_paused'),
       c.env.DB.prepare("SELECT COUNT(*) AS total FROM agents WHERE enabled=1 AND status='dry_run'").first<{total:number}>(),
+      settingValue(c.env.DB,'outbound_globally_paused'),
     ]);
     if (database?.ready !== 1 || !enabledAgents) throw new Error('HEALTH_DEPENDENCY_UNAVAILABLE');
+    const outbound = outboundPause === true ? 'paused' : outboundPause === false ? 'unpaused' : 'unknown';
     return c.json({
       app: 'Autonomous Sales HQ', phase: 2, auth: 'cloudflare_access',
-      environment, database: 'ready', outbound: 'paused',
+      environment, database: 'ready', outbound,
       agents: paused === false && enabledAgents.total > 0 ? 'dry_run' : 'disabled',
       timestamp: new Date().toISOString(),
     });
