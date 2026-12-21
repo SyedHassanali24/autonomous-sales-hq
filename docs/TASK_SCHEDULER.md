@@ -19,14 +19,14 @@ Production has the 15-minute Cron trigger. Preview deliberately has no scheduled
 
 | Agent | Role | Scheduled task | Current bounded behavior |
 |---|---|---|---|
-| ORBIT | `manager` | `orbit_queue_audit` | Read-only scheduler queue audit; no claim, enqueue, retry, repair, cancel, or handoff. |
+| ORBIT | `manager` | `orbit_queue_audit` | Scheduled queue audit is read-only. Separate Owner-only endpoints support a one-step, approval-gated internal handoff from a succeeded parent; no autonomous planning or task chaining. |
 | SCOUT | `lead_discovery` | `scout_source_readiness_digest` | Checks saved Source Registry readiness; no external source fetch or discovery. |
 | LENS | `research` | `lens_evidence_digest` | Audits saved evidence; no website fetch or rescore. |
 | SIGNAL | `qualification` | `signal_review_digest` | Checks stored score consistency and evidence completeness; no autonomous rescore. |
 | ECHO | `outreach` | `echo_draft_digest` | Prepares deterministic internal-only drafts; does not send or queue messages. |
 | RELAY | `conversations` | `relay_handover_digest` | Surfaces the latest saved inbound message for human review; does not respond. |
 | CLOSER | `sales_support` | `closer_digest` | Summarizes saved discovery facts; does not create proposals or contact customers. |
-| PULSE | `follow_up` | `pulse_digest` | Summarizes previously agreed follow-up dates; does not notify customers. |
+| PULSE | `follow_up` | `pulse_digest` | Read-only summary of recorded follow-up dates; latest discovery per business is selected with a deterministic ID tie-break. No reminder rows or notifications. |
 | STUDIO | `proposals` | `studio_readiness_digest` | Checks explicit proposal-request readiness; does not create or send a proposal. |
 | BEACON | `analytics` | `beacon_snapshot` | Read-only workspace/funnel snapshot. |
 
@@ -87,6 +87,6 @@ The AI Agents screen presents blocked task counts, invalid declaration counts, t
 
 ORBIT does not autonomously create or approve work. The Owner may explicitly propose a handoff from a task that has already succeeded, selecting a mapped internal role (excluding ORBIT and the generic heartbeat). A pending proposal is stored in the existing `approvals` table and audited; no child task is created at proposal time.
 
-Only the Owner can approve or reject. Approval revalidates the source task, target role/task mapping, target agent `enabled=1` and `status='dry_run'`, and requires the workspace-wide outbound pause to remain true. Approval then creates one idempotent child task whose `depends_on` contains the succeeded parent. It cannot run while the global scheduler pause is active. Admin can read approval summaries but cannot propose, approve, reject, enable agents or resume the scheduler.
+Only the Owner can approve or reject. Approval revalidates the source task, target role/task mapping, target agent `enabled=1` and `status='dry_run'`, and requires the workspace-wide outbound pause to remain true. Approval then creates one idempotent child task whose `depends_on` contains the succeeded parent. It cannot run while the global scheduler pause is active. Admin can read approval summaries but cannot propose, approve, reject, enable agents or resume the scheduler. Concurrent duplicate proposals, double approvals, and opposing approve-vs-reject decisions are covered by HTTP/D1 integration tests. A mutual-decision race must finish in exactly one terminal state with a matching audit event; a child task exists only when approval wins.
 
 The decision endpoint never sends a message, creates a proposal for a customer, calls an AI provider, or runs a task. Owner approval is a queue transition only; the regular scheduler still applies global pause, enabled-agent, role allowlist, dependency, claim-token and lease gates.
