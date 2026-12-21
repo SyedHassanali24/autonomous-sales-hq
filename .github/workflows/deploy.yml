@@ -77,6 +77,14 @@ jobs:
           printf 'Verified merged PR #%s at exact commit %s\n' "$RELEASE_PR_NUMBER" "$SOURCE_COMMIT"
           printf 'Approved release reference: %s\n' "$RELEASE_REFERENCE"
 
+          main_compare="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$SOURCE_COMMIT...main")"
+          jq -e '.status == "ahead" or .status == "identical"' <<< "$main_compare" > /dev/null
+          echo "Verified the exact approved release commit remains reachable from current main."
+
       - name: Checkout exact approved production commit
         uses: actions/checkout@v7
         with:

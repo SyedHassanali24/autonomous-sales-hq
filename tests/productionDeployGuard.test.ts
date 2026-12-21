@@ -43,6 +43,12 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain("if [ -z \"$(printf '%s' \"$RELEASE_REFERENCE\" | tr -d '[:space:]')\" ] || [ \"${#RELEASE_REFERENCE}\" -gt 200 ]; then");
     expect(deployWorkflow).toContain('A non-empty release reference of at most 200 characters is required.');
   });
+  it('requires the approved release commit to remain reachable from current main', () => {
+    expect(deployWorkflow).toContain('/compare/$SOURCE_COMMIT...main');
+    expect(deployWorkflow).toContain('.status == "ahead" or .status == "identical"');
+    expect(deployWorkflow).toContain('Verified the exact approved release commit remains reachable from current main.');
+  });
+
   it('checks out and verifies the exact approved production commit before building', () => {
     expect(deployWorkflow).toContain('ref: ${{ inputs.source_commit }}');
     expect(deployWorkflow).toContain('git rev-parse HEAD');
