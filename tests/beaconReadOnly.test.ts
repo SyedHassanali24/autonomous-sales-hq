@@ -15,7 +15,7 @@ function routeBlock(start: string, end: string): string {
 describe('BEACON read-only workspace report', () => {
   const reportRoute = routeBlock(
     "api.get('/agents/beacon/report'",
-    "api.get('/agents'",
+    "api.get('/agents/orbit/report'",
   );
 
   it('restricts the report to authenticated Owner/Admin roles and delegates only to the read-only report builder', () => {
