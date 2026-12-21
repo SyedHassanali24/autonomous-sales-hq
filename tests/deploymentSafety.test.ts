@@ -66,8 +66,11 @@ describe('deployment workflow safety gates', () => {
     expect(previewWorkflow).toContain('triggers: isPreview ? [] : [triggers.scheduled');
   });
 
-  it('uses only the named isolated Preview deployment command and never applies migrations', () => {
-    expect(previewWorkflow).toContain('npx cf previews deploy --preview-name harbour-table-demo');
+  it('dry-runs the named isolated Preview command before uploading and never applies migrations', () => {
+    const dryRun = previewWorkflow.indexOf('npx cf previews deploy --preview-name harbour-table-demo --dry-run');
+    const deploy = previewWorkflow.indexOf('npx cf previews deploy --preview-name harbour-table-demo >');
+    expect(dryRun).toBeGreaterThan(-1);
+    expect(deploy).toBeGreaterThan(dryRun);
     expect(previewWorkflow).not.toMatch(/wrangler\s+d1\s+migrations\s+apply|migrations\/.*\.sql/i);
   });
 });

@@ -202,6 +202,9 @@ jobs:
       - name: Build Cloudflare output
         run: npm run build
 
+      - name: Dry-run isolated Worker Preview deployment
+        run: npx cf previews deploy --preview-name harbour-table-demo --dry-run
+
       - name: Deploy isolated Worker Preview only
         id: deploy
         env:
