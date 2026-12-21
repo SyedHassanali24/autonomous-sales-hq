@@ -1,6 +1,7 @@
 import { createTestServer } from '@cloudflare/test-server';
 import { bindings } from 'cf/config';
 import salesWorker from '../src/worker/index';
+import { createContactFingerprint } from '../src/shared/contactFingerprint';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const server = createTestServer({
@@ -289,6 +290,58 @@ describe('Worker scheduled() role-aware task execution integration', () => {
     expect(status).toEqual({
       queued:0,running:0,succeeded:10,running_runs:0,succeeded_runs:10,
     });
+  });
+
+  it('excludes an opted-out channel from the real scheduled ECHO digest while retaining an unsuppressed request', async () => {
+    await db.prepare("UPDATE tasks SET status='cancelled' WHERE id IN ('execute-orbit','execute-beacon')").run();
+    await db.batch([
+      db.prepare("UPDATE agents SET enabled=1,status='dry_run',schedule_json='{}' WHERE id='agent-echo'"),
+      db.prepare("INSERT INTO agency_profile(id,display_name,legal_name,identity_verified) VALUES (1,'Test Sales Studio','Test Sales Studio LLC',1) ON CONFLICT(id) DO UPDATE SET display_name='Test Sales Studio',legal_name='Test Sales Studio LLC',identity_verified=1"),
+      db.prepare("INSERT INTO businesses(id,name,normalized_name,industry) VALUES ('echo-suppressed-business','Suppressed Business','suppressed business','services')"),
+      db.prepare("INSERT INTO businesses(id,name,normalized_name,industry) VALUES ('echo-allowed-business','Allowed Business','allowed business','services')"),
+      db.prepare("INSERT INTO contacts(id,business_id,display_name,business_email) VALUES ('echo-suppressed-contact','echo-suppressed-business','Opted Out Contact','opted-out@example.test')"),
+      db.prepare("INSERT INTO contacts(id,business_id,display_name,business_email) VALUES ('echo-allowed-contact','echo-allowed-business','Allowed Contact','allowed@example.test')"),
+      db.prepare("INSERT INTO conversations(id,business_id,contact_id,channel,status,language) VALUES ('echo-suppressed-conversation','echo-suppressed-business','echo-suppressed-contact','email','open','en')"),
+      db.prepare("INSERT INTO conversations(id,business_id,contact_id,channel,status,language) VALUES ('echo-allowed-conversation','echo-allowed-business','echo-allowed-contact','email','open','en')"),
+      db.prepare("INSERT INTO messages(id,conversation_id,direction,body,approval_status) VALUES ('echo-suppressed-message','echo-suppressed-conversation','inbound','Please send the outline by email.','not_applicable')"),
+      db.prepare("INSERT INTO messages(id,conversation_id,direction,body,approval_status) VALUES ('echo-allowed-message','echo-allowed-conversation','inbound','Please share the service details.','not_applicable')"),
+      db.prepare("INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('echo-suppressed-permission','echo-suppressed-contact','email','customer_requested_service_response','owner-verified-opt-out-test-reference','granted')"),
+      db.prepare("INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('echo-allowed-permission','echo-allowed-contact','email','customer_requested_service_response','owner-verified-allowed-test-reference','granted')"),
+    ]);
+    const suppressedFingerprint=await createContactFingerprint({channel:'email',email:'opted-out@example.test'});
+    expect(suppressedFingerprint).toMatch(/^[0-9a-f]{64}$/);
+    await db.prepare(
+      "INSERT INTO suppression_list(id,contact_fingerprint,channel,reason) VALUES ('echo-suppressed-entry',?,'email','customer_opt_out')",
+    ).bind(suppressedFingerprint!).run();
+    await db.prepare(
+      "INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('execute-echo-suppression','agent-echo','echo_draft_digest','queued',1,'{}','execute-echo-suppression-idempotency','2026-12-19T11:00:00.000Z',3)",
+    ).run();
+
+    await invokeScheduler('2026-12-19T12:00:00.000Z');
+
+    const task=await db.prepare(
+      "SELECT status,output_json FROM tasks WHERE id='execute-echo-suppression'",
+    ).first<{status:string;output_json:string|null}>();
+    expect(task?.status).toBe('succeeded');
+    const digest=JSON.parse(task?.output_json||'{}') as {
+      total:number;suppressed_count:number;drafts:Array<{message_id:string;draft:{body:string}}>;
+      ai_calls:number;outbound_messages:number;
+    };
+    expect(digest.total).toBe(1);
+    expect(digest.suppressed_count).toBe(1);
+    expect(digest.drafts).toHaveLength(1);
+    expect(digest.drafts[0].message_id).toBe('echo-allowed-message');
+    expect(digest.drafts[0].draft.body).toContain('Please share the service details.');
+    expect(JSON.stringify(digest)).not.toContain('Please send the outline by email.');
+    expect(digest.ai_calls).toBe(0);
+    expect(digest.outbound_messages).toBe(0);
+    const outbound=await db.prepare("SELECT COUNT(*) AS total FROM messages WHERE direction='outbound'")
+      .first<{total:number}>();
+    expect(outbound?.total).toBe(0);
+    const runs=await db.prepare(
+      "SELECT status FROM agent_runs WHERE task_id='execute-echo-suppression'",
+    ).first<{status:string}>();
+    expect(runs?.status).toBe('succeeded');
   });
 
   it('fails closed on self-dependencies, circular prerequisites and dependency lists over ten entries', async () => {

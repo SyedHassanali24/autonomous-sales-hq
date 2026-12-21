@@ -29,7 +29,8 @@ describe('ECHO permission-gated internal draft digest', () => {
 
   it('checks the workspace suppression list and withholds suppressed or un-fingerprintable candidates', () => {
     expect(loader).toContain('createContactFingerprint(');
-    expect(loader).toContain('SELECT contact_fingerprint,channel FROM suppression_list');
+    expect(loader).toContain('SELECT id FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1');
+    expect(loader).not.toContain('SELECT contact_fingerprint,channel FROM suppression_list');
     expect(loader).toContain('suppressedCount');
     expect(loader).toContain('suppressed_count:suppressedCount');
   });

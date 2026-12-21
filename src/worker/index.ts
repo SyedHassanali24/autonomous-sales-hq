@@ -2119,11 +2119,13 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
       contact_id:message.contact_id,
     }),
   })));
-  const suppressionRows=await db.prepare(
-    'SELECT contact_fingerprint,channel FROM suppression_list',
-  ).all<{contact_fingerprint:string;channel:string}>();
-  const suppressedKeys=new Set((suppressionRows.results||[]).map(row=>row.channel+':'+row.contact_fingerprint));
-  const allowed=fingerprinted.filter(item=>item.fingerprint && !suppressedKeys.has(item.message.permission_channel+':'+item.fingerprint));
+  // The digest is capped at ten candidates; probe the indexed unique channel/fingerprint
+  // key per candidate rather than loading the entire workspace suppression table.
+  const suppressionMatches=await Promise.all(fingerprinted.map(({message,fingerprint})=>fingerprint
+    ? db.prepare('SELECT id FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1')
+        .bind(fingerprint,message.permission_channel).first<{id:string}>()
+    : Promise.resolve(null)));
+  const allowed=fingerprinted.filter((item,index)=>item.fingerprint && !suppressionMatches[index]);
   const suppressedCount=candidates.length-allowed.length;
   const drafts=allowed.map(({message})=>({
     message_id:message.message_id,
