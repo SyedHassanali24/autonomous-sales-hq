@@ -69,7 +69,7 @@ The pending safety change in PR #33 is designed to replace the current push-trig
 - Only `workflow_dispatch` on `main`; no push or pull-request deployment trigger.
 - Dispatch and re-runs must be initiated by the repository owner account `SyedHassanali24`.
 - Both explicit inputs `owner_approved` and `production_schema_verified` must be true; both default to false.
-- The workflow validates the merged PR number and exact 40-character merge commit SHA, then checks out that exact commit.
+- The workflow validates the merged PR number and exact 40-character merge commit SHA, confirms that commit is still an ancestor of current `main`, then checks out that exact commit.
 - Before deployment it runs the locked dependency audit, type check, tests, build, and read-only Production D1 ledger/schema checks. The D1 checks must report zero rows written.
 - It performs a Cloudflare dry run before deploying, then reads back the Worker settings and verifies the Production D1, Access audience, environment and rate-limit bindings.
 

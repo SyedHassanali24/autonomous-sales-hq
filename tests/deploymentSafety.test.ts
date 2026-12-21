@@ -11,6 +11,12 @@ describe('deployment workflow safety gates', () => {
     expect(productionWorkflow).not.toMatch(/^\s*pull_request:/m);
   });
 
+  it('requires the approved merged release commit to remain an ancestor of current main', () => {
+    expect(productionWorkflow).toContain('/compare/$SOURCE_COMMIT...main');
+    expect(productionWorkflow).toContain('.status == "ahead" or .status == "identical"');
+    expect(productionWorkflow).toContain('Verified the exact approved release commit remains reachable from current main.');
+  });
+
   it('requires the owner identity and both explicit Production attestations', () => {
     expect(productionWorkflow).toContain("github.ref == 'refs/heads/main'");
     expect(productionWorkflow).toContain("github.actor == 'SyedHassanali24'");
