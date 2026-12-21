@@ -2326,7 +2326,7 @@ async function loadPulseReport(db:D1Database, now:Date) {
     `WITH latest_discovery AS (
       SELECT d.id AS discovery_record_id,d.business_id,b.name AS business_name,
         d.interaction_date,d.next_step,d.follow_up_on,
-        ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC) AS row_num
+        ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC,d.id DESC) AS row_num
       FROM discovery_records d
       JOIN businesses b ON b.id=d.business_id
     )
