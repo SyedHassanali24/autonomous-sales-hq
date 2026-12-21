@@ -205,6 +205,27 @@ jobs:
       - name: Dry-run isolated Worker Preview deployment
         run: npx cf previews deploy --preview-name harbour-table-demo --dry-run
 
+      - name: Recheck exact PR #30 head immediately before Preview upload
+        env:
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pr_json="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/30")"
+          jq -e --arg commit "$SOURCE_COMMIT" '
+            .state == "open" and
+            .merged == false and
+            .base.ref == "main" and
+            .head.ref == "integration/sales-hq-owner-review-candidate" and
+            .head.sha == $commit and
+            (.head.repo.full_name // "") == .base.repo.full_name
+          ' <<< "$pr_json" > /dev/null
+          echo "PR #30 still points to the exact approved open candidate; proceeding with the Preview upload."
+
       - name: Deploy isolated Worker Preview only
         id: deploy
         env:

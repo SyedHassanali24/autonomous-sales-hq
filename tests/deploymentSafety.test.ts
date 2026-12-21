@@ -70,11 +70,16 @@ describe('deployment workflow safety gates', () => {
     expect(previewWorkflow).toContain('triggers: isPreview ? [] : [triggers.scheduled');
   });
 
-  it('dry-runs the named isolated Preview command before uploading and never applies migrations', () => {
+  it('dry-runs Preview, rechecks exact PR #30 head, then uploads the isolated Preview', () => {
     const dryRun = previewWorkflow.indexOf('npx cf previews deploy --preview-name harbour-table-demo --dry-run');
+    const finalCheck = previewWorkflow.indexOf('Recheck exact PR #30 head immediately before Preview upload');
     const deploy = previewWorkflow.indexOf('npx cf previews deploy --preview-name harbour-table-demo >');
     expect(dryRun).toBeGreaterThan(-1);
-    expect(deploy).toBeGreaterThan(dryRun);
+    expect(finalCheck).toBeGreaterThan(dryRun);
+    expect(deploy).toBeGreaterThan(finalCheck);
+    const recheck = previewWorkflow.slice(finalCheck,deploy);
+    expect(recheck).toContain('/pulls/30');
+    expect(recheck).toContain('.head.sha == $commit');
     expect(previewWorkflow).not.toMatch(/wrangler\s+d1\s+migrations\s+apply|migrations\/.*\.sql/i);
   });
 });
