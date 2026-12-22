@@ -28,6 +28,8 @@ describe('deployment workflow safety gates', () => {
     expect(productionWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
     expect(productionWorkflow).toContain('inputs.owner_approved == true');
     expect(productionWorkflow).toContain('inputs.production_schema_verified == true');
+    expect(productionWorkflow).toContain('inputs.production_migration_0010_applied == true');
+    expect(productionWorkflow).toContain('inputs.production_migration_0011_applied == true');
     expect(productionWorkflow).toContain('release_reference:');
   });
 

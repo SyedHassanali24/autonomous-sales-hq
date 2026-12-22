@@ -15,8 +15,10 @@ describe('production deployment workflow safety', () => {
     expect(dispatchBlock).toMatch(/release_pr_number:[\s\S]*?required:\s*true[\s\S]*?type:\s*number/);
     expect(dispatchBlock).toMatch(/source_commit:[\s\S]*?required:\s*true[\s\S]*?type:\s*string/);
     expect(dispatchBlock).toMatch(/owner_approved:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
+    expect(dispatchBlock).toMatch(/production_migration_0010_applied:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
+    expect(dispatchBlock).toMatch(/production_migration_0011_applied:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
     expect(dispatchBlock).toMatch(/production_schema_verified:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
-    expect(deployWorkflow).toContain("if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.owner_approved == true && inputs.production_schema_verified == true");
+    expect(deployWorkflow).toContain("if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.owner_approved == true && inputs.production_migration_0010_applied == true && inputs.production_migration_0011_applied == true && inputs.production_schema_verified == true");
   });
 
   it('restricts release dispatches and re-runs to the repository owner account', () => {
@@ -75,6 +77,7 @@ describe('production deployment workflow safety', () => {
       '0008_discovery_records',
       '0009_owner_reviewed_proposals',
       '0010_proposal_tax_evidence',
+      '0011_scout_overpass_adapter',
     ]) {
       expect(deployWorkflow).toContain(migration);
     }
@@ -82,11 +85,19 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain('tax_evidence_ref');
     expect(deployWorkflow).toContain('type == "TEXT"');
     expect(deployWorkflow).toContain('not_null == 1');
+    expect(deployWorkflow).toContain('source_columns_sql');
+    expect(deployWorkflow).toContain('scout_tables_sql');
+    expect(deployWorkflow).toContain('scout_columns_sql');
+    expect(deployWorkflow).toContain('scout_indexes_sql');
+    expect(deployWorkflow).toContain('run_columns:13,run_required:13');
+    expect(deployWorkflow).toContain('candidate_columns:24,candidate_required:24');
+    expect(deployWorkflow).toContain('usage_columns:5,usage_required:5');
+    expect(deployWorkflow).toContain('all 42 required SCOUT table columns');
     expect(deployWorkflow).toContain("default_value == \"''\"");
     expect(deployWorkflow.indexOf('Read-only verify Production D1')).toBeLessThan(
       deployWorkflow.indexOf('Validate deployment (dry run)'),
     );
-    expect(deployWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(2);
+    expect(deployWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(6);
     expect(deployWorkflow).toContain('ledger_sql="SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id"');
     expect(deployWorkflow).toContain('column_sql="SELECT name, type,');
     expect(deployWorkflow).not.toMatch(/(?:INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+TABLE)/i);
