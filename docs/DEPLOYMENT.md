@@ -2,7 +2,7 @@
 
 > **Current verified release state — 22 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is open, Draft, unmerged and mergeable. Current exact PR head: `30b5d6e711be8d34b5f7faaf0a4f21d7c286b005` (129 changed files).
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is open, Draft, unmerged and mergeable. Current exact PR head: `b72b5831527651a0b00249c8da4ad7141c55fba1` (129 changed files; exact-head CI #1118 is running after this documentation-only refresh).
 > - Application-code commit `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed exact-head CI #1116: **76/76 test files, 529/529 tests**, zero high/critical dependency vulnerabilities, Worker/TypeScript type generation, Cloudflare build and D1 integration tests all passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976)).
 > - The later documentation-only PR head `30b5d6e711be8d34b5f7faaf0a4f21d7c286b005` also passed exact-head CI #1117 with the same 76/76 files and 529/529 tests ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50984166459)). CI validates code and build; it does not prove a deployment or commercial readiness.
 > - Both `.github/workflows/preview-harbour-table.yml` and `.github/workflows/deploy.yml` are present on `main`. They are manual-only and owner-gated. Production deploy has no routine `push` trigger.
@@ -19,7 +19,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | D1 schema is 0001–0010. Existing Worker deployment #5 is stale demo code, not PR #30. |
-| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | CI passed before this docs refresh; exact-head CI must pass again. Not deployed to Preview. |
+| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Application code passed CI #1116; prior docs head passed #1117. Current docs-only head `b72b5831527651a0b00249c8da4ad7141c55fba1` is awaiting exact-head CI #1118. Not deployed to Preview. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
