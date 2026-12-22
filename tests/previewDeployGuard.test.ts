@@ -90,11 +90,20 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewConfig).toContain('ACCESS_AUDIENCE: bindings.text(isPreview ? PREVIEW_ACCESS_AUDIENCE : PRODUCTION_ACCESS_AUDIENCE)');
   });
 
-  it('requires Cloudflare to confirm the exact deployed Preview identity before accepting health results', () => {
+  it('verifies workflow provenance separately from the exact checked-out Preview source', () => {
+    expect(previewWorkflow).toContain('WORKFLOW_COMMIT: ${{ github.sha }}');
+    expect(previewWorkflow).toContain('SOURCE_SHORT_SHA: ${{ steps.source.outputs.source_short_sha }}');
+    expect(previewWorkflow).toContain('SOURCE_MESSAGE: ${{ steps.source.outputs.source_message }}');
+    expect(previewWorkflow).toContain('.result.annotations["workers/commit_sha"] == $workflow_commit');
+    expect(previewWorkflow).toContain('.result.annotations["workers/tag"] == $source_tag');
+    expect(previewWorkflow).toContain('.result.annotations["workers/message"] == $source_message');
+  });
+
+  it('requires Cloudflare to confirm the exact deployed Preview identity and isolated bindings before accepting health results', () => {
     expect(previewWorkflow).toContain('workers/workers/autonomous-sales-hq/previews/$PREVIEW_ID/deployments/$DEPLOYMENT_ID');
-    expect(previewWorkflow).toContain('.result.annotations["workers/commit_sha"] == $commit');
     expect(previewWorkflow).toContain('(.result.env.DB.database_id // .result.env.DB.id) == $d1');
     expect(previewWorkflow).toContain('.result.env.DB.type == "d1"');
+    expect(previewWorkflow).toContain('.result.env.APP_ENV.text == "preview"');
     expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.type == "plain_text"');
     expect(previewWorkflow).toContain('.result.env.ACCESS_AUDIENCE.text == $audience');
     expect(previewWorkflow).toContain('((.result.urls // []) | index($deployment_url)) != null');
