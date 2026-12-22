@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { parseBusinessCsv } from '../shared/csv';
+import { validateProposalInput } from '../shared/proposals';
 import { buildFieldVisitCard, selectLatestFieldVisitInspection } from '../shared/fieldVisitCard';
 import { formatKarachiDateTimeLocal, parseKarachiDateTimeLocal } from '../shared/karachiDateTime';
 import { canViewDemoLab } from '../shared/roleAccess';
@@ -868,19 +869,25 @@ export default function App() {
   async function saveProposal(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(member?.role!=='owner') return;
+    const candidate={
+      discovery_record_id:proposalForm.discovery_record_id,
+      service_package_id:proposalForm.service_package_id,
+      proposal_title:proposalForm.proposal_title,
+      valid_until:proposalForm.valid_until,
+      payment_terms:proposalForm.payment_terms,
+      tax_treatment_note:proposalForm.tax_treatment_note,
+      scope_items:proposalForm.scope_items.split('\\n').map(item=>item.trim()).filter(Boolean),
+      exclusions:proposalForm.exclusions.split('\\n').map(item=>item.trim()).filter(Boolean),
+      assumptions:proposalForm.assumptions.split('\\n').map(item=>item.trim()).filter(Boolean),
+    };
+    const validated=validateProposalInput(candidate);
+    if(!validated) {
+      setError('Check the proposal title, request, active package, expiry date, payment terms, and list limits (20 scope, 30 exclusions, 20 assumptions; 2–240 characters per item).');
+      return;
+    }
     setLoading(true); setError(''); setSuccess('');
     try {
-      await api('/proposals',{method:'POST',body:JSON.stringify({
-        discovery_record_id:proposalForm.discovery_record_id,
-        service_package_id:proposalForm.service_package_id,
-        proposal_title:proposalForm.proposal_title,
-        valid_until:proposalForm.valid_until,
-        payment_terms:proposalForm.payment_terms,
-        tax_treatment_note:proposalForm.tax_treatment_note,
-        scope_items:proposalForm.scope_items.split('\n').map(item=>item.trim()).filter(Boolean),
-        exclusions:proposalForm.exclusions.split('\n').map(item=>item.trim()).filter(Boolean),
-        assumptions:proposalForm.assumptions.split('\n').map(item=>item.trim()).filter(Boolean),
-      })});
+      await api('/proposals',{method:'POST',body:JSON.stringify(validated)});
       setProposalForm(newProposalForm());
       setSuccess('Internal proposal draft saved. It has not been approved or sent to the customer.');
       await refreshWorkspace();
@@ -1564,10 +1571,10 @@ export default function App() {
               <label>Customer request<select required value={proposalForm.discovery_record_id} onChange={e=>setProposalForm({...proposalForm,discovery_record_id:e.target.value,proposal_title:''})}><option value="">Select confirmed request</option>{proposalRequests.map(item=><option key={item.discovery_record_id} value={item.discovery_record_id}>{item.business_name} · {item.interaction_date}</option>)}</select></label>
               <label>Active service package<select required value={proposalForm.service_package_id} onChange={e=>selectProposalPackage(e.target.value)}><option value="">Select active package</option>{proposalPackages.map(item=><option key={item.service_package_id} value={item.service_package_id}>{item.service_name} · {item.name} · {item.currency} {(item.price_minor/100).toLocaleString()}</option>)}</select></label>
               <label>Proposal title<input required minLength={3} maxLength={160} value={proposalForm.proposal_title} onChange={e=>setProposalForm({...proposalForm,proposal_title:e.target.value})}/></label>
-              <div className="form-row"><label>Valid until (optional)<input type="date" value={proposalForm.valid_until} onChange={e=>setProposalForm({...proposalForm,valid_until:e.target.value})}/></label><label>Payment terms<input required minLength={8} maxLength={500} value={proposalForm.payment_terms} onChange={e=>setProposalForm({...proposalForm,payment_terms:e.target.value})} placeholder="Write only owner-confirmed terms"/></label></div>
-              <label>Included deliverables <textarea required rows={4} value={proposalForm.scope_items} onChange={e=>setProposalForm({...proposalForm,scope_items:e.target.value})} placeholder="One scope item per line"/></label>
-              <label>Exclusions <textarea required rows={3} value={proposalForm.exclusions} onChange={e=>setProposalForm({...proposalForm,exclusions:e.target.value})} placeholder="One exclusion per line"/></label>
-              <label>Assumptions <textarea rows={3} value={proposalForm.assumptions} onChange={e=>setProposalForm({...proposalForm,assumptions:e.target.value})} placeholder="Client-supplied content, revision assumptions, access etc."/></label>
+              <div className="form-row"><label>Valid until (optional)<input type="date" min={karachiToday()} value={proposalForm.valid_until} onChange={e=>setProposalForm({...proposalForm,valid_until:e.target.value})}/></label><label>Payment terms<input required minLength={8} maxLength={500} value={proposalForm.payment_terms} onChange={e=>setProposalForm({...proposalForm,payment_terms:e.target.value})} placeholder="Write only owner-confirmed terms"/></label></div>
+              <label>Included deliverables (up to 20 items, 2–240 characters each)<textarea required rows={4} maxLength={4819} value={proposalForm.scope_items} onChange={e=>setProposalForm({...proposalForm,scope_items:e.target.value})} placeholder="One scope item per line"/></label>
+              <label>Exclusions (up to 30 items, 2–240 characters each)<textarea required rows={3} maxLength={7229} value={proposalForm.exclusions} onChange={e=>setProposalForm({...proposalForm,exclusions:e.target.value})} placeholder="One exclusion per line"/></label>
+              <label>Assumptions (up to 20 items, 2–240 characters each)<textarea rows={3} maxLength={4819} value={proposalForm.assumptions} onChange={e=>setProposalForm({...proposalForm,assumptions:e.target.value})} placeholder="Client-supplied content, revision assumptions, access etc."/></label>
               <label>Tax treatment note <textarea required minLength={8} maxLength={500} rows={2} value={proposalForm.tax_treatment_note} onChange={e=>setProposalForm({...proposalForm,tax_treatment_note:e.target.value})}/></label>
               <p className="form-hint">The proposal price is copied from the active package. No tax rate is guessed or automatically added. Owner approval is still required, and approval is internal only.</p>
               <button className="primary-button" disabled={loading||!proposalForm.discovery_record_id||!proposalForm.service_package_id}>Save internal proposal draft</button>
