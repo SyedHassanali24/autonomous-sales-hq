@@ -3,6 +3,7 @@ import { normalizeCredentialFreeHttpsUrl, validateSourceApproval } from '../shar
 import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete, isValidPaymentEvidenceReference } from '../shared/saleVerification';
 import { karachiDateOnly } from '../shared/karachiDateTime';
 import { validateDiscoveryInput } from '../shared/discovery';
+import { validateFieldVisitInput } from '../shared/fieldVisitLog';
 import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxReview } from '../shared/proposals';
 import { validateAgencyIdentityAttestation } from '../shared/agencyIdentity';
 import { validateInitialPipelineStage, validateManualPipelineTransition } from '../shared/pipeline';
@@ -999,7 +1000,7 @@ api.get('/crm/businesses/:id', async (c) => {
   const id = c.req.param('id');
   const business = await c.env.DB.prepare('SELECT * FROM businesses WHERE id=?').bind(id).first();
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
-  const [contacts,sources,events,score,permissions,deals,discoveries] = await Promise.all([
+  const [contacts,sources,events,score,permissions,deals,discoveries,fieldVisitEvents] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM contacts WHERE business_id=? ORDER BY rowid').bind(id).all(),
     c.env.DB.prepare("SELECT s.*,(SELECT json_extract(le.payload_json,'$.review_note') FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS review_note,(SELECT le.actor_id FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS reviewed_by_member_id,(SELECT le.created_at FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS reviewed_at,(SELECT le.payload_json FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='lens_website_inspection' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS latest_lens_inspection_json,(SELECT le.payload_json FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='lens_internal_review_brief_created' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS latest_lens_review_brief_json FROM sources s WHERE s.business_id=? ORDER BY s.captured_at DESC").bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_events WHERE business_id=? ORDER BY created_at DESC LIMIT 50').bind(id).all(),
@@ -1007,7 +1008,26 @@ api.get('/crm/businesses/:id', async (c) => {
     c.env.DB.prepare('SELECT cp.id,cp.contact_id,cp.channel,cp.purpose,cp.status,cp.evidence_ref,cp.captured_at,cp.expires_at,cp.revoked_at FROM contact_permissions cp JOIN contacts ct ON ct.id=cp.contact_id WHERE ct.business_id=? ORDER BY cp.captured_at DESC').bind(id).all(),
     c.env.DB.prepare('SELECT id,business_id,proposal_id,status,value_minor,currency,paid_at,customer_acceptance_ref,payment_evidence_ref,verification_status,verified_by_member_id,verified_at,created_at FROM deals WHERE business_id=? ORDER BY created_at DESC').bind(id).all(),
     c.env.DB.prepare('SELECT id,interaction_date,interaction_type,decision_maker_status,interest_level,existing_digital_setup,confirmed_need,requested_scope,timeline,budget_context,proposal_requested,proposal_request_evidence,next_step,follow_up_on,created_at FROM discovery_records WHERE business_id=? ORDER BY interaction_date DESC,created_at DESC LIMIT 50').bind(id).all(),
+    c.env.DB.prepare("SELECT id,payload_json,created_at FROM lead_events WHERE business_id=? AND event_type='field_visit_recorded' ORDER BY created_at DESC LIMIT 30").bind(id).all(),
   ]);
+  const fieldVisits = (fieldVisitEvents.results || []).flatMap((item) => {
+    const event = item as Record<string, unknown>;
+    try {
+      const payload = JSON.parse(String(event.payload_json)) as Record<string, unknown>;
+      if (typeof payload.field_visit_id !== 'string' || typeof payload.visit_date !== 'string' ||
+          typeof payload.outcome !== 'string' || typeof payload.notes !== 'string' || typeof payload.next_step !== 'string') return [];
+      return [{
+        id:payload.field_visit_id,
+        visit_date:payload.visit_date,
+        outcome:payload.outcome,
+        notes:payload.notes,
+        next_step:payload.next_step,
+        created_at:String(event.created_at || ''),
+      }];
+    } catch {
+      return [];
+    }
+  });
   const role = actor.role;
   const permissionRows = (permissions.results || []).map((item) => {
     if (role === 'owner') return item;
@@ -1021,7 +1041,7 @@ api.get('/crm/businesses/:id', async (c) => {
   return c.json({
     business, contacts:contacts.results || [], sources:sources.results || [],
     events:(events.results || []).map((item) => { const event=item as Record<string,unknown>; return {id:event.id,event_type:event.event_type,created_at:event.created_at}; }),
-    permissions:permissionRows, deals:dealRows, discoveries:discoveries.results || [], latest_score:score || null,
+    permissions:permissionRows, deals:dealRows, discoveries:discoveries.results || [], field_visits:fieldVisits, latest_score:score || null,
   });
 });
 
@@ -1041,6 +1061,49 @@ api.get('/agents/pulse/reminders', async (c) => {
   if (!permits(c.get('member'), ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const report=await loadPulseReport(c.env.DB,new Date());
   return c.json({report});
+});
+
+api.post('/crm/businesses/:id/field-visits', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const businessId = c.req.param('id');
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
+  const input = validateFieldVisitInput(body);
+  if (!input) return c.json({
+    error: 'INVALID_FIELD_VISIT',
+    message: 'Check the visit date, outcome, short factual note and next step.',
+  }, 400);
+
+  const id = crypto.randomUUID();
+  const payload = {
+    field_visit_id:id,
+    visit_date:input.visit_date,
+    outcome:input.outcome,
+    notes:input.notes,
+    next_step:input.next_step,
+  };
+  const writes = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,id,'member',?,'field_visit_recorded',? FROM businesses WHERE id=?",
+    ).bind(crypto.randomUUID(),actor.id,JSON.stringify(payload),businessId),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
+    ).bind(crypto.randomUUID(),actor.id,'field_visit_recorded','business',businessId,JSON.stringify({
+      visit_date:input.visit_date,outcome:input.outcome,
+    })),
+  ]);
+  if ((writes[0]?.meta?.changes ?? 0) === 0) return c.json({error:'BUSINESS_NOT_FOUND'},404);
+  if ((writes[1]?.meta?.changes ?? 0) === 0) return c.json({error:'FIELD_VISIT_AUDIT_FAILED'},500);
+  return c.json({
+    id,
+    business_id:businessId,
+    visit_logged:true,
+    contact_permission_changed:false,
+    customer_contacted:false,
+    discovery_created:false,
+    proposal_created:false,
+  },201);
 });
 
 api.post('/crm/businesses/:id/discoveries', async (c) => {
