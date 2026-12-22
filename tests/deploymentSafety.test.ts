@@ -107,14 +107,21 @@ describe('Production database release preflight', () => {
 });
 
 describe('Preview database release preflight', () => {
-  it('requires the exact Preview D1 ledger and proposal evidence column using zero-write queries', () => {
+  it('requires the exact Preview D1 ledger, tax evidence and complete SCOUT schema using zero-write queries', () => {
     expect(previewWorkflow).toContain('5498bec6-1d49-4ce7-89c5-f61761670ad2');
     expect(previewWorkflow).toContain("SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id");
     expect(previewWorkflow).toContain('"migration_id":"0010_proposal_tax_evidence"');
     expect(previewWorkflow).toContain('"checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"');
+    expect(previewWorkflow).toContain('"migration_id":"0011_scout_overpass_adapter"');
+    expect(previewWorkflow).toContain('"checksum":"1a174c660442a9e1d306ff9499dc38cce0fc45c5"');
     expect(previewWorkflow).toContain("name = 'tax_evidence_ref'");
+    expect(previewWorkflow).toContain('source_columns_sql');
+    expect(previewWorkflow).toContain('scout_tables_sql');
+    expect(previewWorkflow).toContain('scout_columns_sql');
+    expect(previewWorkflow).toContain('scout_indexes_sql');
+    expect(previewWorkflow).toContain('all 42 required SCOUT table columns');
     expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
-    expect(previewWorkflow).toContain('Preview D1 ledger 0001–0010');
+    expect(previewWorkflow).toContain('Preview D1 ledger 0001–0011');
   });
 
   it('requires the Preview ledger and schema check before the isolated Worker deploy command', () => {
@@ -134,6 +141,10 @@ describe('Preview D1 preflight diagnostics', () => {
     expect(previewWorkflow).toContain('Response: $detail');
     expect(previewWorkflow).toContain('query_preview_d1 "$ledger_sql"');
     expect(previewWorkflow).toContain('query_preview_d1 "$column_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$source_columns_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$scout_tables_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$scout_columns_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$scout_indexes_sql"');
     const preflightStart = previewWorkflow.indexOf('Read-only verify Preview D1 migration ledger and required column');
     const preflightEnd = previewWorkflow.indexOf('Verify Preview-only build configuration', preflightStart);
     const preflight = previewWorkflow.slice(preflightStart, preflightEnd);
