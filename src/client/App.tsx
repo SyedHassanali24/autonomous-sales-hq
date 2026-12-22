@@ -140,6 +140,21 @@ function lensEvidenceSummary(report:LensWebsiteInspection):string {
   return ('Owner-review draft from one public page: '+facts.join('; ')).slice(0,1900);
 }
 
+function hasApprovedLensRegistryMatch(source:BusinessSource, registrySources:RegistrySource[]):boolean {
+  try {
+    const target=new URL(source.source_url);
+    return registrySources.some(item=>{
+      if(item.source_type!=='official_website'||item.access_method!=='manual_research'||item.status!=='approved'||
+        item.automation_allowed!==0||!item.terms_url||item.url_validation_error) return false;
+      const base=new URL(item.base_url);
+      if(target.protocol!=='https:'||base.protocol!=='https:'||target.username||target.password||base.username||base.password) return false;
+      if((target.port&&target.port!=='443')||(base.port&&base.port!=='443')||target.hostname!==base.hostname) return false;
+      const basePath=base.pathname.replace(/\\/+$/,'');
+      return !basePath||basePath==='/'||target.pathname===basePath||target.pathname.startsWith(basePath+'/');
+    });
+  } catch { return false; }
+}
+
 function safeWakeTime(scheduleJson:string):string {
   try { const value=JSON.parse(scheduleJson||'{}') as {wake_time?:string}; return value.wake_time||'09:00'; } catch { return '09:00'; }
 }
@@ -1558,7 +1573,7 @@ export default function App() {
               </div>}
               {s.review_note&&<small>Owner review: {s.review_note}</small>}{s.reviewed_at&&<small>Reviewed {new Date(s.reviewed_at).toLocaleString()}</small>}
               {member?.role==='owner'&&<div className="source-review-controls">
-                {s.collection_method==='permitted_public_page'&&s.status!=='rejected'&&<button type="button" className="secondary-button" disabled={loading} onClick={()=>void inspectBusinessSource(s.id)}>Inspect one public page</button>}
+                {s.collection_method==='permitted_public_page'&&s.status!=='rejected'&&<><button type="button" className="secondary-button" disabled={loading||!hasApprovedLensRegistryMatch(s,registrySources)} onClick={()=>void inspectBusinessSource(s.id)}>Inspect one public page</button>{!hasApprovedLensRegistryMatch(s,registrySources)&&<small>Approve this exact HTTPS host in Source Registry as an official website with manual research access, a Terms URL and automation OFF before inspection.</small>}</>}
                 <label>Evidence summary to verify<textarea rows={2} maxLength={2000} value={sourceEvidenceDrafts[s.id]??s.evidence_summary??''} onChange={e=>setSourceEvidenceDrafts({...sourceEvidenceDrafts,[s.id]:e.target.value})} placeholder="Record the specific observable fact supported by this page."/></label>
                 <label>Owner review note<textarea rows={2} value={sourceReviewNotes[s.id]||''} onChange={e=>setSourceReviewNotes({...sourceReviewNotes,[s.id]:e.target.value})} placeholder="What did you check and what does the evidence support?"/></label>
                 <div className="button-row"><button type="button" className="secondary-button" disabled={loading||s.status==='verified'} onClick={()=>void reviewSource(s.id,'verified')}>Mark verified</button><button type="button" className="text-button" disabled={loading||s.status==='rejected'} onClick={()=>void reviewSource(s.id,'rejected')}>Reject source</button></div>
