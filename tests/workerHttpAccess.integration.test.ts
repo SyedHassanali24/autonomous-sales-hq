@@ -2712,6 +2712,41 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(missingProposalEvidence.status).toBe(400);
     expect(await missingProposalEvidence.json()).toMatchObject({ error: 'INVALID_DISCOVERY_RECORD' });
 
+    const unknownDecisionMakerProposalRequest = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { ...input, decision_maker_status: 'unknown' },
+    });
+    expect(unknownDecisionMakerProposalRequest.status).toBe(400);
+    expect(await unknownDecisionMakerProposalRequest.json()).toMatchObject({error:'INVALID_DISCOVERY_RECORD'});
+
+    const nonDecisionMakerProposalRequest = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { ...input, decision_maker_status: 'not_decision_maker' },
+    });
+    expect(nonDecisionMakerProposalRequest.status).toBe(400);
+    expect(await nonDecisionMakerProposalRequest.json()).toMatchObject({error:'INVALID_DISCOVERY_RECORD'});
+
+    const nonDecisionMakerNoProposal = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: {
+        ...input,
+        decision_maker_status: 'not_decision_maker',
+        proposal_requested: false,
+        proposal_request_evidence: '',
+      },
+    });
+    expect(nonDecisionMakerNoProposal.status).toBe(201);
+    const nonDecisionMakerBody = await nonDecisionMakerNoProposal.json() as {id:string;proposal_created:boolean;message_sent:boolean};
+    expect(nonDecisionMakerBody).toMatchObject({proposal_created:false,message_sent:false});
+    await testDatabase.prepare('DELETE FROM discovery_records WHERE id=?').bind(nonDecisionMakerBody.id).run();
+    await testDatabase.prepare("DELETE FROM lead_events WHERE event_type='customer_discovery_recorded' AND json_extract(payload_json,'$.discovery_id')=?")
+      .bind(nonDecisionMakerBody.id).run();
+    await testDatabase.prepare("DELETE FROM audit_log WHERE action='customer_discovery_recorded' AND entity_id=?")
+      .bind(nonDecisionMakerBody.id).run();
+
     const before = await testDatabase.prepare(
       "SELECT (SELECT COUNT(*) FROM discovery_records WHERE business_id='business-http') AS discoveries," +
       "(SELECT COUNT(*) FROM proposals WHERE business_id='business-http') AS proposals," +
