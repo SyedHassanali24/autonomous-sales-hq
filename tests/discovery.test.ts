@@ -47,6 +47,17 @@ describe('customer discovery validation', () => {
     expect(validateDiscoveryInput({ ...validInput, proposal_request_evidence: '' })).toBeNull();
   });
 
+  it('requires a confirmed decision-maker before recording an explicit proposal request', () => {
+    expect(validateDiscoveryInput({ ...validInput, decision_maker_status: 'unknown' })).toBeNull();
+    expect(validateDiscoveryInput({ ...validInput, decision_maker_status: 'not_decision_maker' })).toBeNull();
+    expect(validateDiscoveryInput({ ...validInput, decision_maker_status: 'confirmed' })).not.toBeNull();
+  });
+
+  it('allows an unconfirmed or non-decision-maker interaction when no proposal request is recorded', () => {
+    expect(validateDiscoveryInput({ ...validInput, decision_maker_status: 'unknown', proposal_requested: false, proposal_request_evidence: '' })).not.toBeNull();
+    expect(validateDiscoveryInput({ ...validInput, decision_maker_status: 'not_decision_maker', proposal_requested: false, proposal_request_evidence: '' })).not.toBeNull();
+  });
+
   it('does not require proposal evidence when no proposal was requested', () => {
     const input = { ...validInput, proposal_requested: false, proposal_request_evidence: '' };
     expect(validateDiscoveryInput(input)).toEqual(input);
@@ -65,6 +76,15 @@ describe('customer discovery audit atomicity', () => {
   const start = worker.indexOf("api.post('/crm/businesses/:id/discoveries'");
   const end = worker.indexOf("api.patch('/crm/businesses/:id'", start);
   const discoveryRoute = worker.slice(start, end);
+
+  it('uses shared API validation before saving discovery and gates proposal request to confirmed decision-makers', () => {
+    expect(app).toContain("import { validateDiscoveryInput } from '../shared/discovery';");
+    expect(app).toContain('const validated=validateDiscoveryInput(discoveryForm)');
+    expect(app).toContain('body:JSON.stringify(validated)');
+    expect(app).toContain("disabled={discoveryForm.decision_maker_status!=='confirmed'}");
+    expect(app).toContain('proposal_requested:e.target.value===\'confirmed\'?discoveryForm.proposal_requested:false');
+    expect(app).toContain('Confirm the representative is the decision-maker before recording a proposal request.');
+  });
 
   it('constrains discovery date inputs in Karachi time', () => {
     expect(app).toContain('max={discoveryToday}');
