@@ -131,6 +131,9 @@ describe('Preview D1 preflight diagnostics', () => {
     expect(previewWorkflow).toContain('--write-out \'%{http_code}\'');
     expect(previewWorkflow).toContain('Cloudflare D1 read-only preflight failed (HTTP $status)');
     expect(previewWorkflow).toContain('D1 Read permission');
+    expect(previewWorkflow).toContain('the account-level D1 Read permission for Cloudflare account $ACCOUNT_ID');
+    expect(previewWorkflow).toContain('D1 Read is not a per-database grant');
+    expect(previewWorkflow).toContain('this SELECT-only preflight does not require D1 Write');
     expect(previewWorkflow).toContain('Response: $detail');
     expect(previewWorkflow).toContain('query_preview_d1 "$ledger_sql"');
     expect(previewWorkflow).toContain('query_preview_d1 "$column_sql"');
