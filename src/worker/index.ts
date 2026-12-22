@@ -2004,6 +2004,7 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
   }
   if((started[1]?.meta?.changes??0)===0) return c.json({error:'SCOUT_RUN_AUDIT_WRITE_FAILED'},500);
 
+  let failureStage:'provider_fetch'|'candidate_persist'|'run_finalize'='provider_fetch';
   try {
     // Recheck all activation gates immediately before the sole fixed-origin request.
     const [pauseNow,sourceNow,agentNow]=await Promise.all([
@@ -2032,6 +2033,7 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
     }
 
     const fetched=await fetchScoutOverpassCandidates(fetch);
+    failureStage='candidate_persist';
     const finishedAt=new Date().toISOString();
     const statements:D1PreparedStatement[]=[];
     for(const candidate of fetched.candidates) {
@@ -2055,6 +2057,7 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
       contact_permissions_created:0,outbound_messages:0,
     })));
     await c.env.DB.batch(statements);
+    failureStage='run_finalize';
     return c.json({
       run_id:runId,status:'succeeded',candidate_count:fetched.candidates.length,
       rejected_count:fetched.rejected_count,candidates:fetched.candidates,
@@ -2073,9 +2076,9 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
       ).bind(new Date().toISOString(),errorCode,runId),
       c.env.DB.prepare(
         "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,'scout_adapter_run_failed','scout_adapter_run',?,?)",
-      ).bind(crypto.randomUUID(),actor.id,runId,JSON.stringify({source_id:sourceRow.id,error_code:errorCode,request_count:1})),
+      ).bind(crypto.randomUUID(),actor.id,runId,JSON.stringify({source_id:sourceRow.id,error_code:errorCode,request_count:1,failure_stage:failureStage})),
     ]);
-    return c.json({error:errorCode,run_id:runId},502);
+    return c.json({error:errorCode,run_id:runId,failure_stage:failureStage},502);
   }
 });
 
