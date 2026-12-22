@@ -34,8 +34,8 @@ This dated snapshot supersedes older status statements in this roadmap where the
 - `proposals.tax_evidence_ref` exists as `TEXT NOT NULL DEFAULT ''`.
 - The ten Preview roles remain paused; global agent pause and outbound pause are true; zero tasks are recorded. A direct read-only Preview snapshot on 22 December confirmed ten roles, zero non-paused enabled agents, zero task rows, `automation_mode="assisted"` and `rowsWritten=0`.
 - The live Production Worker architecture was read from Cloudflare on 22 December: Production remains on version `b35eb0f9-bf8f-4d49-8292-704e770ee878` from 18 December; it is not PR #30.
-- The integrated PR #30 Worker has **not** been deployed to this Preview. The currently named Harbour Table Preview is an older demo revision, not integrated release QA.
-- The last integrated Preview dispatch failed at the read-only D1 preflight with HTTP 403. A new integrated Preview run has not been verified.
+- The integrated PR #30 candidate at source SHA `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a` was deployed successfully to the isolated Preview by owner-dispatched run [#12](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51006411215) on 22 December 2026. Stable URL: `https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`; exact deployment URL: `https://9e9ae101-autonomous-sales-hq.eastwala12.workers.dev`; Preview ID: `c2125407bcb34ffc87372dca4f1154bc`; deployment ID: `9e9ae101-d8e3-4e72-a88d-032299d6291f`.
+- Preview run #12 passed the read-only D1 migration/column checks, Preview-only configuration checks, Worker type generation and type-check, Worker build, **76/76 test files and 532/532 tests**, deployment dry-run, exact PR source recheck, deployment upload and post-deployment binding/identity checks. An Owner-authenticated Overview screenshot review subsequently showed the dashboard shell and primary navigation rendering. This is an Overview smoke check only; it is not full CRM, role, mobile, accessibility or end-to-end QA.
 
 ### Code and release verification
 - PR #30 remains open, Draft and unmerged; consult the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for its current head SHA and mergeability.
@@ -43,7 +43,7 @@ This dated snapshot supersedes older status statements in this roadmap where the
 - Subsequent documentation commits refresh release status and should be checked against the live PR before dispatch.
 - PR #30 remains a candidate only. It has not been merged or deployed to Preview/Production. GitHub reports main as unprotected; required CI enforcement is not configured.
 - The Production workflow on main is manual-only and owner-gated; ordinary pushes do not start Production deployment. The Preview workflow on main is also manual-only and attestation-gated.
-- No integrated Preview deployment, owner/non-owner browser QA, responsive/accessibility QA or post-interaction D1 audit is established.
+- Integrated Preview deployment and an Owner-authenticated Overview smoke review are established. Remaining browser QA includes non-owner denial and direct-route checks, CRM workflow validation, mobile/tablet/desktop layout, keyboard/focus/zoom/accessibility, browser network inspection and a post-interaction D1 zero-write audit. A separate read-only Preview snapshot after run #12 showed all ten agents disabled/paused, both global pauses true, `automation_mode="assisted"`, zero task rows and `rows_written=0`.
 
 ### What “10 agents implemented” means
 All ten role mappings have bounded deterministic internal handlers/readiness checks and local isolated-D1 execution coverage. They do **not** constitute ten autonomous AI agents:
