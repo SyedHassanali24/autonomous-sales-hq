@@ -53,6 +53,8 @@ describe('synthetic ten-agent walkthrough (no production data)', () => {
       access_method: 'manual_research',
       status: 'under_review',
       automation_allowed: 0,
+      adapter_id: null,
+      adapter_enabled: 0,
       rate_limit_per_minute: 0,
       daily_limit: 0,
       review_notes: null,
