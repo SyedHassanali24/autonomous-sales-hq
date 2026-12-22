@@ -308,3 +308,17 @@ The exact combined application/test verification is commit `534d2793c2081d3f05f8
 - The tested website is a synthetic MSW fixture in isolated test infrastructure; no real business website was fetched during CI.
 - PR #30 remains Draft/open/unmerged. The new capability is code-only and has not been deployed to the integrated Preview or Production. Owner browser, network and accessibility QA remain mandatory.
 - No Production D1 write/migration, agent activation, outbound message, customer contact or AFSANA change occurred.
+
+## LENS digital-presence observations — 22 December 2026
+
+The one-page report now includes a compact owner-review checklist derived from page markup:
+- H1 heading count, total image count and images with no `alt` attribute.
+- Open Graph title, description and image tag presence (reported separately).
+- JSON-LD or schema.org microdata presence.
+- Existing observations for missing title/description/headings, mobile viewport, noindex, and contact path.
+
+These are observable page-level implementation signals only. They are not an SEO score, search ranking, accessibility certification, proof of customer demand, or guarantee that a service will improve sales. Empty `alt=""` attributes are treated as intentionally empty rather than missing. The UI displays the observation list and includes relevant counts in the Owner-review evidence draft.
+
+Cloudflare's deployed Workers global `fetch()` has an additional edge-side guard: its current documentation states that outbound requests to hostnames resolving to reserved/private, loopback, link-local and internal Cloudflare ranges are blocked. The LENS implementation still does not pin an IP address itself; actual deployed behavior must be checked in the integrated Preview, including redirect chains and error handling. See [Cloudflare Workers outbound fetch IP protections](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections).
+
+Latest code/test candidate for this extension: integration branch head pending CI at the time of this note. Synthetic HTML fixtures are used; no real business site is fetched in CI.
