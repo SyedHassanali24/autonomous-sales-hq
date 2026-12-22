@@ -57,6 +57,8 @@ export function validateDiscoveryInput(body: Record<string, unknown>, today = to
       !discoveryInterestLevels.includes(body.interest_level as DiscoveryInput['interest_level'])) return null;
   if (typeof body.proposal_requested !== 'boolean') return null;
 
+  if (body.proposal_requested && body.decision_maker_status !== 'confirmed') return null;
+
   const existingDigitalSetup = textField(body.existing_digital_setup, 1200);
   const confirmedNeed = textField(body.confirmed_need, 1500);
   const requestedScope = textField(body.requested_scope, 1200);
