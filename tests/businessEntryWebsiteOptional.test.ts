@@ -24,3 +24,27 @@ it('does not describe a blank CRM website field as proof that a business has no 
   expect(app).toContain("b.domain||'Website not recorded'");
   expect(app).not.toContain("b.domain||'No website added'");
 });
+
+it('keeps unknown CRM websites neutral in both the business list and profile heading', () => {
+  expect(app).toContain("b.domain||'Website not recorded'");
+  expect(app).toContain("businessDetail.business.domain||'Website not recorded'");
+  expect(app).not.toContain("businessDetail.business.domain||'No website'");
+});
+
+describe('Services catalog first-use guidance', () => {
+  it('shows a clear empty state before the first service is created', () => {
+    expect(app).toContain('services.length===0');
+    expect(app).toContain('No services yet');
+    expect(app).toContain('Owner/Admin can add a service here.');
+  });
+
+  it('keeps service activation restricted to the Owner in the catalog UI', () => {
+    expect(app).toContain("member?.role==='owner'&&<select aria-label=\"Service status\"");
+    expect(app).toContain('Packages remain drafts until an owner approves them for quoting.');
+  });
+
+  it('describes the actual package creation form without implying exclusions are captured there', () => {
+    expect(app).toContain('Create a draft package with its included scope and delivery window.');
+    expect(app).toContain('Exclusions and assumptions are reviewed during proposal preparation.');
+  });
+});
