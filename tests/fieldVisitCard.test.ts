@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFieldVisitCard, type FieldVisitInspection } from '../src/shared/fieldVisitCard';
+import { buildFieldVisitCard, selectLatestFieldVisitInspection, type FieldVisitInspection } from '../src/shared/fieldVisitCard';
 
 const business = {
   name: 'Example Cafe',
@@ -48,5 +48,28 @@ describe('field visit card', () => {
     expect(card.page_observations).toEqual([]);
     expect(card.discovery_questions.length).toBeGreaterThan(0);
     expect(card.safeguards.join(' ')).toMatch(/not a customer diagnosis/i);
+  });
+  it('selects the newest valid snapshot and never uses a rejected source', () => {
+    const older = { ...inspection, fetched_at: '2026-12-20T06:00:00.000Z' };
+    const newer = { ...inspection, fetched_at: '2026-12-22T07:00:00.000Z', title: 'Newest saved page' };
+    const rejectedNewest = { ...inspection, fetched_at: '2026-12-23T07:00:00.000Z', title: 'Rejected page' };
+
+    const selected = selectLatestFieldVisitInspection([
+      { status: 'verified', inspection: older },
+      { status: 'rejected', inspection: rejectedNewest },
+      { status: 'unverified', inspection: newer },
+    ]);
+
+    expect(selected?.title).toBe('Newest saved page');
+  });
+
+  it('ignores snapshots with invalid timestamps and returns null when none are usable', () => {
+    const selected = selectLatestFieldVisitInspection([
+      { status: 'verified', inspection: { ...inspection, fetched_at: 'not-a-date' } },
+      { status: 'rejected', inspection },
+      { status: 'unverified', inspection: null },
+    ]);
+
+    expect(selected).toBeNull();
   });
 });
