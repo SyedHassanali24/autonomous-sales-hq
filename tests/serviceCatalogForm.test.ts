@@ -25,4 +25,12 @@ describe('Services catalog form limits', () => {
     expect(app).toContain('Delivery days minimum<input type="number" min="0" max="9007199254740991" step="1"');
     expect(app).toContain('Delivery days maximum<input type="number" min="0" max="9007199254740991" step="1"');
   });
+
+  it('prevalidates service and package input before sending API requests', () => {
+    expect(app).toContain('Number.isSafeInteger(value)');
+    expect(app).toContain('Maximum price cannot be lower than minimum price.');
+    expect(app).toContain('Number.isSafeInteger(priceMinor)');
+    expect(app).toContain('scopeItems.length>30||scopeItems.some(item=>item.length>200)');
+    expect(app).toContain('deliveryMax<deliveryMin');
+  });
 });
