@@ -51,7 +51,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function boundedTag(tags: Record<string, unknown>, key: string, max = 160): string | null {
   const value = tags[key];
   if (typeof value !== 'string') return null;
-  const normalized = value.trim().replace(/\\s+/g, ' ');
+  const normalized = value.trim().replace(/\s+/g, ' ');
   return normalized && normalized.length <= max ? normalized : null;
 }
 
