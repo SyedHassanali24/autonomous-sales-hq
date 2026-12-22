@@ -95,7 +95,10 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('tax_evidence_ref');
     expect(previewWorkflow).toContain('type == "TEXT"');
     expect(previewWorkflow).toContain('not_null == 1');
-    expect(previewWorkflow).toContain("default_value == \"''\"");
+    expect(previewWorkflow).toContain('jq -e --arg expected_default');
+    expect(previewWorkflow).toContain('default_value == $expected_default');
+    expect(previewWorkflow).toContain('--arg expected_default "''"');
+    expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
     expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
   });
 
