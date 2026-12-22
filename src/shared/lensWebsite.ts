@@ -9,12 +9,17 @@ export type LensWebsiteInspection = {
   headings: string[];
   has_mobile_viewport: boolean;
   has_structured_data: boolean;
+  has_open_graph: { title: boolean; description: boolean; image: boolean };
+  h1_count: number;
+  image_count: number;
+  images_without_alt: number;
   has_contact_link: boolean;
   has_whatsapp_link: boolean;
   social_platforms: string[];
   noindex: boolean;
   page_bytes: number;
   warnings: string[];
+  observations: string[];
 };
 
 export class LensWebsiteInspectionError extends Error {
@@ -193,14 +198,30 @@ function parseInspection(html: string, requestedUrl: string, finalUrl: string, h
     const attrs = attributes(tag);
     return (attrs.name || '').toLowerCase() === 'viewport' && !!attrs.content?.trim();
   }) ?? false;
-  const hasStructuredData = /<script\b[^>]*type\s*=\s*["']application\/ld\+json["']/i.test(html);
+  const hasStructuredData = /<script\\b[^>]*type\\s*=\\s*["']application\\/ld\\+json["']/i.test(html) ||
+    /\\bitemscope\\b[^>]*\\bitemtype\\s*=|\\bitemtype\\s*=\\s*["'][^"']*schema\\.org/i.test(html);
+  const openGraph = {
+    title: !!readMeta(html, 'og:title'),
+    description: !!readMeta(html, 'og:description'),
+    image: !!readMeta(html, 'og:image'),
+  };
+  const h1Count = [...html.matchAll(/<h1\\b[^>]*>/gi)].length;
+  const imageTags = [...html.matchAll(/<img\\b[^>]*>/gi)].map((match) => attributes(match[0]));
+  const imagesWithoutAlt = imageTags.filter((attrs) => !attrs.alt?.trim()).length;
   const noindex = /noindex/i.test(readMeta(html, 'robots') || '') || /noindex/i.test(xRobotsTag || '');
   const warnings: string[] = [];
   if (!title) warnings.push('No page title found.');
   if (!description) warnings.push('No meta description found.');
   if (!headings.some((heading) => !!heading)) warnings.push('No H1/H2 heading found.');
   if (!viewport) warnings.push('No mobile viewport declaration found.');
+  if (!openGraph.title || !openGraph.description || !openGraph.image) warnings.push('One or more Open Graph sharing tags are missing.');
+  if (imagesWithoutAlt > 0) warnings.push(imagesWithoutAlt + ' image(s) have no non-empty alt text.');
+  if (!hasStructuredData) warnings.push('No JSON-LD or schema.org microdata was detected.');
+  if (!hasContact) warnings.push('No email, telephone or WhatsApp link was found in the page markup.');
   if (noindex) warnings.push('The page indicates that search indexing is disabled.');
+  const observations = warnings.slice();
+  if (h1Count === 0) observations.push('No H1 heading was detected.');
+  if (h1Count > 1) observations.push('Multiple H1 headings were detected; review the page outline.');
   return {
     fetched_at: fetchedAt,
     requested_url: requestedUrl,
@@ -212,12 +233,17 @@ function parseInspection(html: string, requestedUrl: string, finalUrl: string, h
     headings,
     has_mobile_viewport: viewport,
     has_structured_data: hasStructuredData,
+    has_open_graph: openGraph,
+    h1_count: h1Count,
+    image_count: imageTags.length,
+    images_without_alt: imagesWithoutAlt,
     has_contact_link: hasContact,
     has_whatsapp_link: hasWhatsapp,
     social_platforms: socialPlatforms,
     noindex,
     page_bytes: bytes,
     warnings,
+    observations,
   };
 }
 
