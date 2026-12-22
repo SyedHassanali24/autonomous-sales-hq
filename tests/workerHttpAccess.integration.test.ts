@@ -1357,6 +1357,50 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(invalidWebsite.status).toBe(400);
     expect(await invalidWebsite.json()).toMatchObject({error:'INVALID_WEBSITE_URL'});
 
+    const oversizedName = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { name: 'N'.repeat(121), industry: 'Digital Services', city: 'Karachi' },
+    });
+    expect(oversizedName.status).toBe(400);
+    expect(await oversizedName.json()).toMatchObject({error:'BUSINESS_NAME_AND_INDUSTRY_REQUIRED'});
+
+    const oversizedIndustry = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { name: 'Oversized Industry Candidate', industry: 'I'.repeat(81), city: 'Karachi' },
+    });
+    expect(oversizedIndustry.status).toBe(400);
+    expect(await oversizedIndustry.json()).toMatchObject({error:'BUSINESS_NAME_AND_INDUSTRY_REQUIRED'});
+
+    const oversizedCity = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { name: 'Oversized City Candidate', industry: 'Digital Services', city: 'C'.repeat(101) },
+    });
+    expect(oversizedCity.status).toBe(400);
+    expect(await oversizedCity.json()).toMatchObject({error:'INVALID_CITY'});
+
+    const oversizedWebsite = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { name: 'Oversized Website Candidate', industry: 'Digital Services', city: 'Karachi', website_url: 'x'.repeat(501) },
+    });
+    expect(oversizedWebsite.status).toBe(400);
+    expect(await oversizedWebsite.json()).toMatchObject({error:'INVALID_WEBSITE_URL'});
+
+    const optionalCity = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { name: 'Optional Location Intake Test', industry: 'Digital Services', city: null, website_url: null },
+    });
+    expect(optionalCity.status).toBe(201);
+    const optionalCityBody = await optionalCity.json() as {id:string;website_url:string|null};
+    expect(optionalCityBody.website_url).toBeNull();
+    const optionalCityRow = await db.prepare('SELECT city,website_url FROM businesses WHERE id=?')
+      .bind(optionalCityBody.id).first<{city:string|null;website_url:string|null}>();
+    expect(optionalCityRow).toEqual({city:null,website_url:null});
+
     const viewerAttempt = await apiRequest(path, {
       method: 'POST',
       token: await accessToken('viewer-http@test.invalid'),
