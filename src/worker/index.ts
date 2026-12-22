@@ -1421,10 +1421,14 @@ api.post('/crm/businesses/:id/sources/:sourceId/review-brief', async (c) => {
     if (typeof candidate.fetched_at !== 'string' || typeof candidate.title !== 'string' && candidate.title !== null ||
         typeof candidate.description !== 'string' && candidate.description !== null ||
         !Array.isArray(candidate.headings) || typeof candidate.has_mobile_viewport !== 'boolean' ||
-        typeof candidate.has_structured_data !== 'boolean' || !candidate.has_open_graph ||
-        typeof candidate.has_open_graph.title !== 'boolean' || typeof candidate.has_open_graph.description !== 'boolean' ||
-        typeof candidate.has_open_graph.image !== 'boolean' || typeof candidate.h1_count !== 'number' ||
-        typeof candidate.image_count !== 'number' || typeof candidate.images_without_alt !== 'number' ||
+        typeof candidate.has_structured_data !== 'boolean' ||
+        (candidate.has_open_graph !== undefined && (
+          typeof candidate.has_open_graph.title !== 'boolean' || typeof candidate.has_open_graph.description !== 'boolean' ||
+          typeof candidate.has_open_graph.image !== 'boolean'
+        )) ||
+        (candidate.h1_count !== undefined && typeof candidate.h1_count !== 'number') ||
+        (candidate.image_count !== undefined && typeof candidate.image_count !== 'number') ||
+        (candidate.images_without_alt !== undefined && typeof candidate.images_without_alt !== 'number') ||
         typeof candidate.has_contact_link !== 'boolean' || typeof candidate.has_whatsapp_link !== 'boolean' ||
         typeof candidate.noindex !== 'boolean') {
       return c.json({error:'LENS_INSPECTION_RECORD_INVALID'},409);
