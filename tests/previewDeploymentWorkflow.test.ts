@@ -77,7 +77,7 @@ describe('integrated Preview deployment workflow safety', () => {
   it('checks the live Preview D1 ledger, tax evidence and SCOUT schema read-only before deploying', () => {
     expect(previewWorkflow).toContain('Read-only verify Preview D1 migration ledger and required column');
     expect(previewWorkflow).toContain('/d1/database/$PREVIEW_DATABASE_ID/query');
-    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(5);
+    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(6);
     expect(previewWorkflow).toContain('SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id');
     for (const migration of [
       '0001_initial',
@@ -98,6 +98,9 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('tax_evidence_ref');
     expect(previewWorkflow).toContain("pragma_table_info('source_registry')");
     expect(previewWorkflow).toContain("name IN ('adapter_id','adapter_enabled')");
+    expect(previewWorkflow).toContain("run_columns:13,run_required:13");
+    expect(previewWorkflow).toContain("candidate_columns:24,candidate_required:24");
+    expect(previewWorkflow).toContain("usage_columns:5,usage_required:5");
     for (const table of ['scout_adapter_runs','scout_candidates','scout_source_daily_usage']) {
       expect(previewWorkflow).toContain(table);
     }
@@ -116,6 +119,7 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain("--arg expected_default \"''\"");
     expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
     expect(previewWorkflow).toContain('Preview D1 ledger 0001–0011');
+    expect(previewWorkflow).toContain('all 42 required SCOUT table columns');
     expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
   });
 

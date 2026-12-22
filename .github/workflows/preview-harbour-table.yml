@@ -266,6 +266,37 @@ jobs:
             exit 1
           fi
 
+          scout_columns_sql="SELECT
+            (SELECT COUNT(*) FROM pragma_table_info('scout_adapter_runs')) AS run_columns,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_adapter_runs') WHERE name IN ('id','source_id','adapter_id','started_by_member_id','requested_at','finished_at','status','http_status','response_bytes','candidate_count','rejected_count','error_code','created_at')) AS run_required,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_candidates')) AS candidate_columns,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_candidates') WHERE name IN ('id','source_id','adapter_id','provider_id','provider_type','name','amenity','cuisine','street','suburb','postcode','website_url','latitude','longitude','source_url','attribution_url','first_seen_at','last_seen_at','review_status','reviewed_by_member_id','reviewed_at','imported_business_id','created_at','updated_at')) AS candidate_required,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_source_daily_usage')) AS usage_columns,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_source_daily_usage') WHERE name IN ('source_id','usage_date','request_count','last_requested_at','updated_at')) AS usage_required"
+          scout_columns_response="$(query_preview_d1 "$scout_columns_sql")"
+          if ! jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            (.result[0].results | length == 1) and
+            .result[0].results[0] == {
+              run_columns:13,run_required:13,
+              candidate_columns:24,candidate_required:24,
+              usage_columns:5,usage_required:5
+            }
+          ' <<< "$scout_columns_response" > /dev/null; then
+            echo "::error::Preview D1 SCOUT table columns did not match migration 0011. Actual read-only counts follow:"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                columns: .results
+              }]
+            }' <<< "$scout_columns_response"
+            exit 1
+          fi
+
           scout_indexes_sql="SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_source_registry_adapter','idx_scout_adapter_runs_quota','idx_scout_candidates_review','idx_scout_candidates_business') ORDER BY name"
           scout_indexes_response="$(query_preview_d1 "$scout_indexes_sql")"
           if ! jq -e '
@@ -285,7 +316,7 @@ jobs:
             }' <<< "$scout_indexes_response"
             exit 1
           fi
-          echo "Preview D1 ledger 0001–0011, proposals.tax_evidence_ref, SCOUT adapter columns, tables and indexes verified read-only; no SQL writes performed."
+          echo "Preview D1 ledger 0001–0011, tax column, SCOUT adapter columns, three tables, all 42 required SCOUT table columns and four indexes verified read-only; no SQL writes performed."
 
       - name: Verify Preview-only build configuration
         run: |
