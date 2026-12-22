@@ -2673,7 +2673,7 @@ async function loadLensEvidenceDigest(db:D1Database, generatedAt:Date) {
 
 async function loadScoutSourceReadiness(db:D1Database, generatedAt:Date) {
   const result=await db.prepare(
-    'SELECT id,name,source_type,base_url,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit,review_notes,approved_by_member_id,reviewed_at FROM source_registry ORDER BY name ASC LIMIT 100',
+    'SELECT id,name,source_type,base_url,terms_url,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,review_notes,approved_by_member_id,reviewed_at FROM source_registry ORDER BY name ASC LIMIT 100',
   ).all<ScoutSourceRecord>();
   return buildScoutSourceReadiness(result.results||[],generatedAt.toISOString());
 }
