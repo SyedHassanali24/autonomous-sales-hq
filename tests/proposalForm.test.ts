@@ -26,6 +26,13 @@ describe('Proposal desk form boundaries', () => {
     expect(app).toContain('20 scope, 30 exclusions, 20 assumptions; 2–240 characters per item');
     expect(app).toContain('Internal proposal draft saved. It has not been approved or sent to the customer.');
   });
+
+  it('gates proposal creation and internal approval on the Owner agency identity attestation', () => {
+    expect(app).toContain('agencyProfile?.identity_verified!==1||!agencyProfile?.legal_name?.trim()');
+    expect(app).toContain('WAITING FOR AGENCY IDENTITY ATTESTATION');
+    expect(app).toContain('Settings → Agency profile');
+    expect(app).toContain('disabled={loading||agencyProfile?.identity_verified!==1||!agencyProfile?.legal_name?.trim()||!proposalTaxEvidenceReviewed[item.id]');
+  });
 });
 
 describe('shared proposal list validation boundaries', () => {
