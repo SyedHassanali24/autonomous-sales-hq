@@ -17,8 +17,8 @@
 | Environment | Worker / database | Verified state |
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
-| Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | D1 schema is 0001–0010. Existing Worker deployment #5 is stale demo code, not PR #30. |
-| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Application-code commit `6bfe889934ab162410d9385e44a5d6bd97b9f79d` passed CI #1125 (76 files / 530 tests). Later documentation refreshes must be checked against the live PR head. Not deployed to Preview. |
+| Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | Last verified D1 schema is 0001–0010. Preview deployment #12 serves older PR source `0371d6a`; not the latest candidate. |
+| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Current head `d9f04d8`; previous application head `ad0aae6` passed CI #1209 (79 files / 573 tests). Later Preview workflow/sync/docs commits still need exact-head CI. Draft/open/unmerged; not deployed to Preview. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
@@ -57,7 +57,7 @@ Do not reuse any SHA recorded in this runbook. Immediately before dispatch, re-r
 
 `.github/workflows/deploy.yml` on `main` is manual-only and requires the owner account plus explicit `owner_approved` and `production_schema_verified` attestations. It also requires a merged PR number, release reference and exact main commit. No ordinary push to `main` starts Production deployment.
 
-**Do not dispatch Production for the current PR #30 candidate.** Production D1 is missing migration 0010 and the `tax_evidence_ref` column. Preview approval does not authorize Production schema changes. Production release requires a separate owner-approved schema plan, exact schema/ledger verification, reviewed code merge, and explicit Production release approval.
+**Do not dispatch Production for the current PR #30 candidate.** Production D1 is missing migrations 0010 and 0011, including the `tax_evidence_ref` column and SCOUT adapter tables. Preview approval does not authorize Production schema changes. Production release requires a separate owner-approved schema plan, exact schema/ledger verification, reviewed code merge, and explicit Production release approval.
 
 ## Database schema gates
 
@@ -69,9 +69,9 @@ Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` has exactly migrations 0001–
 
 The `proposals.tax_evidence_ref` column is `TEXT NOT NULL DEFAULT ''`. Latest read-only checks returned zero rows written. Do not repeat migration 0010 or ledger writes.
 
-### Production — migration 0010 not applied
+### Production — migrations 0010 and 0011 not applied
 
-Production D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` has migrations 0001–0009. The `tax_evidence_ref` column and migration 0010 ledger row are absent. No Production migration is authorized by this runbook.
+Production D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` has migrations 0001–0009. The `tax_evidence_ref` column, SCOUT adapter schema and migration ledger rows 0010/0011 are absent. No Production migration is authorized by this runbook.
 
 If the owner separately approves a Production migration in the future, use a dedicated reviewed procedure. It must verify the exact merged migration file SHA, establish a recovery point, apply only the one-column `ALTER TABLE`, insert the exact migration ledger checksum as a separate operation, then independently verify the column and ledger before any Worker release. Safety reminder: do not run a blanket `cf d1 migrations apply` against either existing database. The application's `schema_migrations` ledger is separate from the Cloudflare CLI bookkeeping table; a blanket apply could replay already-applied SQL. Do not blindly replay earlier migrations or run a blanket migration apply against this existing database.
 
