@@ -26,7 +26,8 @@ type BusinessDeletionPreview = {
 };
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
-type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; };
+type LensWebsiteInspection = { fetched_at:string; requested_url:string; final_url:string; http_status:number; title:string|null; description:string|null; canonical_url:string|null; headings:string[]; has_mobile_viewport:boolean; has_structured_data:boolean; has_contact_link:boolean; has_whatsapp_link:boolean; social_platforms:string[]; noindex:boolean; page_bytes:number; warnings:string[] };
+type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; latest_lens_inspection_json?:string|null };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type ContactSuppression = { id:string; contact_id:string|null; contact_name:string|null; business_name:string|null; contact_fingerprint:string; channel:string; reason:string; created_at:string };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
@@ -117,6 +118,26 @@ async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
     throw new Error(message);
   }
   return data as T;
+}
+
+function parseLensInspection(raw:string|null|undefined):LensWebsiteInspection|null {
+  if(!raw) return null;
+  try {
+    const value=JSON.parse(raw) as {inspection?:LensWebsiteInspection};
+    return value?.inspection && typeof value.inspection.title!=='undefined' ? value.inspection : null;
+  } catch { return null; }
+}
+function lensEvidenceSummary(report:LensWebsiteInspection):string {
+  const facts=[
+    report.title?('Page title: '+report.title):'',
+    report.description?('Meta description: '+report.description):'',
+    ...report.headings.slice(0,4).map((heading)=>'Heading: '+heading),
+    'Mobile viewport: '+(report.has_mobile_viewport?'present':'not found'),
+    'Structured data: '+(report.has_structured_data?'present':'not found'),
+    'Contact link: '+(report.has_contact_link?'present':'not found'),
+    'WhatsApp link: '+(report.has_whatsapp_link?'present':'not found'),
+  ].filter(Boolean);
+  return ('Owner-review draft from one public page: '+facts.join('; ')).slice(0,1900);
 }
 
 function safeWakeTime(scheduleJson:string):string {
@@ -260,6 +281,7 @@ export default function App() {
   const [contactForm,setContactForm]=useState({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [sourceReviewNotes,setSourceReviewNotes]=useState<Record<string,string>>({});
+  const [sourceEvidenceDrafts,setSourceEvidenceDrafts]=useState<Record<string,string>>({});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:'',owner_confirmed_explicit_permission:false});
@@ -663,13 +685,26 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  async function inspectBusinessSource(sourceId:string) {
+    if(!businessDetail || member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{inspection:{inspection:LensWebsiteInspection}}>('/crm/businesses/'+businessDetail.business.id+'/sources/'+sourceId+'/inspect',{method:'POST',body:JSON.stringify({})});
+      setSourceEvidenceDrafts({...sourceEvidenceDrafts,[sourceId]:lensEvidenceSummary(result.inspection.inspection)});
+      setSuccess('LENS inspected one page. Review the captured facts before marking the source verified; nothing was sent or crawled.');
+      await openBusiness(businessDetail.business.id);
+    } catch(e) { setError(e instanceof Error?e.message:'Could not inspect the public page.'); }
+    finally { setLoading(false); }
+  }
+
   async function reviewSource(sourceId:string,status:'verified'|'rejected') {
     if(!businessDetail || member?.role!=='owner') return;
     const reviewNote=sourceReviewNotes[sourceId]||'';
     if(reviewNote.trim().length<12) { setError('Source review note must explain what you checked (at least 12 characters).'); return; }
     setLoading(true); setError(''); setSuccess('');
     try {
-      await api('/crm/businesses/'+businessDetail.business.id+'/sources/'+sourceId+'/review',{method:'PATCH',body:JSON.stringify({status,review_note:reviewNote})});
+      const source=businessDetail.sources.find(item=>item.id===sourceId);
+      await api('/crm/businesses/'+businessDetail.business.id+'/sources/'+sourceId+'/review',{method:'PATCH',body:JSON.stringify({status,review_note:reviewNote,evidence_summary:sourceEvidenceDrafts[sourceId]??source?.evidence_summary??''})});
       setSourceReviewNotes({...sourceReviewNotes,[sourceId]:''});
       setSuccess(status==='verified'?'Source marked owner-reviewed. Only the documented finding may support a factual claim.':'Source rejected and excluded from verified evidence.');
       await openBusiness(businessDetail.business.id);
@@ -1503,8 +1538,33 @@ export default function App() {
           {businessDetail.permissions.length===0?<p className="muted">No permission evidence recorded.</p>:<div className="detail-list">{businessDetail.permissions.map(p=><div className="detail-list-row" key={p.id}><div><b>{p.channel} · {p.purpose}</b><span>{p.evidence_ref}</span><span>{p.status}{p.revoked_at?' · withdrawn':''}{p.expires_at?' · expires '+p.expires_at:''}</span></div>{p.status==='granted'&&!p.revoked_at&&(member?.role==='owner'||member?.role==='admin')&&<button className="text-button" onClick={()=>void withdrawPermission(p.contact_id,p.id)}>Withdraw</button>}</div>)}</div>}
         </div>
         <div className="detail-section">
-          <div className="detail-section-heading"><h3>LENS · Research evidence</h3><span>{businessDetail.sources.length} records</span></div><p className="form-hint">Sources stay unverified until the owner checks the linked page and records a review note. LENS does not crawl sites or infer customer needs.</p>
-          {businessDetail.sources.length===0?<p className="muted">No source evidence recorded.</p>:<div className="detail-list">{businessDetail.sources.map(s=><div className="detail-list-row" key={s.id}><div><b>{s.source_name}</b><a href={s.source_url} target="_blank" rel="noreferrer">{s.source_url}</a><span>{s.collection_method} · {s.evidence_summary||'No summary'}</span>{s.review_note&&<small>Owner review: {s.review_note}</small>}{s.reviewed_at&&<small>Reviewed {new Date(s.reviewed_at).toLocaleString()}</small>}{member?.role==='owner'&&<div className="source-review-controls"><label>Owner review note<textarea rows={2} value={sourceReviewNotes[s.id]||''} onChange={e=>setSourceReviewNotes({...sourceReviewNotes,[s.id]:e.target.value})} placeholder="What did you verify on the linked source?"/></label><div className="button-row"><button type="button" className="secondary-button" disabled={loading||s.status==='verified'} onClick={()=>void reviewSource(s.id,'verified')}>Mark verified</button><button type="button" className="text-button" disabled={loading||s.status==='rejected'} onClick={()=>void reviewSource(s.id,'rejected')}>Reject source</button></div></div>}</div><span className="status-chip draft">{s.status}</span></div>)}</div>}
+          <div className="detail-section-heading"><h3>LENS · Research evidence</h3><span>{businessDetail.sources.length} records</span></div>
+          <p className="form-hint">Owner-triggered one-page inspection is available only for a permitted public page whose exact HTTPS host has been approved for manual research in Source Registry. LENS never crawls links, creates leads or contacts customers.</p>
+          {businessDetail.sources.length===0?<p className="muted">No source evidence recorded.</p>:<div className="detail-list">{businessDetail.sources.map(s=>{
+            const inspection=parseLensInspection(s.latest_lens_inspection_json);
+            return <div className="detail-list-row" key={s.id}><div>
+              <b>{s.source_name}</b><a href={s.source_url} target="_blank" rel="noreferrer">{s.source_url}</a>
+              <span>{s.collection_method} · {s.evidence_summary||'No owner-reviewed summary'}</span>
+              {inspection&&<div className="detail-section">
+                <b>Latest one-page LENS snapshot · HTTP {inspection.http_status}</b>
+                <small>Inspected {new Date(inspection.fetched_at).toLocaleString()} · {inspection.page_bytes.toLocaleString()} bytes</small>
+                <span><b>Title:</b> {inspection.title||'Not found'}</span>
+                <span><b>Description:</b> {inspection.description||'Not found'}</span>
+                {inspection.headings.length>0&&<span><b>Headings:</b> {inspection.headings.join(' · ')}</span>}
+                <span>Mobile viewport: {inspection.has_mobile_viewport?'present':'not found'} · Structured data: {inspection.has_structured_data?'present':'not found'} · Contact link: {inspection.has_contact_link?'present':'not found'} · WhatsApp: {inspection.has_whatsapp_link?'present':'not found'}</span>
+                {inspection.social_platforms.length>0&&<span>Social links: {inspection.social_platforms.join(', ')}</span>}
+                {inspection.canonical_url&&<a href={inspection.canonical_url} target="_blank" rel="noreferrer">Canonical URL</a>}
+                {inspection.warnings.length>0&&<small>{inspection.warnings.join(' ')}</small>}
+              </div>}
+              {s.review_note&&<small>Owner review: {s.review_note}</small>}{s.reviewed_at&&<small>Reviewed {new Date(s.reviewed_at).toLocaleString()}</small>}
+              {member?.role==='owner'&&<div className="source-review-controls">
+                {s.collection_method==='permitted_public_page'&&s.status!=='rejected'&&<button type="button" className="secondary-button" disabled={loading} onClick={()=>void inspectBusinessSource(s.id)}>Inspect one public page</button>}
+                <label>Evidence summary to verify<textarea rows={2} maxLength={2000} value={sourceEvidenceDrafts[s.id]??s.evidence_summary??''} onChange={e=>setSourceEvidenceDrafts({...sourceEvidenceDrafts,[s.id]:e.target.value})} placeholder="Record the specific observable fact supported by this page."/></label>
+                <label>Owner review note<textarea rows={2} value={sourceReviewNotes[s.id]||''} onChange={e=>setSourceReviewNotes({...sourceReviewNotes,[s.id]:e.target.value})} placeholder="What did you check and what does the evidence support?"/></label>
+                <div className="button-row"><button type="button" className="secondary-button" disabled={loading||s.status==='verified'} onClick={()=>void reviewSource(s.id,'verified')}>Mark verified</button><button type="button" className="text-button" disabled={loading||s.status==='rejected'} onClick={()=>void reviewSource(s.id,'rejected')}>Reject source</button></div>
+              </div>}
+            </div><span className="status-chip draft">{s.status}</span></div>;
+          })}</div>}
           <form className="detail-form" onSubmit={saveSource}>
             <b>Add a research source</b>
             <label>Source name<input required value={sourceForm.source_name} onChange={e=>setSourceForm({...sourceForm,source_name:e.target.value})}/></label>
