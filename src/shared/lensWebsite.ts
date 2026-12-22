@@ -9,17 +9,17 @@ export type LensWebsiteInspection = {
   headings: string[];
   has_mobile_viewport: boolean;
   has_structured_data: boolean;
-  has_open_graph: { title: boolean; description: boolean; image: boolean };
-  h1_count: number;
-  image_count: number;
-  images_without_alt: number;
+  has_open_graph?: { title: boolean; description: boolean; image: boolean };
+  h1_count?: number;
+  image_count?: number;
+  images_without_alt?: number;
   has_contact_link: boolean;
   has_whatsapp_link: boolean;
   social_platforms: string[];
   noindex: boolean;
   page_bytes: number;
   warnings: string[];
-  observations: string[];
+  observations?: string[];
 };
 
 export class LensWebsiteInspectionError extends Error {
