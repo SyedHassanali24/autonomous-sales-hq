@@ -105,8 +105,8 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     expect(()=>parseScoutOverpassResponse({elements:Array.from({length:51},(_,i)=>({type:'node',id:i+1,lat:24,lon:67,tags:{name:'Cafe '+i,amenity:'cafe'}}))})).toThrow('SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED');
     const parsed=parseScoutOverpassResponse({elements:[
       {type:'node',id:1,lat:91,lon:67,tags:{name:'Bad Coordinate',amenity:'cafe'}},
-      {type:'node',id:2,lat:24,lon:67,tags:{name:'Valid Cafe',amenity:'cafe'}},
-      {type:'node',id:2,lat:24,lon:67,tags:{name:'Duplicate Cafe',amenity:'cafe'}},
+      {type:'node',id:2,lat:24.86,lon:67.01,tags:{name:'Valid Cafe',amenity:'cafe'}},
+      {type:'node',id:2,lat:24.86,lon:67.01,tags:{name:'Duplicate Cafe',amenity:'cafe'}},
       {type:'node',id:3,lat:31.5,lon:74.3,tags:{name:'Outside Karachi Window',amenity:'restaurant'}},
     ]});
     expect(parsed.candidates).toHaveLength(1);
