@@ -322,3 +322,35 @@ These are observable page-level implementation signals only. They are not an SEO
 Cloudflare's deployed Workers global `fetch()` has an additional edge-side guard: its current documentation states that outbound requests to hostnames resolving to reserved/private, loopback, link-local and internal Cloudflare ranges are blocked. The LENS implementation still does not pin an IP address itself; actual deployed behavior must be checked in the integrated Preview, including redirect chains and error handling. See [Cloudflare Workers outbound fetch IP protections](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections).
 
 Exact extension head `90bc0f67f4f5d1f4106f707b411a37a4a7459b05` passed CI [#1085](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50979189293): **73/73 test files, 515/515 tests**, dependency audit **0 vulnerabilities**, TypeScript checks and Cloudflare Worker build. Synthetic HTML fixtures are used; no real business site is fetched in CI.
+
+## LENS internal service-review brief — 22 December 2026
+
+**Status: implemented and exact-head CI-verified in the unmerged PR #30 candidate; not deployed.**
+
+### What it does
+
+- From a saved one-page LENS snapshot, the Owner can generate an internal service-review brief from the business profile.
+- The brief groups observed page-level findings into discussion areas: mobile website review, website content/metadata, social-sharing previews, image accessibility, local-business markup, contact journey and page structure.
+- Each finding includes its specific observation and a question to validate with the business. The brief also carries the source URL and exact inspection timestamp.
+- The brief is persisted as a business activity event and audit record, then shown on the business profile. It does not fetch the website a second time.
+- The operation is Owner-only, requires a prior inspection, and is blocked if the source has been rejected.
+- Older snapshots are supported conservatively: when Open Graph, H1 or image-alt metrics were not captured by the earlier inspector version, the brief does not invent missing findings; the UI labels those metrics as not measured.
+
+### Explicit non-actions
+
+- This is not a customer-facing proposal, quote, email, WhatsApp message or outreach.
+- It does not create or modify a lead, contact permission, score, CRM priority, deal, task, proposal or service package.
+- It does not infer buying intent, customer need, budget, consent, SEO ranking or expected sales.
+- Every observation and potential discussion area must be checked with the business before any service is proposed.
+
+### Exact verification
+
+- Exact integration candidate head: `dc74a69dec44e5ce97471feecef2b6d00cb213d0`.
+- Exact-head CI [#1101](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50980176411) passed: **74/74 test files and 519/519 tests**, dependency audit **0 vulnerabilities**, TypeScript/Worker checks and Cloudflare build.
+- Worker HTTP/D1 coverage verifies Owner-only access, requirement for a saved inspection, persistence and profile read-back, rejection of rejected sources, audit logging, and unchanged score/priority plus zero new tasks, messages or contact permissions.
+- Pure helper tests verify factual findings, no invented findings for complete pages, correct noindex handling and backward compatibility with legacy inspection snapshots.
+- CI uses synthetic HTML fixtures and isolated local D1 only. No live business website was fetched.
+
+### Release boundary
+
+PR #30 remains Draft/open/unmerged. This code is not deployed to Preview or Production. Integrated Preview, real-site network behavior, Owner/non-owner browser QA and responsive/accessibility checks remain outstanding. All ten agents remain paused and outbound remains globally paused. No Production deployment, remote D1 write/migration, agent activation, customer contact or AFSANA change occurred.
