@@ -1106,6 +1106,81 @@ api.get('/agents/pulse/reminders', async (c) => {
   return c.json({report});
 });
 
+api.post('/agents/pulse/reminders/:discoveryId/review', async (c) => {
+  const actor = c.get('member');
+  if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const discoveryId = c.req.param('discoveryId');
+  const current = await c.env.DB.prepare(
+    `SELECT d.id,d.business_id,d.follow_up_on FROM discovery_records d
+     WHERE d.id=? AND d.follow_up_on IS NOT NULL AND trim(d.follow_up_on)!=''
+       AND NOT EXISTS (
+         SELECT 1 FROM discovery_records newer
+         WHERE newer.business_id=d.business_id
+           AND (newer.interaction_date>d.interaction_date
+             OR (newer.interaction_date=d.interaction_date AND newer.created_at>d.created_at)
+             OR (newer.interaction_date=d.interaction_date AND newer.created_at=d.created_at AND newer.id>d.id))
+       )`,
+  ).bind(discoveryId).first<{id:string;business_id:string;follow_up_on:string}>();
+  if (!current) return c.json({ error: 'FOLLOW_UP_NOT_CURRENT', message: 'Only the latest discovery with a recorded follow-up can be reviewed.' }, 409);
+
+  const reviewedAt = new Date().toISOString();
+  const eventId = crypto.randomUUID();
+  const payload = JSON.stringify({
+    discovery_record_id: discoveryId,
+    follow_up_on: current.follow_up_on,
+    reviewed_at: reviewedAt,
+    review_type: 'internal_acknowledgement',
+    customer_contacted: false,
+    contact_permission_changed: false,
+    outbound_sent: false,
+  });
+  const writes = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO lead_events (id,business_id,actor_type,actor_id,event_type,payload_json)
+       SELECT ?,?,'member',?,'pulse_follow_up_reviewed',?
+       WHERE EXISTS (
+         SELECT 1 FROM discovery_records d
+         WHERE d.id=? AND d.business_id=? AND d.follow_up_on=?
+           AND NOT EXISTS (
+             SELECT 1 FROM discovery_records newer
+             WHERE newer.business_id=d.business_id
+               AND (newer.interaction_date>d.interaction_date
+                 OR (newer.interaction_date=d.interaction_date AND newer.created_at>d.created_at)
+                 OR (newer.interaction_date=d.interaction_date AND newer.created_at=d.created_at AND newer.id>d.id))
+           )
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM lead_events prior
+         WHERE prior.business_id=? AND prior.event_type='pulse_follow_up_reviewed'
+           AND json_extract(prior.payload_json,'$.discovery_record_id')=?
+       )`,
+    ).bind(eventId,current.business_id,actor.id,payload,discoveryId,current.business_id,current.follow_up_on,current.business_id,discoveryId),
+    c.env.DB.prepare(
+      `INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json)
+       SELECT ?,?,'pulse_follow_up_reviewed','discovery_record',?,? WHERE changes() > 0`,
+    ).bind(crypto.randomUUID(),actor.id,discoveryId,JSON.stringify({
+      business_id: current.business_id,
+      follow_up_on: current.follow_up_on,
+      review_type: 'internal_acknowledgement',
+      customer_contacted: false,
+      contact_permission_changed: false,
+      outbound_sent: false,
+    })),
+  ]);
+  if ((writes[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'FOLLOW_UP_CHANGED_OR_ALREADY_REVIEWED', message: 'This reminder changed or was already reviewed. Refresh PULSE before continuing.' }, 409);
+  }
+  if ((writes[1]?.meta?.changes ?? 0) === 0) return c.json({ error: 'FOLLOW_UP_AUDIT_FAILED' }, 500);
+  return c.json({
+    discovery_record_id: discoveryId,
+    reviewed: true,
+    reviewed_at: reviewedAt,
+    customer_contacted: false,
+    contact_permission_changed: false,
+    outbound_sent: false,
+  }, 201);
+});
+
 api.post('/crm/businesses/:id/discoveries', async (c) => {
   const actor = c.get('member');
   if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
@@ -2535,11 +2610,25 @@ async function loadPulseReport(db:D1Database, now:Date) {
         ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC,d.id DESC) AS row_num
       FROM discovery_records d
       JOIN businesses b ON b.id=d.business_id
+    ), reviewed_followups AS (
+      SELECT business_id,
+        json_extract(payload_json,'$.discovery_record_id') AS discovery_record_id,
+        MAX(json_extract(payload_json,'$.reviewed_at')) AS reviewed_at
+      FROM lead_events
+      WHERE event_type='pulse_follow_up_reviewed'
+      GROUP BY business_id,json_extract(payload_json,'$.discovery_record_id')
     )
-    SELECT discovery_record_id,business_id,business_name,interaction_date,next_step,follow_up_on
+    SELECT latest_discovery.discovery_record_id,latest_discovery.business_id,
+      latest_discovery.business_name,latest_discovery.interaction_date,
+      latest_discovery.next_step,latest_discovery.follow_up_on,reviewed_followups.reviewed_at
     FROM latest_discovery
-    WHERE row_num=1 AND follow_up_on IS NOT NULL AND trim(follow_up_on)!=''
-    ORDER BY follow_up_on ASC,business_name ASC
+    LEFT JOIN reviewed_followups
+      ON reviewed_followups.business_id=latest_discovery.business_id
+      AND reviewed_followups.discovery_record_id=latest_discovery.discovery_record_id
+    WHERE latest_discovery.row_num=1
+      AND latest_discovery.follow_up_on IS NOT NULL
+      AND trim(latest_discovery.follow_up_on)!=''
+    ORDER BY latest_discovery.follow_up_on ASC,latest_discovery.business_name ASC
     LIMIT 200`,
   ).all<PulseFollowUpRecord>();
   return buildPulseReport(result.results||[],asOf);

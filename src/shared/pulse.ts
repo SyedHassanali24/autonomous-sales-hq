@@ -5,6 +5,7 @@ export type PulseFollowUpRecord = {
   interaction_date: string;
   next_step: string;
   follow_up_on: string;
+  reviewed_at?: string | null;
 };
 
 export type PulseReminder = PulseFollowUpRecord & {
@@ -17,6 +18,7 @@ export type PulseReport = {
   upcoming: number;
   due_today: number;
   overdue: number;
+  reviewed: number;
   reminders: PulseReminder[];
   notes: string[];
 };
@@ -40,14 +42,16 @@ export function buildPulseReport(records: PulseFollowUpRecord[], asOf: string): 
   return {
     as_of: asOf,
     total: reminders.length,
-    upcoming: reminders.filter(item => item.status === 'upcoming').length,
-    due_today: reminders.filter(item => item.status === 'due_today').length,
-    overdue: reminders.filter(item => item.status === 'overdue').length,
+    upcoming: reminders.filter(item => !item.reviewed_at && item.status === 'upcoming').length,
+    due_today: reminders.filter(item => !item.reviewed_at && item.status === 'due_today').length,
+    overdue: reminders.filter(item => !item.reviewed_at && item.status === 'overdue').length,
+    reviewed: reminders.filter(item => !!item.reviewed_at).length,
     reminders,
     notes: [
       'Read-only internal reminders derived from the latest recorded customer discovery per business.',
       'No date is invented; businesses without a customer-agreed follow-up date are omitted.',
       'This report creates no additional reminder or task and no customer is contacted or notified.',
+      'A reviewed marker is internal bookkeeping only; it does not confirm a customer contact or change channel permission.',
     ],
   };
 }

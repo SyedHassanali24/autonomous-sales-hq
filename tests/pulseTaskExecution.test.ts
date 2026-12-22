@@ -16,12 +16,15 @@ describe('PULSE scheduled follow-up digest stays internal and read-only', () => 
   const loaderStart = worker.indexOf('async function loadPulseReport');
   const loaderEnd = worker.indexOf('async function runScheduledAgentTask', loaderStart);
   const loader = worker.slice(loaderStart, loaderEnd);
-  const pulseRoute = routeBlock("api.get('/agents/pulse/reminders'", "api.post('/crm/businesses/:id/discoveries'");
+  const pulseRoute = routeBlock("api.get('/agents/pulse/reminders'", "api.post('/agents/pulse/reminders/:discoveryId/review'");
+  const reviewRoute = routeBlock("api.post('/agents/pulse/reminders/:discoveryId/review'", "api.post('/crm/businesses/:id/discoveries'");
   const taskHandler = worker.slice(worker.indexOf('async function runScheduledAgentTask'), worker.indexOf('async function runScheduler'));
 
   it('reads only each business latest discovery and its recorded follow-up date', () => {
     expect(loader).toContain('ROW_NUMBER() OVER (PARTITION BY d.business_id ORDER BY d.interaction_date DESC,d.created_at DESC,d.id DESC)');
-    expect(loader).toContain('WHERE row_num=1 AND follow_up_on IS NOT NULL');
+    expect(loader).toContain('WHERE latest_discovery.row_num=1');
+    expect(loader).toContain("event_type='pulse_follow_up_reviewed'");
+    expect(loader).toContain('reviewed_followups.reviewed_at');
     expect(loader).toContain('buildPulseReport(result.results||[],asOf)');
     expect(loader).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
     expect(loader).not.toMatch(/\b(?:INSERT|UPDATE|DELETE|REPLACE)\s+(?:INTO\s+)?/i);
@@ -30,6 +33,18 @@ describe('PULSE scheduled follow-up digest stays internal and read-only', () => 
   it('uses the same read-only loader for the dashboard endpoint', () => {
     expect(pulseRoute).toContain('loadPulseReport(c.env.DB,new Date())');
     expect(pulseRoute).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
+  });
+
+  it('allows only an explicit, latest-discovery internal review with an audit trail', () => {
+    expect(reviewRoute).toContain("permits(actor, ['owner','admin','operator'])");
+    expect(reviewRoute).toContain('FOLLOW_UP_NOT_CURRENT');
+    expect(reviewRoute).toContain("event_type='pulse_follow_up_reviewed'");
+    expect(reviewRoute).toContain("INSERT INTO audit_log");
+    expect(reviewRoute).toContain("review_type: 'internal_acknowledgement'");
+    expect(reviewRoute).toContain('customer_contacted: false');
+    expect(reviewRoute).toContain('contact_permission_changed: false');
+    expect(reviewRoute).toContain('outbound_sent: false');
+    expect(reviewRoute).not.toMatch(/contact_permissions|sendMessage|sendEmail|fetch\\s*\\(/i);
   });
 
   it('allows PULSE task execution only through the follow_up role mapping', () => {
