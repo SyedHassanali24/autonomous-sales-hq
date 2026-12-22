@@ -1969,7 +1969,6 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
   const nowIso=now.toISOString();
   const minuteAgo=new Date(now.getTime()-60_000).toISOString();
   const usageDate=nowIso.slice(0,10);
-  const minuteLimit=Math.min(1,sourceRow.rate_limit_per_minute);
   const dailyLimit=Math.min(10,sourceRow.daily_limit);
   const existingUsage=await c.env.DB.prepare(
     'SELECT request_count,last_requested_at FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
@@ -2006,12 +2005,30 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
   if((started[1]?.meta?.changes??0)===0) return c.json({error:'SCOUT_RUN_AUDIT_WRITE_FAILED'},500);
 
   try {
-    // Recheck the kill switch immediately before the sole fixed-origin request.
-    if((await settingValue(c.env.DB,'agents_globally_paused'))!==false) {
-      await c.env.DB.prepare(
-        "UPDATE scout_adapter_runs SET status='cancelled',finished_at=?,error_code='GLOBAL_PAUSE' WHERE id=? AND status='running'",
-      ).bind(new Date().toISOString(),runId).run();
-      return c.json({error:'SCHEDULER_GLOBALLY_PAUSED'},409);
+    // Recheck all activation gates immediately before the sole fixed-origin request.
+    const [pauseNow,sourceNow,agentNow]=await Promise.all([
+      settingValue(c.env.DB,'agents_globally_paused'),
+      c.env.DB.prepare(
+        'SELECT id,name,base_url,terms_url,source_type,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes FROM source_registry WHERE id=?',
+      ).bind(sourceRow.id).first<ScoutOverpassSource>(),
+      c.env.DB.prepare(
+        "SELECT id,enabled,status FROM agents WHERE role='lead_discovery' LIMIT 1",
+      ).first<{id:string;enabled:number;status:string}>(),
+    ]);
+    const gateError=pauseNow!==false?'GLOBAL_PAUSE'
+      :(!sourceNow||!isScoutOverpassSource(sourceNow))?'SOURCE_DISABLED'
+      :(!agentNow||agentNow.enabled!==1||agentNow.status!=='dry_run')?'SCOUT_AGENT_DISABLED'
+      :null;
+    if(gateError) {
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          "UPDATE scout_adapter_runs SET status='cancelled',finished_at=?,error_code=? WHERE id=? AND status='running'",
+        ).bind(new Date().toISOString(),gateError,runId),
+        c.env.DB.prepare(
+          "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,'scout_adapter_run_cancelled','scout_adapter_run',?,?)",
+        ).bind(crypto.randomUUID(),actor.id,runId,JSON.stringify({source_id:sourceRow.id,error_code:gateError,request_count:0})),
+      ]);
+      return c.json({error:gateError},409);
     }
 
     const fetched=await fetchScoutOverpassCandidates(fetch);
