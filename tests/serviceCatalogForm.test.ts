@@ -5,14 +5,14 @@ const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf
 
 describe('Services catalog form limits', () => {
   it('keeps service name and description within Worker API limits', () => {
-    expect(app).toContain('Service name<input required maxLength={100}');
+    expect(app).toContain('Service name<input required minLength={2} maxLength={100}');
     expect(app).toContain('Description<textarea maxLength={2000}');
     expect(app).toContain('Minimum price<input type="number" min="0" max="9007199254740991" step="1"');
     expect(app).toContain('Maximum price<input type="number" min="0" max="9007199254740991" step="1"');
   });
 
   it('keeps package name, description, and included scope within Worker API limits', () => {
-    expect(app).toContain('Package name<input required maxLength={100}');
+    expect(app).toContain('Package name<input required minLength={2} maxLength={100}');
     expect(app).toContain('Description<input maxLength={1500}');
     expect(app).toContain('Included scope (up to 30 items, 200 characters each)<textarea maxLength={6029}');
   });
