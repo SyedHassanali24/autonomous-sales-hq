@@ -89,4 +89,12 @@ describe('agency identity owner attestation', () => {
     expect(saveProfile).toContain('setAgencyIdentityLegalNameConfirmed(false)');
     expect(saveProfile).toContain('setAgencyIdentityAuthorityConfirmed(false)');
   });
+
+  it('allows a first-time unregistered agency profile to leave legal identity blank without inventing evidence', () => {
+    expect(app).toContain('Registered legal name (exact wording)');
+    expect(app).toContain('Leave blank if the agency is not formally registered or you do not have official evidence.');
+    expect(app).toContain('Do not invent a legal name.');
+    expect(app).toContain('Proposal drafting and approval stay locked until accurate legal identity evidence is available.');
+    expect(app).not.toContain('Registered legal name (exact wording)<input required');
+  });
 });
