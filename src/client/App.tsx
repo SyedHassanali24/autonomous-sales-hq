@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { parseBusinessCsv } from '../shared/csv';
+import { BUSINESS_CSV_TEMPLATE, parseBusinessCsv } from '../shared/csv';
 import { validateProposalInput } from '../shared/proposals';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { buildFieldVisitCard, selectLatestFieldVisitInspection } from '../shared/fieldVisitCard';
@@ -1618,6 +1618,8 @@ export default function App() {
     {showImport&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowImport(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="csv-import-title" onClick={e=>e.stopPropagation()}>
       <div className="modal-heading"><div><div className="eyebrow">MANUAL LEAD INTAKE · OWNER / ADMIN</div><h2 id="csv-import-title">Import businesses from CSV</h2><p className="panel-subtitle">No discovery automation or customer outreach is triggered.</p></div><button className="icon-button" onClick={()=>setShowImport(false)} aria-label="Close"><X size={17}/></button></div>
       <form className="stack-form" onSubmit={submitCsvImport}>
+        <a className="secondary-button" href={`data:text/csv;charset=utf-8,${encodeURIComponent(BUSINESS_CSV_TEMPLATE)}`} download="brandwala-business-import-template.csv">Download CSV template</a>
+        <p className="form-hint">Fill the template with 1–15 business rows. The source_url column stores a reference for later Owner review; it does not grant contact permission.</p>
         <label>CSV file<input type="file" accept=".csv,text/csv" onChange={e=>void chooseImportFile(e.currentTarget.files?.[0]||null)}/></label>
         {importFileName&&<p className="form-hint">Selected: {importFileName} · {importPreview?.totalRows||0} data rows</p>}
         <label>Source description<input maxLength={240} value={importSourceDescription} onChange={e=>setImportSourceDescription(e.target.value)} placeholder="Owner-provided business list"/></label>
