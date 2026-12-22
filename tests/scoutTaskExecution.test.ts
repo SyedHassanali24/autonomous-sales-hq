@@ -43,4 +43,54 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
     expect(handler).toContain('ai_calls:0');
     expect(handler).toContain('outbound_messages:0');
   });
+
+  it('places the only live SCOUT query behind Owner, global pause, agent, source and explicit adapter gates',()=>{
+    const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
+    const routeEnd=worker.indexOf("api.get('/proposals'",routeStart);
+    const route=worker.slice(routeStart,routeEnd);
+    expect(route).toContain("actor.role!=='owner'");
+    expect(route).toContain("settingValue(c.env.DB,'agents_globally_paused')");
+    expect(route).toContain("agent.enabled!==1 || agent.status!=='dry_run'");
+    expect(route).toContain('isScoutOverpassSource(sourceRow)');
+    expect(route.indexOf("INSERT INTO audit_log")).toBeLessThan(route.indexOf('fetchScoutOverpassCandidates(fetch)'));
+    expect(route.lastIndexOf("settingValue(c.env.DB,'agents_globally_paused')")).toBeLessThan(route.indexOf('fetchScoutOverpassCandidates(fetch)'));
+  });
+
+  it('reserves one request per minute and the daily source quota atomically before fetch',()=>{
+    const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
+    const routeEnd=worker.indexOf("api.get('/proposals'",routeStart);
+    const route=worker.slice(routeStart,routeEnd);
+    expect(route).toContain('INSERT INTO scout_source_daily_usage');
+    expect(route).toContain('request_count<?');
+    expect(route).toContain('last_requested_at<=?');
+    expect(route).toContain("Math.min(1,sourceRow.rate_limit_per_minute)");
+    expect(route).toContain("Math.min(10,sourceRow.daily_limit)");
+    expect(route).toContain('SCOUT_MINUTE_QUOTA_EXHAUSTED');
+    expect(route).toContain('SCOUT_DAILY_QUOTA_EXHAUSTED');
+  });
+
+  it('stores only unverified candidate records and never auto-creates CRM businesses, contacts or permissions',()=>{
+    const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
+    const routeEnd=worker.indexOf("api.get('/proposals'",routeStart);
+    const route=worker.slice(routeStart,routeEnd);
+    expect(route).toContain('INSERT INTO scout_candidates');
+    expect(route).toContain("'unverified'");
+    expect(route).toContain('crm_businesses_created:0');
+    expect(route).toContain('contacts_created:0');
+    expect(route).toContain('contact_permissions_created:0');
+    expect(route).not.toMatch(/INSERT INTO (businesses|contacts|contact_permissions)/);
+    expect(route).not.toContain('outbound_messages:1');
+  });
+
+  it('allows adapter enablement only after exact source approval and disables it when a source is downgraded',()=>{
+    const enableStart=worker.indexOf("api.patch('/compliance/sources/:id/scout-adapter'");
+    const enableEnd=worker.indexOf("api.get('/agents/scout/candidates'",enableStart);
+    const enable=worker.slice(enableStart,enableEnd);
+    expect(enable).toContain("actor.role!=='owner'");
+    expect(enable).toContain('isScoutOverpassSource(source)');
+    expect(enable).toContain('SCOUT_OVERPASS_ADAPTER_ID');
+    const reviewStart=worker.indexOf("api.patch('/compliance/sources/:id'");
+    const reviewEnd=worker.indexOf("api.patch('/compliance/sources/:id/scout-adapter'",reviewStart);
+    expect(worker.slice(reviewStart,reviewEnd)).toContain("adapter_enabled=CASE WHEN ?='approved' AND ?=1 THEN adapter_enabled ELSE 0 END");
+  });
 });
