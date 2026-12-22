@@ -88,6 +88,7 @@ jobs:
           ref: ${{ inputs.source_commit }}
 
       - name: Verify checkout matches approved candidate
+        id: source
         env:
           SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
@@ -97,6 +98,10 @@ jobs:
             echo "::error::Checked-out source does not match the approved PR candidate."
             exit 1
           fi
+          source_message="$(git log -1 --format=%s HEAD)"
+          echo "source_short_sha=${actual:0:7}" >> "$GITHUB_OUTPUT"
+          echo "source_message=$source_message" >> "$GITHUB_OUTPUT"
+          echo "Verified exact source checkout: $actual ($source_message)"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -302,21 +307,28 @@ jobs:
           DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment_url }}
           SOURCE_COMMIT: ${{ inputs.source_commit }}
+          SOURCE_SHORT_SHA: ${{ steps.source.outputs.source_short_sha }}
+          SOURCE_MESSAGE: ${{ steps.source.outputs.source_message }}
+          WORKFLOW_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           response="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             -H "Content-Type: application/json" \
             "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/workers/autonomous-sales-hq/previews/$PREVIEW_ID/deployments/$DEPLOYMENT_ID")"
-          jq -e \
-            --arg commit "$SOURCE_COMMIT" \
+          if ! jq -e \
             --arg deployment "$DEPLOYMENT_ID" \
             --arg deployment_url "$DEPLOYMENT_URL" \
+            --arg workflow_commit "$WORKFLOW_COMMIT" \
+            --arg source_tag "$SOURCE_SHORT_SHA" \
+            --arg source_message "$SOURCE_MESSAGE" \
             --arg d1 "5498bec6-1d49-4ce7-89c5-f61761670ad2" \
             --arg audience "3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b" '
               .success == true and
               .result.id == $deployment and
-              .result.annotations["workers/commit_sha"] == $commit and
+              .result.annotations["workers/commit_sha"] == $workflow_commit and
+              .result.annotations["workers/tag"] == $source_tag and
+              .result.annotations["workers/message"] == $source_message and
               .result.env.APP_ENV.type == "plain_text" and
               .result.env.APP_ENV.text == "preview" and
               .result.env.DB.type == "d1" and
@@ -334,8 +346,19 @@ jobs:
               .result.env.MEMBER_RATE_LIMITER.simple.period == 60 and
               ((.result.urls // []) | index($deployment_url)) != null and
               ([.result.env | keys[]] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"]
-            ' <<< "$response" > /dev/null
-          echo "Cloudflare confirms the exact source commit, Preview D1, APP_ENV, Access audience, isolated rate-limit namespaces and expected bindings."
+            ' <<< "$response" > /dev/null; then
+            echo "::error::Preview deployment identity or binding verification failed. Safe actual metadata summary:"
+            jq -c '{
+              success,
+              errors,
+              id: .result.id,
+              annotations: .result.annotations,
+              urls: .result.urls,
+              bindings: (.result.env | with_entries(.value |= if .type == "plain_text" then {type,text} elif .type == "d1" then {type,database_id} elif .type == "ratelimit" then {type,namespace_id,simple} else {type} end))
+            }' <<< "$response"
+            exit 1
+          fi
+          echo "Cloudflare confirms the exact checked-out source via tag/message, workflow provenance, Preview D1, APP_ENV, Access audience, isolated rate-limit namespaces and expected bindings."
 
       - name: Probe unauthenticated Preview health endpoint
         id: health
