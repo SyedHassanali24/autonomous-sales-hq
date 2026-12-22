@@ -43,6 +43,6 @@ describe('field visit log validation', () => {
       notes: valid.notes,
       next_step: valid.next_step,
     });
-    expect(JSON.stringify(result)).not.toMatch(/permission|proposal|score/i);
+    expect(Object.keys(result||{}).sort()).toEqual(['next_step','notes','outcome','visit_date']);
   });
 });
