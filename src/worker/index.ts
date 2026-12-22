@@ -1057,12 +1057,6 @@ api.get('/crm/businesses/:id/closer-summary', async (c) => {
   return c.json({ business, summary: buildCloserSummary(discovery) });
 });
 
-api.get('/agents/pulse/reminders', async (c) => {
-  if (!permits(c.get('member'), ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
-  const report=await loadPulseReport(c.env.DB,new Date());
-  return c.json({report});
-});
-
 api.post('/crm/businesses/:id/field-visits', async (c) => {
   const actor = c.get('member');
   if (!permits(actor, ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
@@ -1104,6 +1098,12 @@ api.post('/crm/businesses/:id/field-visits', async (c) => {
     discovery_created:false,
     proposal_created:false,
   },201);
+});
+
+api.get('/agents/pulse/reminders', async (c) => {
+  if (!permits(c.get('member'), ['owner','admin','operator'])) return c.json({ error: 'FORBIDDEN' }, 403);
+  const report=await loadPulseReport(c.env.DB,new Date());
+  return c.json({report});
 });
 
 api.post('/crm/businesses/:id/discoveries', async (c) => {
