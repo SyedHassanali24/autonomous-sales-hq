@@ -2,7 +2,34 @@
 
 ## Status
 
-Design only. No adapter is enabled, no external source is queried, and no lead discovery is scheduled by this document. The production source registry currently has no registered or approved sources.
+Code status — 22 December 2026: one provider-specific adapter is implemented in the PR candidate and remains disabled by default. No live provider request has been made by this change. Migration `0011_scout_overpass_adapter` adds explicit adapter enablement, quota reservations, run audit and a separate unverified-candidate store. Production/Preview data has not been changed.
+
+## Implemented first adapter candidate — OpenStreetMap via Private.coffee Overpass
+
+The first code adapter is `osm_overpass_private_coffee_v1`, using the fixed endpoint:
+
+- API: `https://overpass.private.coffee/api/interpreter`
+- Provider Terms: `https://overpass.private.coffee/` (Terms of Use last updated 10 April 2026)
+- Data licence / attribution: `https://www.openstreetmap.org/copyright`
+
+Private.coffee's published Terms explicitly permit use in commercial projects, request optimized queries and limited concurrency, prohibit sending personally identifiable information, and require OSM attribution. It describes the service as best-effort / as-is and subject to termination. The public FOSSGIS endpoint `overpass-api.de` is not selected for automated commercial app use: its published usage policy discourages commercial applications. Re-check the chosen provider's terms and availability before any future activation.
+
+The fixed query searches a broad Karachi metro bounding window (not a legal/municipal boundary) for named `restaurant` and `cafe` features only. It is a single POST request, maximum 50 elements, 20-second provider query timeout, 25-second Worker timeout and 1 MB response cap. The request carries an identifying User-Agent and disallows redirects. The app does not request phone or email tags and retains only business-level name, amenity, cuisine, selected address fields, optional HTTPS website and coordinates.
+
+The application imposes stricter limits than the provider's public landing page: at most **one request per rolling minute and ten requests per UTC day per source**. Quota reservation is atomic, so concurrent owner clicks cannot bypass these limits. Rate-limit/provider errors fail closed; no automatic retry or pagination is performed.
+
+Every accepted record is stored separately in `scout_candidates` with its OSM record URL, source ID, adapter ID, retrieval timestamps, attribution URL and `review_status='unverified'`. A run and its audit entry are committed before any network request. A candidate is not automatically inserted as a CRM business or contact, does not affect a lead score or pipeline stage, and never creates contact permission, a task, proposal or outbound message. It is only research data awaiting human review.
+
+### Exact activation sequence for this adapter
+
+1. Owner registers the exact API endpoint above as source type `open_dataset`, access method `documented_api`, with the exact Provider Terms URL and conservative quotas (1 request/minute, 10/day).
+2. Owner opens the Provider Terms and OSM attribution/licence notice and records a substantive review note describing commercial-use permission, no-PII rule, low-volume operation, service reliability caveat and ODbL attribution.
+3. Owner separately approves source automation in Source Registry.
+4. Owner separately enables the SCOUT adapter. That toggle alone makes no request.
+5. A single run remains blocked until global agent pause is explicitly lifted and the lead-discovery agent is individually enabled in assisted/dry-run mode. The run endpoint is Owner-only and rechecks the pause immediately before its one fixed-origin POST.
+6. Review the unverified candidates and source records. Import into CRM only through a separately reviewed human action; never infer a decision-maker, need, budget or contact permission from map data.
+
+The repo change does not register or approve a live source row, toggle the adapter, enable the agent, lift global pause, or issue a provider request. Preview migration / authenticated browser QA remains outstanding.
 
 ## Non-negotiable activation gates
 
