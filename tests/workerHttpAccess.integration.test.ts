@@ -4726,6 +4726,60 @@ describe('Worker HTTP Access and sale routes', () => {
   });
 
 
+  it('serves SCOUT run history read-only to Owner/Admin and denies other workspace roles', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,source_type,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES('source-run-history','SCOUT history fixture','https://overpass.private.coffee/api/interpreter','open_dataset','documented_api','approved',0,1,10)",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO scout_adapter_runs(id,source_id,adapter_id,started_by_member_id,requested_at,finished_at,status,http_status,response_bytes,candidate_count,rejected_count,error_code) VALUES('run-history-old','source-run-history','osm_overpass_private_coffee_v1','owner-http','2026-12-22T08:00:00.000Z','2026-12-22T08:00:02.000Z','succeeded',200,1200,3,1,NULL)",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO scout_adapter_runs(id,source_id,adapter_id,started_by_member_id,requested_at,finished_at,status,http_status,response_bytes,candidate_count,rejected_count,error_code) VALUES('run-history-new','source-run-history','osm_overpass_private_coffee_v1','owner-http','2026-12-22T09:00:00.000Z','2026-12-22T09:00:01.000Z','failed',503,0,0,0,'SCOUT_PROVIDER_HTTP_ERROR')",
+      ),
+    ]);
+
+    const before=await testDatabase.prepare(
+      'SELECT COUNT(*) AS runs FROM scout_adapter_runs',
+    ).first<{runs:number}>();
+    expect(before).toEqual({runs:2});
+
+    for(const role of ['operator','viewer']) {
+      const denied=await apiRequest('/agents/scout/runs',{
+        token:await accessToken(role+'-http@test.invalid'),
+      });
+      expect(denied.status,role).toBe(403);
+      expect(await denied.json()).toMatchObject({error:'FORBIDDEN'});
+    }
+
+    for(const role of ['owner','admin']) {
+      const response=await apiRequest('/agents/scout/runs',{
+        token:await accessToken(role+'-http@test.invalid'),
+      });
+      expect(response.status,role).toBe(200);
+      const body=await response.json() as {runs:Array<{
+        id:string;source_id:string;adapter_id:string;requested_at:string;finished_at:string|null;
+        status:string;http_status:number|null;response_bytes:number;candidate_count:number;
+        rejected_count:number;error_code:string|null;
+      }>};
+      expect(body.runs).toHaveLength(2);
+      expect(body.runs[0]).toMatchObject({
+        id:'run-history-new',status:'failed',http_status:503,
+        response_bytes:0,candidate_count:0,rejected_count:0,
+        error_code:'SCOUT_PROVIDER_HTTP_ERROR',
+      });
+      expect(body.runs[1]).toMatchObject({
+        id:'run-history-old',status:'succeeded',http_status:200,
+        response_bytes:1200,candidate_count:3,rejected_count:1,error_code:null,
+      });
+    }
+
+    const after=await testDatabase.prepare(
+      'SELECT COUNT(*) AS runs FROM scout_adapter_runs',
+    ).first<{runs:number}>();
+    expect(after).toEqual(before);
+  });
+
   it('requires independent Owner evidence to review SCOUT candidates and imports only a business record', async () => {
     await testDatabase.batch([
       testDatabase.prepare(
@@ -4733,6 +4787,9 @@ describe('Worker HTTP Access and sale routes', () => {
       ),
       testDatabase.prepare(
         "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-review','source-osm-review','osm_overpass_private_coffee_v1','node/991','node','Harbour Cafe','cafe','Clifton','https://harbour-cafe.example.test',24.86,67.01,'https://www.openstreetmap.org/node/991','https://www.openstreetmap.org/copyright','2026-12-22T10:00:00.000Z','2026-12-22T10:00:00.000Z','unverified')",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-rejected','source-osm-review','osm_overpass_private_coffee_v1','node/992','node','Rejected Cafe','cafe','Clifton','https://rejected-cafe.example.test',24.86,67.02,'https://www.openstreetmap.org/node/992','https://www.openstreetmap.org/copyright','2026-12-22T10:01:00.000Z','2026-12-22T10:01:00.000Z','unverified')",
       ),
     ]);
 
@@ -4840,6 +4897,22 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(repeatedImport.status).toBe(409);
     expect(await repeatedImport.json()).toMatchObject({error:'SCOUT_CANDIDATE_ALREADY_IMPORTED'});
+
+    const rejected=await apiRequest('/agents/scout/candidates/candidate-rejected/review',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),
+      body:{review_status:'rejected',review_note:'Independent review found this listing did not match the business.'},
+    });
+    expect(rejected.status).toBe(200);
+    expect(await rejected.json()).toMatchObject({success:true,review_status:'rejected'});
+
+    const rejectedImport=await apiRequest('/agents/scout/candidates/candidate-rejected/import',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    });
+    expect(rejectedImport.status).toBe(409);
+    expect(await rejectedImport.json()).toMatchObject({error:'SCOUT_CANDIDATE_OWNER_REVIEW_REQUIRED'});
+    expect(await testDatabase.prepare(
+      'SELECT review_status,imported_business_id FROM scout_candidates WHERE id=?',
+    ).bind('candidate-rejected').first()).toEqual({review_status:'rejected',imported_business_id:null});
 
     const after=await testDatabase.prepare(
       'SELECT (SELECT COUNT(*) FROM businesses) AS businesses,'+

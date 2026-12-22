@@ -20,6 +20,7 @@ type Service = { id:string; name:string; category:string; status:string; descrip
 type ServicePackage = { id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; status:string; delivery_days_min:number|null; delivery_days_max:number|null };
 type RegistrySource = { id:string; name:string; base_url:string; source_type:string; terms_url:string|null; access_method:string; status:'under_review'|'approved'|'blocked'; automation_allowed:number; adapter_id:string|null; adapter_enabled:number; rate_limit_per_minute:number; daily_limit:number; review_notes:string|null; url_validation_error:boolean };
 type ScoutCandidate = { id:string; source_id:string; provider_id:string; name:string; amenity:'restaurant'|'cafe'; cuisine:string|null; street:string|null; suburb:string|null; postcode:string|null; website_url:string|null; latitude:number; longitude:number; source_url:string; review_status:'unverified'|'verified'|'rejected'; imported_business_id:string|null; last_seen_at:string };
+type ScoutRun = { id:string; source_id:string; adapter_id:string; requested_at:string; finished_at:string|null; status:'running'|'succeeded'|'failed'|'cancelled'; http_status:number|null; response_bytes:number; candidate_count:number; rejected_count:number; error_code:string|null };
 type BusinessDeletionPreview = {
   business:{id:string;name:string};
   counts:{contacts:number;contact_permissions:number;sources:number;lead_scores:number;lead_events:number;conversations:number;messages:number;discovery_records:number;proposals:number;deals:number;campaign_leads:number;import_batches:number;possible_agent_tasks:number;possible_agent_runs:number;possible_approvals:number;business_audit_events:number};
@@ -293,6 +294,7 @@ export default function App() {
   const [team,setTeam]=useState<TeamMember[]>([]);
   const [registrySources,setRegistrySources]=useState<RegistrySource[]>([]);
   const [scoutCandidates,setScoutCandidates]=useState<ScoutCandidate[]>([]);
+  const [scoutRuns,setScoutRuns]=useState<ScoutRun[]>([]);
   const [scoutReviewForms,setScoutReviewForms]=useState<Record<string,{review_note:string;verification_url:string}>>({});
   const [privacyBusinessId,setPrivacyBusinessId]=useState('');
   const [privacyPreview,setPrivacyPreview]=useState<BusinessDeletionPreview|null>(null);
@@ -353,11 +355,12 @@ export default function App() {
     const canReadFollowUps = member?.role==='owner'||member?.role==='admin'||member?.role==='operator';
     const canReadConversations = privileged;
     try {
-      const [leadData,serviceData,sourceData,scoutCandidateData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,handoffData,pulseData,relayData,suppressionData] = await Promise.all([
+      const [leadData,serviceData,sourceData,scoutCandidateData,scoutRunData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,handoffData,pulseData,relayData,suppressionData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         privileged ? api<{sources:RegistrySource[]}>('/compliance/sources') : Promise.resolve({sources:[] as RegistrySource[]}),
         privileged ? api<{candidates:ScoutCandidate[]}>('/agents/scout/candidates?limit=100') : Promise.resolve({candidates:[] as ScoutCandidate[]}),
+        privileged ? api<{runs:ScoutRun[]}>('/agents/scout/runs') : Promise.resolve({runs:[] as ScoutRun[]}),
         privileged ? api<Overview>('/analytics/overview') : Promise.resolve(overview),
         privileged ? api<{agents:Agent[]}>('/agents') : Promise.resolve({agents}),
         privileged ? api<{tasks:AgentTask[]}>('/tasks?limit=40') : Promise.resolve({tasks:agentTasks}),
@@ -378,6 +381,7 @@ export default function App() {
       setServices(serviceData.services);
       setRegistrySources(sourceData.sources);
       setScoutCandidates(scoutCandidateData.candidates);
+      setScoutRuns(scoutRunData.runs);
       setOverview(overviewData);
       setAgents(agentData.agents);
       setAgentTasks(taskData.tasks);
@@ -1585,6 +1589,20 @@ export default function App() {
               </div>;
             })}</div>
             <p className="form-hint">© OpenStreetMap contributors · Open Database License (ODbL). Verified status requires a separate source URL and Owner note. CRM import creates only a business record; contacts and channel permissions remain absent until separately recorded.</p>
+          </article>}
+          {(myRole==='owner'||myRole==='admin')&&<article className="privacy-review-panel">
+            <div className="panel-heading"><div><div className="eyebrow">SCOUT · RUN HISTORY</div><h2>Research run history</h2><p className="panel-subtitle">Read-only record of prior Owner-triggered source runs. Opening this panel never starts a provider request or activates SCOUT.</p></div><span className="status-chip draft">{scoutRuns.length} RUNS</span></div>
+            {scoutRuns.length===0
+              ? <div className="empty-state"><b>No SCOUT runs recorded</b><span>Future runs will appear here after separately approved, Owner-triggered research. The current global pause remains in effect.</span></div>
+              : <div className="detail-list">{scoutRuns.map(run=><div className="detail-list-row" key={run.id}>
+                  <div>
+                    <b>{run.adapter_id} · {new Date(run.requested_at).toLocaleString('en-PK',{timeZone:'Asia/Karachi'})}</b>
+                    <span>Source {run.source_id} · {run.candidate_count} candidates · {run.rejected_count} rejected · {run.response_bytes} response bytes{run.http_status!==null?' · HTTP '+run.http_status:''}</span>
+                    {run.finished_at&&<span>Finished {new Date(run.finished_at).toLocaleString('en-PK',{timeZone:'Asia/Karachi'})}</span>}
+                    {run.error_code&&<span className="muted">Failure code: {run.error_code}</span>}
+                  </div>
+                  <span className={'status-chip '+(run.status==='succeeded'?'active':run.status==='failed'?'blocked':'draft')}>{run.status}</span>
+                </div>)}</div>}
           </article>}
           {myRole==='owner'&&<article className="privacy-review-panel">
             <div className="panel-heading"><div><div className="eyebrow">CUSTOMER DATA GOVERNANCE</div><h2>Retention & deletion review</h2><p className="panel-subtitle">No automatic purge policy is active. Preview linked record counts before designing a lawful retention or anonymisation process.</p></div><span className="status-chip disabled">MANUAL REVIEW</span></div>
