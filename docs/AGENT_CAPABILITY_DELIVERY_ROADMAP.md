@@ -4,31 +4,32 @@ Prepared: 15 December 2026
 Repository: SyedHassanali24/autonomous-sales-hq
 Status: implementation plan; it does not enable agents, connect providers, or authorize customer contact.
 
-## Current verified state — 21 December 2026
+## Current verified state — 22 December 2026
 
-This dated snapshot supersedes earlier status notes in this roadmap where they conflict. All database checks below were read-only.
+This dated snapshot supersedes older status statements in this roadmap where they conflict. All database checks described here were read-only.
 
 ### Production
-- Production D1 migration ledger contains 0001–0009; migration 0010 is **not applied** in Production. Migration 0010 was separately approved and verified on Preview only.
-- Five businesses and five contacts exist. Active contact permissions, discovery records, proposals, deals, active services and active packages are all zero.
-- Agency legal name is blank and the Owner identity attestation is not recorded.
-- All ten agent roles are disabled; `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"`; queued/running tasks and agent runs are zero.
-- Production business data and settings were not changed during this audit.
+- Production D1 migration ledger contains `0001`–`0009`; migration `0010` and `proposals.tax_evidence_ref` are not applied in Production.
+- Five businesses and five contacts exist. Contact-permission records, discovery records, conversations, proposals and deals are all zero.
+- The Production agency profile has one row, but the Owner identity attestation is not verified. There are zero active services and no published package; one package remains draft.
+- All ten roles are paused and none is enabled; `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"`; there are zero task rows.
+- No customer transaction or first sale is recorded. Production data/settings were not changed during the 22 December audit.
 
 ### Isolated Preview
-- Preview D1 has the exact migration ledger 0001–0010, including checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`, and `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`.
-- All ten Preview agent roles are disabled; global agent pause and outbound pause are true; tasks and runs are zero.
-- Preview D1 is an isolated blank QA database, not Production sales data. The integrated PR #30 Worker has **not** yet been deployed to this Preview.
+- Preview D1 contains migrations `0001`–`0010`; migration `0010_proposal_tax_evidence` checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
+- `proposals.tax_evidence_ref` exists as `TEXT NOT NULL DEFAULT ''`.
+- The ten Preview agents remain paused; global agent pause and outbound pause are true; zero tasks are recorded.
+- The integrated PR #30 Worker has **not** been deployed to this Preview. The currently named Harbour Table Preview is an older demo revision, not integrated release QA.
+- The last integrated Preview dispatch failed at the read-only D1 preflight with HTTP 403. A new integrated Preview run has not been verified.
 
 ### Code and release verification
-- Draft PR #30 exact application-code head `da7929455dac42e846cf7569bf5dd26586e83a92`: exact-head CI [#50748610328](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50748610328) passed **71/71 test files and 492/492 tests**, TypeScript/Worker type-check, Worker build and locked dependency audit with **0 high/critical vulnerabilities**.
-- ORBIT handoff coverage now includes concurrent duplicate proposals, concurrent double-approval and concurrent approve-vs-reject. The mutual-decision regression proves exactly one terminal decision/audit outcome and exactly one dependent child task only if approval wins.
-- PR #30 also includes ten bounded internal role handlers/readiness checks, dependency-aware task validation, Owner-initiated approval-gated one-step internal handoffs, audited Owner-only suppression management, and exact-channel ECHO draft suppression. PULSE/CLOSER latest-discovery queries use discovery ID as the final deterministic tie-break.
-- Draft PR #33 exact head `592c228f3e99a1e48b98f190d7d443968d55f481`: exact-head CI [#50731597724](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50731597724) passed **17/17 test files and 70/70 tests**, type-check/build and dependency audit with **0 vulnerabilities**.
-- PR #30 and PR #33 remain open, Draft and unmerged; neither has a submitted review.
-- PR #30 and PR #33 contain the hardened Production, Preview and CI workflow candidates. Manual-only Production and owner-gated Preview workflow changes are in PR #33 and are not active on `main`.
-- `main` is at `9aafbecafe9c7706754119d8029ae7785af1162a`; `.github/workflows/deploy.yml` still has a push-to-main Production deploy trigger. GitHub branch metadata reports `protected=false` and required-status-check enforcement `off`; the rulesets API returned no rulesets. The classic branch-protection endpoint returned HTTP 403.
-- Integrated PR #30 Worker has not been deployed to Preview. Browser owner/non-owner, responsive, accessibility, navigation, network and post-interaction D1 QA remain pending.
+- PR #30 is open, Draft and unmerged at `79fa3ff749c3fd09d3c0fb30131dbd4df754c0df`; GitHub reports it mergeable at the last metadata check.
+- Exact-head CI #1061 is running on that commit. Dependency install, high/critical dependency audit, Worker TypeScript/type generation and Cloudflare build have passed; unit and D1 integration tests remain in progress. [CI #1061](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969015535).
+- CI #1060 on the previous docs commit failed one documentation contract assertion because the refreshed runbook omitted the explicit warning against blanket migration replays. The warning has been restored; #1061 is the validation run for the corrected head.
+- PR #30 remains a candidate only. It has not been merged or deployed to Preview/Production. GitHub reports main as unprotected; required CI enforcement is not configured.
+- The Production workflow on main is manual-only and owner-gated; ordinary pushes do not start Production deployment. The Preview workflow on main is also manual-only and attestation-gated.
+- No integrated Preview deployment, owner/non-owner browser QA, responsive/accessibility QA or post-interaction D1 audit is established.
+
 ### What “10 agents implemented” means
 All ten role mappings have bounded deterministic internal handlers/readiness checks and local isolated-D1 execution coverage. They do **not** constitute ten autonomous AI agents:
 - No LLM/provider calls, external lead discovery, external website research, inbox integration, outbound sending or customer contact is implemented.

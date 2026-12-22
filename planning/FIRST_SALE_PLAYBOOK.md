@@ -1,27 +1,29 @@
 # Brandwala Digital Studio — First Verified Sale Playbook
 
-## Current Production readiness snapshot — 21 December 2026
+## Current Production readiness snapshot — 22 December 2026
 
-This read-only Production D1 refresh supersedes earlier aggregate counts in this playbook where they differ. The queries reported `rowsWritten=0`.
+This read-only Production D1 audit supersedes the older snapshot below. The query reported `rowsWritten=0`.
 
 ### What is actually recorded
-- Five business prospects and five contact records.
-- Zero active, evidence-backed, unrevoked and unexpired contact permissions.
-- Zero customer discovery records, conversations, proposals and deals.
-- Zero active services and zero active service packages.
-- Agency legal name is blank, owner identity evidence attestation is not recorded (`identity_verified=0`), and the agency website field is blank.
-- All ten agent roles remain disabled. `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"`; zero active tasks and zero agent runs.
-- Production application migration ledger contains only `0001`–`0009`. The proposal tax-evidence migration `0010` and `proposals.tax_evidence_ref` were approved/verified on isolated Preview only; they are **not** applied in Production.
+- Five business records and five contact records.
+- Zero contact-permission records, customer discovery records, conversations, proposals or deals.
+- Zero active services; one service package remains a draft and no package is published.
+- Agency identity attestation is not verified (`identity_verified=0`). Do not present the agency identity as externally verified.
+- No approved source-registry entries were found in the Production audit. Public contact details are not marketing consent.
+- All ten agent roles are in `paused` status and none is enabled. `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"`; zero task rows exist.
+- Production application migrations are `0001`–`0009`; migration `0010` and `proposals.tax_evidence_ref` are Preview-only and are not applied in Production.
 
-### Current code/release evidence
-- PR #30 remains Draft, open and unmerged at `df0f9a794b5db6717ec0141b11a22c6d3838fdd6`. Its exact-head CI [#50730390055](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50730390055) passed **471/471 tests, 70/70 files**, type-check/build and dependency audit with zero vulnerabilities.
-- PR #33 remains Draft, open and unmerged at `1079f26f54f91864081d9fbf1e7483afbb7f1867`. Its exact-head CI [#50728714570](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50728714570) passed **70/70 tests, 17/17 files**, with zero vulnerabilities.
-- The integrated PR #30 Worker has not been deployed to the named Preview. No Production deployment/migration, agent activation or customer contact occurred in this refresh.
+### Current code and release evidence
+- PR #30 is open, Draft and unmerged at `79fa3ff749c3fd09d3c0fb30131dbd4df754c0df`. CI #1061 is running on this exact candidate; dependency install, high/critical audit, Worker type-check and build have passed, while unit/D1 integration tests are still running. [Live CI #1061](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969015535).
+- The prior CI #1060 failed only because a documentation contract assertion expected the explicit D1 migration replay warning; that warning has been restored in the current candidate. Do not count #1060 as passed.
+- Preview D1 has migrations `0001`–`0010` and the verified `0010_proposal_tax_evidence` checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`; the Preview column is `TEXT NOT NULL DEFAULT ''`.
+- The integrated PR #30 Worker has not been deployed to Preview. The existing Harbour Table Preview is an older demo deployment, not the current candidate. The last integrated Preview workflow attempt failed at the read-only D1 preflight with HTTP 403; no newer integrated Preview run has been verified.
+- Production schema, Worker deployment, agent activation and customer outreach have not been changed by this documentation refresh.
 
 ### Commercial decision
-There is **no approved, ready-to-quote offer and no verified first sale**. The PKR 45,000 and 10–14 working-day values remain unapproved planning placeholders. Before any quote, the Owner must finalize the agency/legal identity, scope and exclusions, delivery capacity, actual price/economics, payment/cancellation/support terms and applicable tax treatment. Separately, a real owner/authorized-manager discovery conversation is needed to record the customer's confirmed need, requested scope and any proposal request. Follow-up permission must be recorded separately for the exact channel and purpose only when explicitly granted.
+There is **no approved, ready-to-quote offer and no verified first sale**. The PKR 45,000 and 10–14 working-day values remain unapproved planning placeholders. Before any quote, the Owner must finalize agency/trading identity, exact scope and exclusions, delivery capacity, price/economics, payment/cancellation/support terms and applicable tax treatment. A real owner/authorized-manager discovery conversation is separately required to capture the customer's confirmed need and proposal request. Follow-up permission must be recorded only when explicitly granted for the exact channel and purpose.
 
-Do not interpret seeded agent roles, researched prospects, a draft package, an internal proposal readiness result or passing CI as customer acquisition, consent, a sale or permission to contact.
+Do not interpret seeded agent roles, researched prospects, a draft package, passing CI or an internal readiness result as customer acquisition, consent, a sale or permission to contact.
 
 
 **Goal:** convert one real Karachi restaurant prospect into one clearly scoped, customer-approved and paid project. This is a manual, owner-supervised process. It is not a promise that a sale will happen within a fixed number of days.

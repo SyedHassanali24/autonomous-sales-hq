@@ -4,6 +4,8 @@
 
 **Current state:** draft / not approved. The existing PKR 45,000 and 10–14 working-day values are planning placeholders only. Do not quote them as a firm offer until every required decision below is completed.
 
+**Current Production readiness — read-only audit, 22 December 2026:** five business records and five contacts exist; there are zero contact-permission records, discoveries, conversations, proposals or deals. No service is active, no package is published, and the one package remains a draft. Agency identity attestation is unverified. All ten agent roles remain paused, none is enabled, outbound and global agent pauses remain on, and there are no task rows. No first sale is verified. The PKR 45,000 / 10–14 working-day figures below remain planning placeholders only.
+
 ## 1. Identity and business readiness
 
 - [ ] Confirm the exact trading name to appear on proposals and invoices.
