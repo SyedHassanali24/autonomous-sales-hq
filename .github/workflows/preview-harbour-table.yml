@@ -117,6 +117,39 @@ jobs:
             exit 1
           fi
 
+      - name: Verify Cloudflare token status and expiry
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          response_file="$RUNNER_TEMP/cloudflare-token-verify.json"
+          if ! status="$(curl --silent --show-error --max-time 20 \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/user/tokens/verify")"; then
+            echo "::error::Could not reach Cloudflare token verification endpoint."
+            exit 1
+          fi
+
+          if [ "$status" != "200" ] || ! jq -e '.success == true' "$response_file" > /dev/null 2>&1; then
+            detail="$(jq -r '[.errors[]? | (.message // tostring)] | join("; ")' "$response_file" 2>/dev/null || true)"
+            if [ -z "$detail" ] || [ "$detail" = "null" ]; then
+              detail="Cloudflare returned no structured error message."
+            fi
+            echo "::error::Cloudflare API token verification failed (HTTP $status). Check that CLOUDFLARE_API_TOKEN is valid, enabled and not expired. Response: $detail" >&2
+            exit 1
+          fi
+
+          token_status="$(jq -r '.result.status // "unknown"' "$response_file")"
+          expires_on="$(jq -r '.result.expires_on // "not set"' "$response_file")"
+          if [ "$token_status" != "active" ]; then
+            echo "::error::Cloudflare API token is not active (status: $token_status). Renew or enable the token." >&2
+            exit 1
+          fi
+          echo "Cloudflare API token is active; expiration: $expires_on. Token value was not printed."
+
       - name: Read-only verify Preview D1 migration ledger and required column
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
