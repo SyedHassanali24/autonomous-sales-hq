@@ -190,7 +190,7 @@ jobs:
 
           column_sql="SELECT name, type, \"notnull\" AS not_null, dflt_value AS default_value FROM pragma_table_info('proposals') WHERE name = 'tax_evidence_ref'"
           column_response="$(query_preview_d1 "$column_sql")"
-          if ! jq -e '
+          if ! jq -e --arg expected_default "''" '
             .success == true and
             (.result | length == 1) and
             .result[0].meta.rows_written == 0 and
@@ -198,7 +198,7 @@ jobs:
             .result[0].results[0].name == "tax_evidence_ref" and
             .result[0].results[0].type == "TEXT" and
             .result[0].results[0].not_null == 1 and
-            .result[0].results[0].default_value == "''"
+            .result[0].results[0].default_value == $expected_default
           ' <<< "$column_response" > /dev/null; then
             echo "::error::Preview D1 proposals.tax_evidence_ref column check failed. Actual response summary follows (no secrets):"
             jq -c '{
