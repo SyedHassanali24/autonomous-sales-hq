@@ -1571,9 +1571,11 @@ export default function App() {
             <p className="form-hint">Registration does not approve a source. It starts under review with automation disabled. Approving automation requires a documented API and an HTTPS terms URL.</p>
             <button className="primary-button" disabled={loading}><Plus size={15}/> Register source for review</button>
           </form>}
-          {scoutCandidates.length>0&&<article className="privacy-review-panel">
+          <article className="privacy-review-panel">
             <div className="panel-heading"><div><div className="eyebrow">SCOUT · OPENSTREETMAP</div><h2>Research candidates</h2><p className="panel-subtitle">Map records are unverified until independent Owner review. Public listing data never grants permission to contact.</p></div><span className="status-chip draft">{scoutCandidates.length} RECORDS</span></div>
-            <div className="detail-list">{scoutCandidates.slice(0,30).map(candidate=>{
+            {scoutCandidates.length===0
+              ? <div className="empty-state"><b>No research candidates saved</b><span>SCOUT is currently paused. Candidate records will appear here only after a separately approved, Owner-triggered source run; this page does not start discovery.</span></div>
+              : <div className="detail-list">{scoutCandidates.slice(0,30).map(candidate=>{
               const form=scoutReviewForms[candidate.id]||{review_note:'',verification_url:''};
               return <div className="detail-list-row" key={candidate.id}>
                 <div><b>{candidate.name} · {candidate.amenity}</b><span>{[candidate.suburb,candidate.street,candidate.postcode,candidate.cuisine].filter(Boolean).join(' · ')||'No additional location details recorded'}</span>{candidate.website_url&&<a href={candidate.website_url} target="_blank" rel="noreferrer">Business website</a>}<a href={candidate.source_url} target="_blank" rel="noreferrer">OpenStreetMap source record</a>
@@ -1587,9 +1589,9 @@ export default function App() {
                 </div>
                 <span className="status-chip draft">{candidate.review_status}</span>
               </div>;
-            })}</div>
+            })}</div>}
             <p className="form-hint">© OpenStreetMap contributors · Open Database License (ODbL). Verified status requires a separate source URL and Owner note. CRM import creates only a business record; contacts and channel permissions remain absent until separately recorded.</p>
-          </article>}
+          </article>
           {(myRole==='owner'||myRole==='admin')&&<article className="privacy-review-panel">
             <div className="panel-heading"><div><div className="eyebrow">SCOUT · RUN HISTORY</div><h2>Research run history</h2><p className="panel-subtitle">Read-only record of prior Owner-triggered source runs. Opening this panel never starts a provider request or activates SCOUT.</p></div><span className="status-chip draft">{scoutRuns.length} RUNS</span></div>
             {scoutRuns.length===0
