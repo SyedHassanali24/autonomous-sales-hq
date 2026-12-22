@@ -2,19 +2,15 @@
 
 > **Current verified release state — 22 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains open, Draft, unmerged and mergeable. Always use the **live PR head SHA** shown on GitHub immediately before any owner-dispatched Preview run; this runbook intentionally does not pin a reusable candidate SHA.
-> - Application-code commit `6bfe889934ab162410d9385e44a5d6bd97b9f79d` passed exact-head CI #1125: **76/76 test files, 530/530 tests**, zero high/critical dependency vulnerabilities, Worker/TypeScript type generation, Cloudflare build and D1 integration tests all passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50993411523)). This includes LENS hostname-validation hardening and regression tests.
-> - Later PR changes are documentation/release-state refreshes; use the live PR page for its current branch head and latest exact-head CI. Source/build validation does not prove deployment or commercial readiness.
-> - Both `.github/workflows/preview-harbour-table.yml` and `.github/workflows/deploy.yml` are present on `main`. They are manual-only and owner-gated. Production deploy has no routine `push` trigger.
-> - The active Production Worker is an earlier deployment (deployment `9cf5ba98-bd66-440f-baac-c872312cddbf`, version `b35eb0f9-bf8f-4d49-8292-704e770ee878`, 100% traffic). It is **not** the PR #30 integrated candidate.
-> - Production D1 has migrations 0001–0009 and does not have `proposals.tax_evidence_ref`. Preview D1 has migrations 0001–0010; migration 0010 checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`, and `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. Preview 0010 is already applied; do not reapply it.
-> - The existing `harbour-table-demo` Preview's latest known deployment is #5, source `44565cac56fd22c2099d9d579de54b7ee0fc1977`. It is an older demo and is **not** integrated PR #30 QA.
-> - Integrated Preview dispatch #7 (18 December) stopped at the read-only D1 preflight with HTTP 403. The secret was non-empty, but the token was not authorized for the D1 Query request. Before another dispatch, verify that the GitHub Actions secret `CLOUDFLARE_API_TOKEN` contains a currently valid token with Account-level **D1 Read** and the required Workers deploy permission (**Workers Scripts Edit** or **Workers Editor**). The previously configured token was recorded with a 22 December 2026 expiry; its current validity must be checked by the owner.
-> - Production read-only audit on 22 December found five businesses, five contacts, zero permission records, zero discoveries, conversations, proposals or deals; all ten agents are paused, zero are enabled, zero task rows exist, global pauses are true and automation mode is assisted.
-> - A live read-only Preview D1 snapshot on 22 December confirmed migrations `0001`–`0010`, ten seeded roles, zero non-paused enabled agents, `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"` and zero task rows (`rowsWritten=0`). This verifies Preview D1 only; it does not mean the PR #30 Worker is deployed there.
-> - The Cloudflare live Worker architecture read on 22 December confirmed Production remains on deployment `9cf5ba98-bd66-440f-baac-c872312cddbf` / version `b35eb0f9-bf8f-4d49-8292-704e770ee878` at 100% traffic; this is not the PR #30 candidate.
-> - The connected Cloudflare OAuth session cannot read the API-token inventory (`GET /user/tokens` returned 403 because no API Tokens Read OAuth scope is available). This does not inspect or validate the GitHub Actions secret; the owner must check `CLOUDFLARE_API_TOKEN` in GitHub Settings.
-> - No integrated Preview deployment, authenticated browser QA, Production schema migration, Production release, agent activation or customer outreach is established by these checks.
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged**. The current integration branch has been synced with the latest `main` Preview safety fixes using a branch merge commit; this is not a PR merge. GitHub's mergeability result must be rechecked before any future release decision.
+> - Latest exact-head successful application validation before the current Preview-gate changes: commit `ad0aae606e6eb1cc63250937796b2629ba3e8264`, CI #1209, **79/79 test files and 573/573 tests**, dependency audit, TypeScript/Worker type generation and Cloudflare build passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51028134441)). The newer Preview migration-gate commits do **not** yet have an exact-head CI result; do not describe them as validated until CI reports success.
+> - Current candidate contains migration `0011_scout_overpass_adapter`, Git blob SHA `1a174c660442a9e1d306ff9499dc38cce0fc45c5`. Preview D1's last verified read-only ledger stops at 0010. Migration 0011 is **not verified or applied on Preview**.
+> - Candidate branch workflow now requires four explicit attestations: Preview ledger reconciliation, migration 0010 applied, migration 0011 applied, and Preview deploy approval. It also read-only verifies the 0011 checksum, SCOUT adapter columns, three SCOUT tables and four indexes. This revised workflow is on the PR branch; `main` still has the older 0010-only gate until the separately approved PR change reaches `main`.
+> - The successful integrated Preview deployment #12 used PR source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`, not the current candidate. Stable Preview URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev. Unique deployment URL: https://9e9ae101-autonomous-sales-hq.eastwala12.workers.dev.
+> - Preview #12 verified its deployed source and Preview D1/Access bindings through Cloudflare API. Its unauthenticated `/health` probe reached a Cloudflare Access challenge/deny; owner-authenticated browser health, non-owner denial, responsive, keyboard and accessibility QA remain pending.
+> - Last read-only Preview D1 verification found migrations 0001–0010, with migration 0010 checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67` and `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`. Do not replay 0010. Apply 0011 only after a separate explicit Preview-only Owner approval and exact artifact recheck; use `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md`.
+> - Production D1 remains at migrations 0001–0009; no Production migration 0010/0011, Production Worker release, PR merge, agent activation or customer outreach is authorized by this update.
+> - Ten agent roles remain paused/disabled, `agents_globally_paused=true`, `outbound_globally_paused=true`, and automation remains assisted. No real prospect discovery query or first sale has been executed/verified.
 
 ## Environment identities
 
@@ -30,13 +26,16 @@ Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
 ### Deploy isolated Cloudflare Preview
 
-`.github/workflows/preview-harbour-table.yml` on `main` is manual-only. The job requires dispatch from `main` by the repository owner, the exact current open PR #30 head, and all three explicit attestations:
+`.github/workflows/preview-harbour-table.yml` currently on `main` has the earlier three-attestation gate for migration 0010. The current PR #30 branch adds a fourth, separate migration 0011 gate and expanded read-only preflight. **Do not dispatch the current main workflow for the new SCOUT candidate**: main's workflow does not yet require or verify migration 0011. The PR's revised workflow becomes active on main only after a separately approved PR merge.
+
+The candidate workflow remains manual-only and Owner-gated. Once its revised version is on `main`, the job will require the exact current open PR #30 head and all four attestations:
 
 - `preview_ledger_reconciled=true`
 - `preview_migration_0010_applied=true`
+- `preview_migration_0011_applied=true`
 - `preview_deploy_approved=true`
 
-It performs read-only Preview D1 ledger/schema checks, verifies Preview-specific source configuration, installs locked dependencies, runs type-check/tests/build, dry-runs the Preview deployment, rechecks the exact PR head, then deploys and verifies Preview bindings. It does **not** apply D1 migrations. Do not use the older Harbour Table demo deployment as a substitute for this workflow.
+Before deployment, the revised workflow performs read-only D1 checks for the exact 0001–0011 ledger, tax evidence column, SCOUT adapter columns, the three SCOUT tables and four supporting indexes. It does **not** apply D1 migrations. The Owner must separately approve and apply Preview-only migration 0011, then independently verify the schema and exact Git blob checksum. Runbook: `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md`.
 
 **Credential prerequisite**
 
@@ -48,7 +47,7 @@ Update the secret only in GitHub repository → Settings → Secrets and variabl
 
 1. Open GitHub Actions → Deploy isolated Cloudflare Preview and select branch `main`.
 2. Supply a release reference and the exact current PR #30 head SHA shown on the PR page.
-3. Set the two schema attestations true only after independently checking the Preview ledger and column; set `preview_deploy_approved` true only for an explicit Preview deployment approval.
+3. After the revised workflow is active on `main`, set the three schema attestations true only after independently checking the 0002–0009 ledger reconciliation, migration 0010, and migration 0011 separately; set `preview_deploy_approved` true only for a separate explicit Preview deployment approval.
 4. Review the run logs. A failed preflight is not a deployment; do not bypass it with direct uploads or a version-preview URL.
 5. Record the resulting deployment SHA and URLs, then perform authenticated owner QA and role-denial checks.
 

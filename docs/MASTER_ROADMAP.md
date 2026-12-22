@@ -402,3 +402,14 @@ The 406 passing tests demonstrate code-path verification, not that the product i
 - Updated the static pipeline source assertion to enforce the broader proposal-id guard. Replaced a date-sensitive test fixture with a stable far-future date (`2099-12-31`) so the invalid-future-date assertion is deterministic.
 - CI reported all **451 tests passing**; no EPIPE occurred in this run. This is a verified test result, not proof that transient local D1 transport flakes are permanently impossible.
 - PR #30 remains Draft/open/unmerged. No Preview or Production deployment, remote D1 read/write/migration, agent activation, customer outreach or AFSANA change occurred.
+
+
+## Current release update — 22 December 2026: SCOUT history and Preview migration 0011 gate
+
+- SCOUT Owner/Admin Research Run History is implemented on the integration branch. Exact prior application-head CI #1209 passed 79/79 test files and 573/573 tests, including run-history role/read-only checks and rejected-candidate import rejection.
+- The deployed Preview #12 source commit is \`0371d6a0dc8094ec3f6fe4dea95b1557c28e372a\`, not the latest integration branch. Stable URL: \`https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev\`. The workflow's unauthenticated health probe reached the Access challenge/deny; Owner-authenticated browser QA remains uncompleted.
+- PR #30 adds migration 0011 for SCOUT adapter metadata, run/candidate tables, quota table and indexes. Its exact current artifact SHA is \`1a174c660442a9e1d306ff9499dc38cce0fc45c5\`. Last verified Preview D1 ledger is still 0001–0010; migration 0011 is not applied/verified.
+- Candidate Preview workflow now requires a fourth Owner attestation, \`preview_migration_0011_applied\`, and read-only validates its checksum and schema. The workflow also preserves the latest five Preview-safety commits from main. Main itself still has the older three-attestation workflow until a separately approved PR merge.
+- Migration 0011 runbook is prepared only; no D1 write, schema mutation, deploy or merge was performed. Its execution needs separate Preview-only Owner approval.
+- Latest code/gate/sync head after this addendum has not yet received an exact-head CI result. The previous application head \`ad0aae6\` passed 573/573 tests, but that result must not be transferred to a later commit.
+- Global agent and outbound pauses remain on. No external provider query, customer contact, agent activation, Production migration/deploy or first sale occurred.
