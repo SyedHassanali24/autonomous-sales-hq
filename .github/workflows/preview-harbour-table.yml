@@ -147,7 +147,7 @@ jobs:
               if [ -z "$detail" ] || [ "$detail" = "null" ]; then
                 detail="Cloudflare returned no structured error message."
               fi
-              echo "::error::Cloudflare D1 read-only preflight failed (HTTP $status). Confirm CLOUDFLARE_API_TOKEN has D1 Read permission scoped to this account and database. Response: $detail" >&2
+              echo "::error::Cloudflare D1 read-only preflight failed (HTTP $status). Confirm CLOUDFLARE_API_TOKEN has the account-level D1 Read permission for Cloudflare account $ACCOUNT_ID. D1 Read is not a per-database grant, and this SELECT-only preflight does not require D1 Write. Response: $detail" >&2
               return 1
             fi
 
