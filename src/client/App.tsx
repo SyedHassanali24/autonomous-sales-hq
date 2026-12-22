@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { parseBusinessCsv } from '../shared/csv';
 import { validateProposalInput } from '../shared/proposals';
+import { validateDiscoveryInput } from '../shared/discovery';
 import { buildFieldVisitCard, selectLatestFieldVisitInspection } from '../shared/fieldVisitCard';
 import { formatKarachiDateTimeLocal, parseKarachiDateTimeLocal } from '../shared/karachiDateTime';
 import { canViewDemoLab } from '../shared/roleAccess';
@@ -823,10 +824,17 @@ export default function App() {
   async function saveDiscovery(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(!businessDetail || !['owner','admin','operator'].includes(member?.role||'')) return;
+    const validated=validateDiscoveryInput(discoveryForm);
+    if(!validated) {
+      setError(discoveryForm.proposal_requested&&discoveryForm.decision_maker_status!=='confirmed'
+        ? 'Confirm that the representative is the decision-maker before recording an explicit proposal request.'
+        : 'Check the interaction date, confirmed need, next step and field length limits before saving.');
+      return;
+    }
     setLoading(true); setError(''); setSuccess('');
     try {
       await api('/crm/businesses/'+businessDetail.business.id+'/discoveries',{
-        method:'POST',body:JSON.stringify(discoveryForm),
+        method:'POST',body:JSON.stringify(validated),
       });
       setSuccess('Customer discovery saved. No proposal was created and no message was sent.');
       setDiscoveryForm(newDiscoveryForm());
@@ -1806,7 +1814,7 @@ export default function App() {
               <label>Interaction type<select value={discoveryForm.interaction_type} onChange={e=>setDiscoveryForm({...discoveryForm,interaction_type:e.target.value})}><option value="in_person">In-person meeting</option><option value="inbound">Inbound enquiry</option><option value="referral">Referral introduction</option><option value="video_meeting">Video meeting</option><option value="phone_call">Phone conversation</option></select></label>
             </div>
             <div className="form-row">
-              <label>Decision-maker status<select value={discoveryForm.decision_maker_status} onChange={e=>setDiscoveryForm({...discoveryForm,decision_maker_status:e.target.value})}><option value="unknown">Not confirmed</option><option value="confirmed">Decision-maker confirmed</option><option value="not_decision_maker">Not the decision-maker</option></select></label>
+              <label>Decision-maker status<select value={discoveryForm.decision_maker_status} onChange={e=>setDiscoveryForm({...discoveryForm,decision_maker_status:e.target.value,proposal_requested:e.target.value==='confirmed'?discoveryForm.proposal_requested:false,proposal_request_evidence:e.target.value==='confirmed'?discoveryForm.proposal_request_evidence:''})}><option value="unknown">Not confirmed</option><option value="confirmed">Decision-maker confirmed</option><option value="not_decision_maker">Not the decision-maker</option></select></label>
               <label>Interest level<select value={discoveryForm.interest_level} onChange={e=>setDiscoveryForm({...discoveryForm,interest_level:e.target.value})}><option value="unclear">Unclear</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="not_interested">Not interested</option></select></label>
             </div>
             <label>Current website, social pages or digital menu<textarea rows={2} maxLength={1200} value={discoveryForm.existing_digital_setup} onChange={e=>setDiscoveryForm({...discoveryForm,existing_digital_setup:e.target.value})} placeholder="Only note what the representative confirmed or showed."/></label>
@@ -1816,7 +1824,8 @@ export default function App() {
               <label>Customer timeline<input maxLength={250} value={discoveryForm.timeline} onChange={e=>setDiscoveryForm({...discoveryForm,timeline:e.target.value})} placeholder="e.g. before next month"/></label>
               <label>Budget context<input maxLength={250} value={discoveryForm.budget_context} onChange={e=>setDiscoveryForm({...discoveryForm,budget_context:e.target.value})} placeholder="Not discussed / customer range"/></label>
             </div>
-            <label className="discovery-check"><input type="checkbox" checked={discoveryForm.proposal_requested} onChange={e=>setDiscoveryForm({...discoveryForm,proposal_requested:e.target.checked,proposal_request_evidence:e.target.checked?discoveryForm.proposal_request_evidence:''})}/> Customer explicitly asked to receive a proposal</label>
+            <label className="discovery-check"><input type="checkbox" disabled={discoveryForm.decision_maker_status!=='confirmed'} checked={discoveryForm.proposal_requested} onChange={e=>setDiscoveryForm({...discoveryForm,proposal_requested:e.target.checked,proposal_request_evidence:e.target.checked?discoveryForm.proposal_request_evidence:''})}/> Customer explicitly asked to receive a proposal</label>
+            {discoveryForm.decision_maker_status!=='confirmed'&&<p className="form-hint">Confirm the representative is the decision-maker before recording a proposal request. A proposal request is not general marketing consent.</p>}
             {discoveryForm.proposal_requested&&<label>Proposal request evidence <textarea rows={2} required minLength={8} maxLength={500} value={discoveryForm.proposal_request_evidence} onChange={e=>setDiscoveryForm({...discoveryForm,proposal_request_evidence:e.target.value})} placeholder="Record what they asked for, when and in which context."/></label>}
             <label>Next step <textarea rows={2} required minLength={3} maxLength={500} value={discoveryForm.next_step} onChange={e=>setDiscoveryForm({...discoveryForm,next_step:e.target.value})} placeholder="What action is agreed, and who owns it?"/></label>
             <label>Follow-up date<input type="date" min={discoveryForm.interaction_date||undefined} value={discoveryForm.follow_up_on} onChange={e=>setDiscoveryForm({...discoveryForm,follow_up_on:e.target.value})}/></label>
