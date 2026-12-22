@@ -88,6 +88,7 @@ jobs:
           ref: ${{ inputs.source_commit }}
 
       - name: Verify checkout matches approved candidate
+        id: source
         env:
           SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
@@ -97,6 +98,10 @@ jobs:
             echo "::error::Checked-out source does not match the approved PR candidate."
             exit 1
           fi
+          source_message="$(git log -1 --format=%s HEAD)"
+          echo "source_short_sha=${actual:0:7}" >> "$GITHUB_OUTPUT"
+          echo "source_message=$source_message" >> "$GITHUB_OUTPUT"
+          echo "Verified exact source checkout: $actual ($source_message)"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -168,16 +173,29 @@ jobs:
             {"migration_id":"0009_owner_reviewed_proposals","checksum":"22fce502e012518d87a1954ecf12b08e54a28bad"},
             {"migration_id":"0010_proposal_tax_evidence","checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"}
           ]'
-          jq -e --argjson expected "$expected_ledger" '
+          if ! jq -e --argjson expected "$expected_ledger" '
             .success == true and
             (.result | length == 1) and
             .result[0].meta.rows_written == 0 and
-            (.result[0].results | sort_by(.migration_id)) == $expected
-          ' <<< "$ledger_response" > /dev/null
+            ([.result[0].results[]? | {migration_id, checksum}] | sort_by(.migration_id)) == $expected
+          ' <<< "$ledger_response" > /dev/null; then
+            echo "::error::Preview D1 migration-ledger response did not match the expected 0001–0010 read-only snapshot. Actual response summary follows (no secrets):"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                rows_read: .meta.rows_read,
+                row_count: (.results | length),
+                migrations: [.results[]? | {migration_id, checksum}]
+              }]
+            }' <<< "$ledger_response"
+            exit 1
+          fi
 
           column_sql="SELECT name, type, \"notnull\" AS not_null, dflt_value AS default_value FROM pragma_table_info('proposals') WHERE name = 'tax_evidence_ref'"
           column_response="$(query_preview_d1 "$column_sql")"
-          jq -e '
+          if ! jq -e --arg expected_default "''" '
             .success == true and
             (.result | length == 1) and
             .result[0].meta.rows_written == 0 and
@@ -185,8 +203,20 @@ jobs:
             .result[0].results[0].name == "tax_evidence_ref" and
             .result[0].results[0].type == "TEXT" and
             .result[0].results[0].not_null == 1 and
-            .result[0].results[0].default_value == "''"
-          ' <<< "$column_response" > /dev/null
+            .result[0].results[0].default_value == $expected_default
+          ' <<< "$column_response" > /dev/null; then
+            echo "::error::Preview D1 proposals.tax_evidence_ref column check failed. Actual response summary follows (no secrets):"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                row_count: (.results | length),
+                columns: [.results[]? | {name, type, not_null, default_value}]
+              }]
+            }' <<< "$column_response"
+            exit 1
+          fi
           echo "Preview D1 ledger 0001–0010 and proposals.tax_evidence_ref verified read-only; no SQL writes performed."
 
       - name: Verify Preview-only build configuration
@@ -217,11 +247,13 @@ jobs:
       - name: Type-check and generate Cloudflare binding types
         run: npm run typecheck
 
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build Cloudflare output
+      # D1/Worker integration tests start a local Cloudflare test server and require cf build output.
+      # Keep this in the same order as the repository CI workflow.
+      - name: Build Cloudflare output for integration tests
         run: npm run build
+
+      - name: Run unit and D1 integration tests
+        run: npm test
 
       - name: Dry-run isolated Worker Preview deployment
         run: npx cf previews deploy --preview-name harbour-table-demo --dry-run
@@ -275,21 +307,28 @@ jobs:
           DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment_url }}
           SOURCE_COMMIT: ${{ inputs.source_commit }}
+          SOURCE_SHORT_SHA: ${{ steps.source.outputs.source_short_sha }}
+          SOURCE_MESSAGE: ${{ steps.source.outputs.source_message }}
+          WORKFLOW_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           response="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             -H "Content-Type: application/json" \
             "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/workers/autonomous-sales-hq/previews/$PREVIEW_ID/deployments/$DEPLOYMENT_ID")"
-          jq -e \
-            --arg commit "$SOURCE_COMMIT" \
+          if ! jq -e \
             --arg deployment "$DEPLOYMENT_ID" \
             --arg deployment_url "$DEPLOYMENT_URL" \
+            --arg workflow_commit "$WORKFLOW_COMMIT" \
+            --arg source_tag "$SOURCE_SHORT_SHA" \
+            --arg source_message "$SOURCE_MESSAGE" \
             --arg d1 "5498bec6-1d49-4ce7-89c5-f61761670ad2" \
             --arg audience "3a560b8dba044bb6bb4c697c6ef63c7d1d79df535c48dedce28f86814050407b" '
               .success == true and
               .result.id == $deployment and
-              .result.annotations["workers/commit_sha"] == $commit and
+              .result.annotations["workers/commit_sha"] == $workflow_commit and
+              .result.annotations["workers/tag"] == $source_tag and
+              .result.annotations["workers/message"] == $source_message and
               .result.env.APP_ENV.type == "plain_text" and
               .result.env.APP_ENV.text == "preview" and
               .result.env.DB.type == "d1" and
@@ -307,8 +346,19 @@ jobs:
               .result.env.MEMBER_RATE_LIMITER.simple.period == 60 and
               ((.result.urls // []) | index($deployment_url)) != null and
               ([.result.env | keys[]] | sort) == ["ACCESS_AUDIENCE","APP_ENV","ASSETS","DB","EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"]
-            ' <<< "$response" > /dev/null
-          echo "Cloudflare confirms the exact source commit, Preview D1, APP_ENV, Access audience, isolated rate-limit namespaces and expected bindings."
+            ' <<< "$response" > /dev/null; then
+            echo "::error::Preview deployment identity or binding verification failed. Safe actual metadata summary:"
+            jq -c '{
+              success,
+              errors,
+              id: .result.id,
+              annotations: .result.annotations,
+              urls: .result.urls,
+              bindings: (.result.env | with_entries(.value |= if .type == "plain_text" then {type,text} elif .type == "d1" then {type,database_id} elif .type == "ratelimit" then {type,namespace_id,simple} else {type} end))
+            }' <<< "$response"
+            exit 1
+          fi
+          echo "Cloudflare confirms the exact checked-out source via tag/message, workflow provenance, Preview D1, APP_ENV, Access audience, isolated rate-limit namespaces and expected bindings."
 
       - name: Probe unauthenticated Preview health endpoint
         id: health
@@ -355,7 +405,7 @@ jobs:
           {
             echo "## Integrated Preview deployment"
             echo
-            echo "- Source commit: `$SOURCE_COMMIT`"
+            echo "- Source commit: $SOURCE_COMMIT"
             echo "- Stable Preview URL: $PREVIEW_URL"
             echo "- Unique deployment URL: $DEPLOYMENT_URL"
             echo "- Health probe: $HEALTH_RESULT (HTTP $HEALTH_STATUS)"
