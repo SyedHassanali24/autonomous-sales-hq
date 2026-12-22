@@ -22,7 +22,8 @@ import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
 import { createContactFingerprint, type ContactFingerprintChannel } from '../shared/contactFingerprint';
 import { buildOrbitQueueAudit, type OrbitDependencySnapshot, type OrbitTaskSnapshot } from '../shared/orbit';
 import { validateSourceReview } from '../shared/lens';
-import { inspectLensWebsite, validateLensWebsiteTarget, LensWebsiteInspectionError } from '../shared/lensWebsite';
+import { inspectLensWebsite, validateLensWebsiteTarget, LensWebsiteInspectionError, type LensWebsiteInspection } from '../shared/lensWebsite';
+import { buildLensReviewBrief } from '../shared/lensBrief';
 import { verifyCloudflareAccessJwt } from '../shared/accessJwt';
 import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
 import { getIdentityRateLimitKey, isRateLimited, type RateLimitBinding } from '../shared/rateLimit';
@@ -1391,6 +1392,74 @@ api.post('/crm/businesses/:id/sources/:sourceId/inspect', async (c) => {
     'The report records visible metadata/signals only and does not infer demand, intent, budget, consent or service need.',
     'No lead, score, CRM priority, proposal, task, message or customer contact was created.',
   ]});
+});
+
+api.post('/crm/businesses/:id/sources/:sourceId/review-brief', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const businessId = c.req.param('id');
+  const sourceId = c.req.param('sourceId');
+  const source = await c.env.DB.prepare(
+    'SELECT id,business_id,source_url FROM sources WHERE id=? AND business_id=?',
+  ).bind(sourceId,businessId).first<{id:string;business_id:string;source_url:string}>();
+  if (!source) return c.json({error:'SOURCE_NOT_FOUND'},404);
+  const business = await c.env.DB.prepare(
+    'SELECT name FROM businesses WHERE id=?',
+  ).bind(businessId).first<{name:string}>();
+  if (!business) return c.json({error:'BUSINESS_NOT_FOUND'},404);
+  const saved = await c.env.DB.prepare(
+    "SELECT payload_json FROM lead_events WHERE business_id=? AND event_type='lens_website_inspection' AND json_extract(payload_json,'$.source_id')=? ORDER BY created_at DESC LIMIT 1",
+  ).bind(businessId,sourceId).first<{payload_json:string}>();
+  if (!saved) return c.json({error:'LENS_INSPECTION_REQUIRED',message:'Inspect this approved page once before generating an internal review brief.'},409);
+  let inspection: LensWebsiteInspection;
+  try {
+    const payload = JSON.parse(saved.payload_json) as {source_id?:unknown;inspection?:unknown};
+    if (payload.source_id !== sourceId || !payload.inspection || typeof payload.inspection !== 'object') {
+      return c.json({error:'LENS_INSPECTION_RECORD_INVALID'},409);
+    }
+    const candidate = payload.inspection as Partial<LensWebsiteInspection>;
+    if (typeof candidate.fetched_at !== 'string' || typeof candidate.title !== 'string' && candidate.title !== null ||
+        typeof candidate.description !== 'string' && candidate.description !== null ||
+        !Array.isArray(candidate.headings) || typeof candidate.has_mobile_viewport !== 'boolean' ||
+        typeof candidate.has_structured_data !== 'boolean' || !candidate.has_open_graph ||
+        typeof candidate.has_open_graph.title !== 'boolean' || typeof candidate.has_open_graph.description !== 'boolean' ||
+        typeof candidate.has_open_graph.image !== 'boolean' || typeof candidate.h1_count !== 'number' ||
+        typeof candidate.image_count !== 'number' || typeof candidate.images_without_alt !== 'number' ||
+        typeof candidate.has_contact_link !== 'boolean' || typeof candidate.has_whatsapp_link !== 'boolean' ||
+        typeof candidate.noindex !== 'boolean') {
+      return c.json({error:'LENS_INSPECTION_RECORD_INVALID'},409);
+    }
+    inspection = candidate as LensWebsiteInspection;
+  } catch {
+    return c.json({error:'LENS_INSPECTION_RECORD_INVALID'},409);
+  }
+  const brief = buildLensReviewBrief({
+    business_name:business.name,
+    source_id:sourceId,
+    source_url:source.source_url,
+    inspection,
+    generated_at:new Date().toISOString(),
+  });
+  const payloadJson = JSON.stringify(brief);
+  const writes = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'lens_internal_review_brief_created',?)",
+    ).bind(crypto.randomUUID(),businessId,actor.id,payloadJson),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,?,?,?,?)",
+    ).bind(crypto.randomUUID(),actor.id,'lens_internal_review_brief_created','source',sourceId,JSON.stringify({
+      business_id:businessId,inspection_fetched_at:inspection.fetched_at,finding_count:brief.findings.length,
+      customer_message_created:false,score_or_priority_changed:false,
+    })),
+  ]);
+  if ((writes[0]?.meta?.changes ?? 0) === 0 || (writes[1]?.meta?.changes ?? 0) === 0) {
+    return c.json({error:'LENS_REVIEW_BRIEF_AUDIT_FAILED'},500);
+  }
+  return c.json({brief,notes:[
+    'Internal Owner review only; this is not a customer-facing proposal, quote or message.',
+    'Confirm each observation with the business before discussing any service.',
+    'No score, priority, task, deal, contact permission or outbound action was changed.',
+  ]},201);
 });
 
 api.post('/crm/businesses/:id/score', async (c) => {
