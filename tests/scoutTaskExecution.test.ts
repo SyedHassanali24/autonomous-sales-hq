@@ -46,7 +46,7 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
 
   it('places the only live SCOUT query behind Owner, global pause, agent, source and explicit adapter gates',()=>{
     const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
-    const routeEnd=worker.indexOf("api.get('/proposals'",routeStart);
+    const routeEnd=worker.indexOf("api.post('/agents/scout/candidates/:id/review'",routeStart);
     const route=worker.slice(routeStart,routeEnd);
     expect(route).toContain("actor.role!=='owner'");
     expect(route).toContain("settingValue(c.env.DB,'agents_globally_paused')");
@@ -58,7 +58,7 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
 
   it('reserves one request per minute and the daily source quota atomically before fetch',()=>{
     const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
-    const routeEnd=worker.indexOf("api.get('/proposals'",routeStart);
+    const routeEnd=worker.indexOf("api.post('/agents/scout/candidates/:id/review'",routeStart);
     const route=worker.slice(routeStart,routeEnd);
     expect(route).toContain('INSERT INTO scout_source_daily_usage');
     expect(route).toContain('request_count<?');
@@ -71,7 +71,7 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
 
   it('stores only unverified candidate records and never auto-creates CRM businesses, contacts or permissions',()=>{
     const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
-    const routeEnd=worker.indexOf("api.get('/proposals'",routeStart);
+    const routeEnd=worker.indexOf("api.post('/agents/scout/candidates/:id/review'",routeStart);
     const route=worker.slice(routeStart,routeEnd);
     expect(route).toContain('INSERT INTO scout_candidates');
     expect(route).toContain("'unverified'");
