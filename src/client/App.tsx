@@ -537,9 +537,20 @@ export default function App() {
   }
 
   async function saveBusiness(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setLoading(true); setError('');
+    event.preventDefault();
+    const name=businessForm.name.trim();
+    const industry=businessForm.industry.trim();
+    const city=businessForm.city.trim()||null;
+    const websiteUrl=businessForm.website_url.trim()||null;
+    if(name.length<2||name.length>120) { setError('Business name must be 2–120 characters.'); return; }
+    if(industry.length<2||industry.length>80) { setError('Industry must be 2–80 characters.'); return; }
+    if(city!==null&&(city.length<2||city.length>100)) { setError('City must be 2–100 characters or left blank.'); return; }
+    if(websiteUrl!==null&&websiteUrl.length>500) { setError('Website address must be 500 characters or fewer.'); return; }
+    setLoading(true); setError(''); setSuccess('');
     try {
-      await api('/crm/businesses',{method:'POST',body:JSON.stringify(businessForm)});
+      await api('/crm/businesses',{method:'POST',body:JSON.stringify({
+        name,website_url:websiteUrl,industry,city,
+      })});
       setBusinessForm({name:'',website_url:'',industry:'Restaurant',city:'Karachi'});
       setShowBusiness(false); setSuccess('Business added to your CRM.'); await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not add business.'); }
@@ -1600,7 +1611,7 @@ export default function App() {
       </form>
     </section></div>}
 
-    {showBusiness&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowBusiness(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="business-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">NEW CRM RECORD</div><h2 id="business-title">Add a business</h2></div><button className="icon-button" onClick={()=>setShowBusiness(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveBusiness} className="stack-form"><label>Business name<input required minLength={2} value={businessForm.name} onChange={e=>setBusinessForm({...businessForm,name:e.target.value})}/></label><label>Website (optional)<input value={businessForm.website_url} onChange={e=>setBusinessForm({...businessForm,website_url:e.target.value})} placeholder="https://example.com"/></label><p className="form-hint">Leave blank if the website is unknown or not verified. Do not guess a URL; a blank field does not prove the business has no website.</p><div className="form-row"><label>Industry<input required value={businessForm.industry} onChange={e=>setBusinessForm({...businessForm,industry:e.target.value})}/></label><label>City<input value={businessForm.city} onChange={e=>setBusinessForm({...businessForm,city:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowBusiness(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Save business'}</button></div></form></section></div>}
+    {showBusiness&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowBusiness(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="business-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">NEW CRM RECORD</div><h2 id="business-title">Add a business</h2></div><button className="icon-button" onClick={()=>setShowBusiness(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveBusiness} className="stack-form"><label>Business name<input required minLength={2} maxLength={120} value={businessForm.name} onChange={e=>setBusinessForm({...businessForm,name:e.target.value})}/></label><label>Website (optional)<input maxLength={500} value={businessForm.website_url} onChange={e=>setBusinessForm({...businessForm,website_url:e.target.value})} placeholder="https://example.com"/></label><p className="form-hint">Leave blank if the website is unknown or not verified. Do not guess a URL; a blank field does not prove the business has no website.</p><div className="form-row"><label>Industry<input required minLength={2} maxLength={80} value={businessForm.industry} onChange={e=>setBusinessForm({...businessForm,industry:e.target.value})}/></label><label>City<input maxLength={100} value={businessForm.city} onChange={e=>setBusinessForm({...businessForm,city:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowBusiness(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Save business'}</button></div></form></section></div>}
 
     {showMember&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowMember(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="member-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">TEAM ACCESS</div><h2 id="member-title">Add a member</h2></div><button className="icon-button" onClick={()=>setShowMember(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveMember} className="stack-form"><label>Full name<input required value={memberForm.display_name} onChange={e=>setMemberForm({...memberForm,display_name:e.target.value})}/></label><label>Email<input type="email" required value={memberForm.email} onChange={e=>setMemberForm({...memberForm,email:e.target.value})}/></label><label>Role<select value={memberForm.role} onChange={e=>setMemberForm({...memberForm,role:e.target.value})}><option value="operator">Operator</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select></label><p className="form-hint">After saving, include this exact email in the Cloudflare Access allow policy.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowMember(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Add member'}</button></div></form></section></div>}
 
