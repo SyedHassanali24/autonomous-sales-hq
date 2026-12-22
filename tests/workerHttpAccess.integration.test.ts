@@ -4778,8 +4778,8 @@ describe('Worker HTTP Access and sale routes', () => {
     const first=await apiRequest('/agents/scout/sources/scout-overpass-http/run',{
       method:'POST',token:ownerToken,body:{},
     });
-    const firstBody=await first.clone().json() as {error?:string;run_id?:string};
-    expect(first.status, 'SCOUT run response: '+JSON.stringify(firstBody)).toBe(201);
+    const firstBody=await first.clone().json() as {error?:string;run_id?:string;failure_stage?:string};
+    expect(first.status, 'SCOUT run response: '+JSON.stringify({body:firstBody,providerRequests})).toBe(201);
     const result=await first.json() as {
       run_id:string;status:string;candidate_count:number;rejected_count:number;
       candidates:Array<{provider_id:string;name:string;review_status:string;source_url:string}>;
