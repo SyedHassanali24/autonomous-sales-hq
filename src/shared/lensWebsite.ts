@@ -37,7 +37,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_PAGE_BYTES = 256 * 1024;
 const MAX_REDIRECTS = 2;
 const REQUEST_TIMEOUT_MS = 7_000;
-const DISALLOWED_SUFFIXES = ['.localhost', '.local', '.internal', '.test', '.invalid', '.example'];
+const DISALLOWED_SUFFIXES = ['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.arpa', '.alt'];
 
 function isIpLiteral(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
@@ -50,7 +50,10 @@ function isPublicHostname(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '');
   if (!host || !host.includes('.') || isIpLiteral(host)) return false;
   if (host === 'localhost' || DISALLOWED_SUFFIXES.some((suffix) => host.endsWith(suffix))) return false;
-  if (host.length > 253 || host.split('.').some((label) => !label || label.length > 63)) return false;
+  const labels = host.split('.');
+  if (host.length > 253 || labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return false;
+  // Public DNS hostnames must end in a named (not numeric-only) top-level label.
+  if (!/[a-z]/.test(labels[labels.length - 1])) return false;
   return true;
 }
 
