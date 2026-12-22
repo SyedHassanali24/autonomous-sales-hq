@@ -2159,6 +2159,18 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(invalidPackageDelivery.status).toBe(400);
     expect(await invalidPackageDelivery.json()).toMatchObject({ error: 'INVALID_DELIVERY_WINDOW' });
 
+    const unsafePackageDelivery = await apiRequest('/services/' + createdService.id + '/packages', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Unsafe Delivery Package',
+        price_minor: 100000,
+        delivery_days_min: Number.MAX_SAFE_INTEGER + 1,
+      },
+    });
+    expect(unsafePackageDelivery.status).toBe(400);
+    expect(await unsafePackageDelivery.json()).toMatchObject({ error: 'INVALID_DELIVERY_WINDOW' });
+
     const invalidPackageCurrency = await apiRequest('/services/' + createdService.id + '/packages', {
       method: 'POST',
       token: adminToken,
