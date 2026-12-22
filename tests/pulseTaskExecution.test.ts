@@ -44,7 +44,7 @@ describe('PULSE scheduled follow-up digest stays internal and read-only', () => 
     expect(reviewRoute).toContain('customer_contacted: false');
     expect(reviewRoute).toContain('contact_permission_changed: false');
     expect(reviewRoute).toContain('outbound_sent: false');
-    expect(reviewRoute).not.toMatch(/contact_permissions|sendMessage|sendEmail|fetch\\s*\\(/i);
+    expect(reviewRoute).not.toMatch(/contact_permissions|sendMessage|sendEmail|fetch\s*\(/i);
   });
 
   it('allows PULSE task execution only through the follow_up role mapping', () => {
