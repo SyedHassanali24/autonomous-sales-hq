@@ -312,7 +312,8 @@ export default function App() {
   const [contactForm,setContactForm]=useState({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [sourceReviewNotes,setSourceReviewNotes]=useState<Record<string,string>>({});
-  const [sourceEvidenceDrafts,setSourceEvidenceDrafts]=useState<Record<string,string>>({});\n  const [lensReviewBriefs,setLensReviewBriefs]=useState<Record<string,LensReviewBrief>>({});
+  const [sourceEvidenceDrafts,setSourceEvidenceDrafts]=useState<Record<string,string>>({});
+  const [lensReviewBriefs,setLensReviewBriefs]=useState<Record<string,LensReviewBrief>>({});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:'',owner_confirmed_explicit_permission:false});
