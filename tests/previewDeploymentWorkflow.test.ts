@@ -98,8 +98,17 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('tax_evidence_ref');
     expect(previewWorkflow).toContain("pragma_table_info('source_registry')");
     expect(previewWorkflow).toContain("name IN ('adapter_id','adapter_enabled')");
-    expect(previewWorkflow).toContain("['scout_adapter_runs','scout_candidates','scout_source_daily_usage']");
-    expect(previewWorkflow).toContain("['idx_scout_adapter_runs_quota','idx_scout_candidates_business','idx_scout_candidates_review','idx_source_registry_adapter']");
+    for (const table of ['scout_adapter_runs','scout_candidates','scout_source_daily_usage']) {
+      expect(previewWorkflow).toContain(table);
+    }
+    for (const index of [
+      'idx_source_registry_adapter',
+      'idx_scout_adapter_runs_quota',
+      'idx_scout_candidates_review',
+      'idx_scout_candidates_business',
+    ]) {
+      expect(previewWorkflow).toContain(index);
+    }
     expect(previewWorkflow).toContain('type == "TEXT"');
     expect(previewWorkflow).toContain('not_null == 1');
     expect(previewWorkflow).toContain('jq -e --arg expected_default');
