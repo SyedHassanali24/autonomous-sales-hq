@@ -3,7 +3,7 @@
 > **Current verified release state — 22 December 2026**
 >
 > - GitHub `main` is at `15bd4c21426508c24d6adc08a7308aa5f2f1bd5b`. PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is open, Draft, unmerged and currently mergeable.
-> - PR #30 candidate `19f62229ccd19cfeff288226fe379367cd3a9f6c` passed exact-head CI #1059 ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50859070938)). This documentation-only update moves the candidate head; rerun and verify exact-head CI before treating the refreshed PR as validated.
+> - PR #30 candidate `9bdc5f5ddb5076d26c2ef1d64e3b92defe63d30f` passed exact-head CI #1063: **72/72 test files and 506/506 tests**, high/critical dependency audit **0 vulnerabilities**, Worker/TypeScript type-check and Cloudflare build passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969423203)). This validates the source candidate, not a deployment.
 > - The Production and isolated Preview workflows on `main` are manual-only and owner-gated. The Production workflow has no routine `push` trigger. GitHub still reports `main` as `protected=false`; required branch protection/status enforcement is not configured.
 > - The active Production Worker is an earlier deployment (deployment `9cf5ba98-bd66-440f-baac-c872312cddbf`, version `b35eb0f9-bf8f-4d49-8292-704e770ee878`, 100% traffic). It is **not** the PR #30 integrated candidate.
 > - Production D1 has migrations 0001–0009 and does not have `proposals.tax_evidence_ref`. Preview D1 has migrations 0001–0010; migration 0010 checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`, and `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`.
@@ -36,7 +36,7 @@ It performs read-only Preview D1 ledger/schema checks, verifies Preview-specific
 
 **Credential prerequisite**
 
-The workflow uses the GitHub repository Actions secret `CLOUDFLARE_API_TOKEN`. The previous owner-dispatched attempt reached Cloudflare but received HTTP 403 on the D1 Query API. For the read-only D1 preflight, use **D1 Read** scoped to the correct account/database. For Worker Preview deployment and settings readback, use **Workers Scripts Write** or **Workers Editor** scoped to the correct account/Worker. A combined least-privilege token with those permissions is sufficient; do not add D1 Write solely for SELECT/PRAGMA preflight queries.
+The workflow uses the GitHub repository Actions secret `CLOUDFLARE_API_TOKEN`. The previous owner-dispatched attempt reached Cloudflare but received HTTP 403 on the D1 Query API. The read-only D1 preflight requires the account-level **D1 Read** permission for the Cloudflare account that owns the Preview database; Cloudflare lists D1 Read as an Account permission, not a per-database scope. The workflow uses HTTP POST to the D1 `/query` API for SELECT-only statements; D1 Write is not required for this preflight. For Worker Preview deployment and settings readback, use the legacy account-level **Workers Scripts Edit** permission or the replacement **Workers Editor** role at the Workers product scope. Do not add D1 Write solely for SELECT/PRAGMA preflight queries.
 
 Update the secret only in GitHub repository → Settings → Secrets and variables → Actions. Never paste a token in chat, issues, logs or source code. A non-empty secret does not prove its permissions. Re-run the workflow only after the token has been reviewed and the owner explicitly approves the isolated Preview deployment.
 
@@ -48,7 +48,7 @@ Update the secret only in GitHub repository → Settings → Secrets and variabl
 4. Review the run logs. A failed preflight is not a deployment; do not bypass it with direct uploads or a version-preview URL.
 5. Record the resulting deployment SHA and URLs, then perform authenticated owner QA and role-denial checks.
 
-Current candidate SHA at the time of this status: `19f62229ccd19cfeff288226fe379367cd3a9f6c`. Re-read PR #30 before dispatch; do not reuse this SHA if the PR head has changed.
+Current candidate SHA at the time of this status: `9bdc5f5ddb5076d26c2ef1d64e3b92defe63d30f` (exact-head CI #1063 passed). Re-read PR #30 before dispatch; do not reuse this SHA if the PR head has changed.
 
 ### Deploy to Cloudflare (Production)
 
