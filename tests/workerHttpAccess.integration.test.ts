@@ -2627,6 +2627,65 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(audits?.count).toBe(1);
   });
 
+  it('runs one owner-triggered LENS page inspection only after exact-host manual source approval', async () => {
+    const db=testDatabase;
+    const sourceId='lens-public-page-http';
+    const registryId='lens-official-site-http';
+    await db.batch([
+      db.prepare("INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary) VALUES(?,?,?,?,?,?)")
+        .bind(sourceId,'business-http','https://lens-business.example.com/about','Official business website','permitted_public_page',''),
+      db.prepare("INSERT INTO source_registry(id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes) VALUES(?,?,?,?,?,?,'under_review',0,1,10,NULL,NULL,NULL)")
+        .bind(registryId,'Lens business website','https://lens-business.example.com','official_website','https://lens-business.example.com/terms','manual_research'),
+    ]);
+
+    const path='/crm/businesses/business-http/sources/'+sourceId+'/inspect';
+    const underReview=await apiRequest(path,{method:'POST',token:await accessToken('owner-http@test.invalid'),body:{}});
+    expect(underReview.status).toBe(409);
+    expect(await underReview.json()).toMatchObject({error:'OWNER_APPROVED_WEBSITE_SOURCE_REQUIRED'});
+
+    await db.prepare(
+      "UPDATE source_registry SET status='approved',approved_by_member_id='owner-http',reviewed_at=CURRENT_TIMESTAMP,review_notes='Owner reviewed the official website and terms for one-page manual inspection.' WHERE id=?",
+    ).bind(registryId).run();
+
+    const html='<!doctype html><html><head><title>Lens Business Demo</title><meta name="description" content="Official public business page."><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><h1>Our restaurant</h1><a href="https://wa.me/923001234567">WhatsApp</a></body></html>';
+    network.use(http.get('https://lens-business.example.com/about',()=>new HttpResponse(html,{
+      status:200,headers:{'content-type':'text/html; charset=utf-8'},
+    })));
+
+    const operatorRequest=await apiRequest(path,{method:'POST',token:await accessToken('operator-http@test.invalid'),body:{}});
+    expect(operatorRequest.status).toBe(403);
+    expect(await operatorRequest.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const result=await apiRequest(path,{method:'POST',token:await accessToken('owner-http@test.invalid'),body:{}});
+    expect(result.status).toBe(200);
+    const data=await result.json() as {inspection:{source_id:string;registry_source_id:string;inspection:{title:string;description:string;headings:string[];has_whatsapp_link:boolean}};notes:string[]};
+    expect(data.inspection).toMatchObject({
+      source_id:sourceId,
+      registry_source_id:registryId,
+      inspection:{title:'Lens Business Demo',description:'Official public business page.',headings:['Our restaurant'],has_whatsapp_link:true},
+    });
+    expect(data.notes.join(' ')).toContain('links were not followed');
+
+    const event=await db.prepare(
+      "SELECT payload_json FROM lead_events WHERE business_id='business-http' AND event_type='lens_website_inspection' ORDER BY created_at DESC LIMIT 1",
+    ).first<{payload_json:string}>();
+    expect(JSON.parse(event?.payload_json||'{}')).toMatchObject({source_id:sourceId,registry_source_id:registryId});
+    const detail=await apiRequest('/crm/businesses/business-http',{token:await accessToken('owner-http@test.invalid')});
+    const detailData=await detail.json() as {sources:{id:string;latest_lens_inspection_json:string|null}[]};
+    const stored=detailData.sources.find(item=>item.id===sourceId);
+    expect(JSON.parse(stored?.latest_lens_inspection_json||'{}')).toMatchObject({source_id:sourceId,inspection:{title:'Lens Business Demo'}});
+
+    const inspectionAudit=await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='lens_website_inspection' AND entity_id=?")
+      .bind(sourceId).first<{count:number}>();
+    const tasks=await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
+    const messages=await db.prepare('SELECT COUNT(*) AS count FROM messages').first<{count:number}>();
+    const permissions=await db.prepare('SELECT COUNT(*) AS count FROM contact_permissions').first<{count:number}>();
+    expect(inspectionAudit?.count).toBe(1);
+    expect(tasks?.count).toBe(0);
+    expect(messages?.count).toBe(0);
+    expect(permissions?.count).toBe(0);
+  });
+
   it('requires five evidence-backed factors before scoring a lead and never grants contact permission', async () => {
     const path = '/crm/businesses/business-http/score';
     const payload = {
