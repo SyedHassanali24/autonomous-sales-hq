@@ -36,7 +36,7 @@ describe('deployment workflow safety gates', () => {
   it('keeps the integrated Preview workflow manual-only and owner-gated', () => {
     expect(previewWorkflow).toContain('workflow_dispatch:');
     expect(previewWorkflow).not.toMatch(/^\s*push:/m);
-    expect(previewWorkflow).toContain("github.ref == 'refs/heads/main'");
+    expect(previewWorkflow).toContain("github.ref == 'refs/heads/integration/sales-hq-owner-review-candidate'");
     expect(previewWorkflow).toContain("github.actor == 'SyedHassanali24'");
     expect(previewWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
     expect(previewWorkflow).toContain('inputs.preview_ledger_reconciled == true');

@@ -26,8 +26,8 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('inputs.preview_deploy_approved == true');
   });
 
-  it('can run only when the repository owner dispatches or re-runs from main', () => {
-    expect(previewWorkflow).toContain("github.ref == 'refs/heads/main'");
+  it('can run only when the repository owner dispatches or re-runs from the candidate branch', () => {
+    expect(previewWorkflow).toContain("github.ref == 'refs/heads/integration/sales-hq-owner-review-candidate'");
     expect(previewWorkflow).toContain("github.actor == 'SyedHassanali24'");
     expect(previewWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
   });

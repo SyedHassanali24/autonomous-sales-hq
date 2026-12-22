@@ -15,15 +15,17 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(triggerBlock).toMatch(/release_reference:[\s\S]*?required:\s*true[\s\S]*?type:\s*string/);
     expect(triggerBlock).toMatch(/preview_ledger_reconciled:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
     expect(triggerBlock).toMatch(/preview_migration_0010_applied:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
+    expect(triggerBlock).toMatch(/preview_migration_0011_applied:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
     expect(triggerBlock).toMatch(/preview_deploy_approved:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
   });
 
   it('allows the deploy job only on main and only when dispatched/re-run by the owner', () => {
-    expect(previewWorkflow).toContain("github.ref == 'refs/heads/main'");
+    expect(previewWorkflow).toContain("github.ref == 'refs/heads/integration/sales-hq-owner-review-candidate'");
     expect(previewWorkflow).toContain("github.actor == 'SyedHassanali24'");
     expect(previewWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
     expect(previewWorkflow).toContain('inputs.preview_ledger_reconciled == true');
     expect(previewWorkflow).toContain('inputs.preview_migration_0010_applied == true');
+    expect(previewWorkflow).toContain('inputs.preview_migration_0011_applied == true');
     expect(previewWorkflow).toContain('inputs.preview_deploy_approved == true');
   });
 
