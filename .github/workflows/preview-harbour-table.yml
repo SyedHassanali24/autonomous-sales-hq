@@ -168,16 +168,29 @@ jobs:
             {"migration_id":"0009_owner_reviewed_proposals","checksum":"22fce502e012518d87a1954ecf12b08e54a28bad"},
             {"migration_id":"0010_proposal_tax_evidence","checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"}
           ]'
-          jq -e --argjson expected "$expected_ledger" '
+          if ! jq -e --argjson expected "$expected_ledger" '
             .success == true and
             (.result | length == 1) and
             .result[0].meta.rows_written == 0 and
-            (.result[0].results | sort_by(.migration_id)) == $expected
-          ' <<< "$ledger_response" > /dev/null
+            ([.result[0].results[]? | {migration_id, checksum}] | sort_by(.migration_id)) == $expected
+          ' <<< "$ledger_response" > /dev/null; then
+            echo "::error::Preview D1 migration-ledger response did not match the expected 0001–0010 read-only snapshot. Actual response summary follows (no secrets):"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                rows_read: .meta.rows_read,
+                row_count: (.results | length),
+                migrations: [.results[]? | {migration_id, checksum}]
+              }]
+            }' <<< "$ledger_response"
+            exit 1
+          fi
 
           column_sql="SELECT name, type, \"notnull\" AS not_null, dflt_value AS default_value FROM pragma_table_info('proposals') WHERE name = 'tax_evidence_ref'"
           column_response="$(query_preview_d1 "$column_sql")"
-          jq -e '
+          if ! jq -e '
             .success == true and
             (.result | length == 1) and
             .result[0].meta.rows_written == 0 and
@@ -186,7 +199,19 @@ jobs:
             .result[0].results[0].type == "TEXT" and
             .result[0].results[0].not_null == 1 and
             .result[0].results[0].default_value == "''"
-          ' <<< "$column_response" > /dev/null
+          ' <<< "$column_response" > /dev/null; then
+            echo "::error::Preview D1 proposals.tax_evidence_ref column check failed. Actual response summary follows (no secrets):"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                row_count: (.results | length),
+                columns: [.results[]? | {name, type, not_null, default_value}]
+              }]
+            }' <<< "$column_response"
+            exit 1
+          fi
           echo "Preview D1 ledger 0001–0010 and proposals.tax_evidence_ref verified read-only; no SQL writes performed."
 
       - name: Verify Preview-only build configuration
