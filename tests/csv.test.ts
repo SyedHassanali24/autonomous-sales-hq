@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { parseBusinessCsv } from '../src/shared/csv';
+import { BUSINESS_CSV_TEMPLATE, parseBusinessCsv } from '../src/shared/csv';
+import { readFileSync } from 'node:fs';
 
 describe('manual business CSV parser', () => {
+  it('provides a downloadable blank template with the exact supported CRM columns', () => {
+    expect(BUSINESS_CSV_TEMPLATE).toBe('name,industry,city,website_url,country_code,business_email,business_phone,source_url\\r\\n');
+    const filledTemplate = BUSINESS_CSV_TEMPLATE + 'Karachi Cafe,Restaurant,Karachi,https://cafe.example.test,PK,hello@cafe.example.test,+922112345678,https://cafe.example.test/contact\\r\\n';
+    const parsed = parseBusinessCsv(filledTemplate);
+    expect(parsed.totalRows).toBe(1);
+    expect(parsed.rows[0]).toMatchObject({
+      name:'Karachi Cafe',
+      industry:'Restaurant',
+      city:'Karachi',
+      country_code:'PK',
+      source_url:'https://cafe.example.test/contact',
+    });
+  });
+
+  it('exposes the template download in the manual intake UI with a permission warning', () => {
+    const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('download="brandwala-business-import-template.csv"');
+    expect(app).toContain('The source_url column stores a reference for later Owner review; it does not grant contact permission.');
+  });
   it('supports quoted commas, escaped quotes, BOM and CRLF', () => {
     const csv = '\uFEFFname,industry,city,website_url,business_email\r\n"Harbour, House","Cafe","Karachi",https://harbour.example,"hello@example.com"\r\n"Quote ""Room""","Restaurant","Lahore",https://quote.example,';
     const parsed = parseBusinessCsv(csv);
