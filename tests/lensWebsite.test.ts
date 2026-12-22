@@ -53,6 +53,20 @@ describe('LENS owner-triggered public website inspection', () => {
     }
   });
 
+  it('rejects malformed DNS labels and special-use hostname suffixes', () => {
+    for (const target of [
+      'https://bad_host.brandwala.com/',
+      'https://-bad.brandwala.com/',
+      'https://bad-.brandwala.com/',
+      'https://brandwala.123/',
+      'https://private-service.onion/',
+      'https://service.example.arpa/',
+      'https://service.internal.alt/',
+    ]) {
+      expect(validateLensWebsiteTarget(target, target)).toBeNull();
+    }
+  });
+
   it('extracts factual page signals without storing or returning raw HTML', async () => {
     const fetcher = vi.fn(async () => htmlResponse(SAMPLE_HTML));
     const report = await inspectLensWebsite(BASE + '/', BASE, fetcher, () => new Date('2026-12-22T05:00:00.000Z'));
