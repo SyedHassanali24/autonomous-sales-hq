@@ -2639,6 +2639,10 @@ describe('Worker HTTP Access and sale routes', () => {
     ]);
 
     const path='/crm/businesses/business-http/sources/'+sourceId+'/inspect';
+    const briefPath='/crm/businesses/business-http/sources/'+sourceId+'/review-brief';
+    const briefBeforeInspection=await apiRequest(briefPath,{method:'POST',token:await accessToken('owner-http@test.invalid'),body:{}});
+    expect(briefBeforeInspection.status).toBe(409);
+    expect(await briefBeforeInspection.json()).toMatchObject({error:'LENS_INSPECTION_REQUIRED'});
     const underReview=await apiRequest(path,{method:'POST',token:await accessToken('owner-http@test.invalid'),body:{}});
     expect(underReview.status).toBe(409);
     expect(await underReview.json()).toMatchObject({error:'OWNER_APPROVED_WEBSITE_SOURCE_REQUIRED'});
@@ -2675,7 +2679,6 @@ describe('Worker HTTP Access and sale routes', () => {
     const stored=detailData.sources.find(item=>item.id===sourceId);
     expect(JSON.parse(stored?.latest_lens_inspection_json||'{}')).toMatchObject({source_id:sourceId,inspection:{title:'Lens Business Demo'}});
 
-    const briefPath='/crm/businesses/business-http/sources/'+sourceId+'/review-brief';
     const operatorBrief=await apiRequest(briefPath,{method:'POST',token:await accessToken('operator-http@test.invalid'),body:{}});
     expect(operatorBrief.status).toBe(403);
     expect(await operatorBrief.json()).toMatchObject({error:'OWNER_REQUIRED'});
@@ -2699,6 +2702,13 @@ describe('Worker HTTP Access and sale routes', () => {
       kind:'internal_lens_review_brief',
       source_id:sourceId,
       no_customer_message_created:true,
+    });
+    const detailAfterBrief=await apiRequest('/crm/businesses/business-http',{token:await accessToken('owner-http@test.invalid')});
+    const detailAfterBriefData=await detailAfterBrief.json() as {sources:{id:string;latest_lens_review_brief_json:string|null}[]};
+    const persistedBrief=detailAfterBriefData.sources.find(item=>item.id===sourceId);
+    expect(JSON.parse(persistedBrief?.latest_lens_review_brief_json||'{}')).toMatchObject({
+      kind:'internal_lens_review_brief',
+      source_id:sourceId,
     });
     const briefAudit=await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='lens_internal_review_brief_created' AND entity_id=?")
       .bind(sourceId).first<{count:number}>();
