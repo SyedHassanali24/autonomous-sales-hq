@@ -126,6 +126,20 @@ describe('Preview database release preflight', () => {
   });
 });
 
+describe('Cloudflare API token verification', () => {
+  it('checks that the Preview deployment token is active and reports expiry before the D1 permission preflight', () => {
+    const tokenCheck = previewWorkflow.indexOf('Verify Cloudflare token status and expiry');
+    const d1Check = previewWorkflow.indexOf('Read-only verify Preview D1 migration ledger and required column');
+    expect(tokenCheck).toBeGreaterThan(-1);
+    expect(d1Check).toBeGreaterThan(tokenCheck);
+    expect(previewWorkflow).toContain('/user/tokens/verify');
+    expect(previewWorkflow).toContain('.result.status // "unknown"');
+    expect(previewWorkflow).toContain('.result.expires_on // "not set"');
+    expect(previewWorkflow).toContain('Cloudflare API token is not active');
+    expect(previewWorkflow).toContain('Token value was not printed.');
+  });
+});
+
 describe('Preview D1 preflight diagnostics', () => {
   it('preserves Cloudflare HTTP error details and identifies the least-privilege D1 read permission', () => {
     expect(previewWorkflow).toContain('--write-out \'%{http_code}\'');
