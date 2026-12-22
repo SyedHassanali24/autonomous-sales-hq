@@ -10,6 +10,12 @@ export const SCOUT_OVERPASS_MAX_RESPONSE_BYTES = 1_000_000;
 // A deliberately broad, fixed Karachi metro window. It is a search window,
 // not a legal or municipal boundary and every returned record remains unverified.
 const KARACHI_BBOX = '24.759555817,66.652885437,25.6510581344,67.5849169905';
+const KARACHI_BOUNDS = {
+  south:24.759555817,
+  west:66.652885437,
+  north:25.6510581344,
+  east:67.5849169905,
+} as const;
 
 export type ScoutOverpassSource = {
   id: string;
@@ -122,7 +128,9 @@ export function parseScoutOverpassResponse(value: unknown): {
     if (!coordinates || typeof coordinates.lat !== 'number' || !Number.isFinite(coordinates.lat) ||
         typeof coordinates.lon !== 'number' || !Number.isFinite(coordinates.lon) ||
         coordinates.lat < -90 || coordinates.lat > 90 ||
-        coordinates.lon < -180 || coordinates.lon > 180) {
+        coordinates.lon < -180 || coordinates.lon > 180 ||
+        coordinates.lat < KARACHI_BOUNDS.south || coordinates.lat > KARACHI_BOUNDS.north ||
+        coordinates.lon < KARACHI_BOUNDS.west || coordinates.lon > KARACHI_BOUNDS.east) {
       rejected_count++;
       continue;
     }
