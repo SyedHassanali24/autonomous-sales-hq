@@ -10,10 +10,11 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(dispatchBlock).not.toMatch(/^\s+(push|pull_request|pull_request_target):/m);
   });
 
-  it('requires all three explicit Preview attestations, defaulting to false', () => {
+  it('requires all four explicit Preview attestations, defaulting to false', () => {
     for (const input of [
       'preview_ledger_reconciled',
       'preview_migration_0010_applied',
+      'preview_migration_0011_applied',
       'preview_deploy_approved',
     ]) {
       const block = dispatchBlock.slice(dispatchBlock.indexOf(input));
@@ -21,6 +22,7 @@ describe('integrated Preview deployment workflow safety', () => {
     }
     expect(previewWorkflow).toContain('inputs.preview_ledger_reconciled == true');
     expect(previewWorkflow).toContain('inputs.preview_migration_0010_applied == true');
+    expect(previewWorkflow).toContain('inputs.preview_migration_0011_applied == true');
     expect(previewWorkflow).toContain('inputs.preview_deploy_approved == true');
   });
 
@@ -72,10 +74,10 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('.agents == "disabled"');
   });
 
-  it('checks the live Preview D1 ledger and tax evidence column read-only before deploying', () => {
+  it('checks the live Preview D1 ledger, tax evidence and SCOUT schema read-only before deploying', () => {
     expect(previewWorkflow).toContain('Read-only verify Preview D1 migration ledger and required column');
     expect(previewWorkflow).toContain('/d1/database/$PREVIEW_DATABASE_ID/query');
-    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(2);
+    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(5);
     expect(previewWorkflow).toContain('SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id');
     for (const migration of [
       '0001_initial',
@@ -88,17 +90,23 @@ describe('integrated Preview deployment workflow safety', () => {
       '0008_discovery_records',
       '0009_owner_reviewed_proposals',
       '0010_proposal_tax_evidence',
+      '0011_scout_overpass_adapter',
     ]) {
       expect(previewWorkflow).toContain(migration);
     }
     expect(previewWorkflow).toContain("pragma_table_info('proposals')");
     expect(previewWorkflow).toContain('tax_evidence_ref');
+    expect(previewWorkflow).toContain("pragma_table_info('source_registry')");
+    expect(previewWorkflow).toContain("name IN ('adapter_id','adapter_enabled')");
+    expect(previewWorkflow).toContain("['scout_adapter_runs','scout_candidates','scout_source_daily_usage']");
+    expect(previewWorkflow).toContain("['idx_scout_adapter_runs_quota','idx_scout_candidates_business','idx_scout_candidates_review','idx_source_registry_adapter']");
     expect(previewWorkflow).toContain('type == "TEXT"');
     expect(previewWorkflow).toContain('not_null == 1');
     expect(previewWorkflow).toContain('jq -e --arg expected_default');
     expect(previewWorkflow).toContain('default_value == $expected_default');
     expect(previewWorkflow).toContain("--arg expected_default \"''\"");
     expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
+    expect(previewWorkflow).toContain('Preview D1 ledger 0001–0011');
     expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
   });
 

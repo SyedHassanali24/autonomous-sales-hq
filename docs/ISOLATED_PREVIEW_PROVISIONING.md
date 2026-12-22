@@ -91,3 +91,16 @@ The earlier 15 December section records the pre-provisioning state. The followin
 The integrated PR #30 Preview workflow remains only on the feature branch, not `main`; no integrated candidate deployment has occurred. It requires owner dispatch on `main`, the exact current PR head, and the three Preview attestations. It deploys no D1 migration. Its health probe is `GET /health`. Do not use the older Preview #5 URL as evidence that the current integration candidate is deployed.
 
 Manual browser/accessibility/network QA remains outstanding. Preview readiness does not authorize merging PR #30, Production deployment, agents, outbound messaging or customer contact.
+
+
+## Current Preview release gate — 22 December 2026
+
+The integrated PR #30 candidate now includes migration 0011, `0011_scout_overpass_adapter`, for SCOUT adapter metadata, candidate/run history and daily quota storage. The previously verified Preview database state only covered migrations 0001–0010. The successful Preview deployment #12 used PR source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`; it does **not** prove migration 0011 or the current branch head is deployed.
+
+- Migration 0011 Git blob SHA at the current candidate: `1a174c660442a9e1d306ff9499dc38cce0fc45c5`.
+- Prepared runbook: `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md`.
+- The Preview workflow now requires a separate `preview_migration_0011_applied=true` Owner attestation and read-only verifies the exact 0011 ledger checksum, both `source_registry` adapter columns, all three SCOUT tables and four SCOUT indexes before deploying.
+- The workflow does not execute migrations. The Owner must separately approve and apply Preview-only migration 0011, then verify its exact schema and checksum before the deployment attestation can truthfully be set.
+- No Preview D1 mutation, migration 0011 execution, deployment, PR merge, agent activation or customer outreach is authorized or performed by this documentation/code update.
+
+This status supersedes any earlier instruction that Preview deploy needed only migration 0010. The full release still requires the pre-existing ledger reconciliation and 0010 attestation, plus the new 0011 attestation.
