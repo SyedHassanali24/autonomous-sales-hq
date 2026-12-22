@@ -6,12 +6,12 @@ Status: implementation plan; it does not enable agents, connect providers, or au
 
 ## Latest verified code increment — 22 December 2026
 
-- Added an internal **First-visit conversation card** to the CRM Business Profile. It prints an A4 visit sheet with the business details already saved in CRM, observations from the newest non-rejected saved LENS snapshot (when available), a respectful opening, discovery questions, conversation-note prompts and permission/scope safeguards.
-- The card is generated locally from existing CRM data. It does not fetch a website, reveal saved contact details, change a lead score, record a discovery, create a task/proposal, grant contact permission or contact a customer.
-- Added a shared card builder and focused tests for observed-only website facts, safe fallback when no inspection exists, and no invented demand or permission.
-- Exact application candidate commit `d9e63e9ff0d68748d117ffbad5bcffe3e38469fb` passed CI [#1105](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50981882276): **75/75 test files, 521/521 tests**, dependency audit **0 high/critical vulnerabilities**, TypeScript/Worker type generation, Cloudflare build and D1 integration tests all passed.
+- Added the **First-visit conversation card** to each CRM Business Profile. The Owner/Admin/Operator can print an A4 visit sheet with saved business details, the newest usable LENS observation set, a respectful opening, discovery questions, conversation-note prompts and permission/scope safeguards.
+- The card uses only already-saved CRM data. It does not make a website request, expose saved contact details, record a discovery, create a task/proposal, grant contact permission, change a score or contact a customer.
+- Hardened snapshot selection: it uses the newest parseable timestamp from non-rejected source rows, ignores invalid timestamps and never chooses a rejected source. Added regression tests for latest-snapshot ordering, rejected-source exclusion and invalid timestamps.
+- Exact application-code head `04f44a85a68ea51284bb63b9fbdce28bb7b6dcb4` passed CI [#1108](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50982737923): **75/75 test files, 523/523 tests**, dependency audit **0 high/critical vulnerabilities**, TypeScript/Worker type generation, Cloudflare build and D1 integration tests all passed.
 - Estimated **software implementation progress: 78%**. This is a code-build estimate only; it does not mean 78% of autonomous operation or first-sale completion. Integrated Preview, browser/mobile QA, approved external data/provider integrations and actual first-sale execution remain outstanding.
-- PR #30 remains Draft/open/unmerged. The new field card is code-only and not deployed. All ten agents remain paused, global/outbound pause remains enabled, and no customer outreach or Production/Preview write/deploy occurred.
+- PR #30 remains Draft/open/unmerged. The field card is code-only and not deployed. All ten agents remain paused, global/outbound pause remains enabled, and no customer outreach or Production/Preview write/deploy occurred.
 
 ## Current verified state — 22 December 2026
 
