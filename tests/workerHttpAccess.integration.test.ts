@@ -1266,6 +1266,126 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(approvalAudits?.count).toBe(1);
   });
 
+  it('creates manual CRM businesses with optional website, duplicate protection, role gates and atomic audit', async () => {
+    const path = '/crm/businesses';
+    const createdResponse = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: {
+        name: 'Brandwala Manual Intake Test',
+        industry: 'Digital Services',
+        city: 'Karachi',
+        website_url: '',
+      },
+    });
+    expect(createdResponse.status).toBe(201);
+    const created = await createdResponse.json() as {
+      id: string;
+      name: string;
+      website_url: string | null;
+      pipeline_stage: string;
+      priority: string;
+    };
+    expect(created).toMatchObject({
+      name: 'Brandwala Manual Intake Test',
+      website_url: null,
+      pipeline_stage: 'new',
+      priority: 'low',
+    });
+
+    const db = testDatabase;
+    const business = await db.prepare(
+      'SELECT name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority FROM businesses WHERE id=?',
+    ).bind(created.id).first<{
+      name:string;normalized_name:string;domain:string|null;website_url:string|null;
+      industry:string;city:string;country_code:string;pipeline_stage:string;priority:string;
+    }>();
+    expect(business).toEqual({
+      name: 'Brandwala Manual Intake Test',
+      normalized_name: 'brandwala manual intake test',
+      domain: null,
+      website_url: null,
+      industry: 'Digital Services',
+      city: 'Karachi',
+      country_code: 'PK',
+      pipeline_stage: 'new',
+      priority: 'low',
+    });
+
+    const event = await db.prepare(
+      "SELECT actor_id,payload_json FROM lead_events WHERE business_id=? AND event_type='created'",
+    ).bind(created.id).first<{actor_id:string;payload_json:string}>();
+    expect(event?.actor_id).toBe('operator-http');
+    expect(JSON.parse(event?.payload_json || '{}')).toEqual({source:'manual'});
+
+    const audit = await db.prepare(
+      "SELECT actor_member_id,action,entity_type,entity_id FROM audit_log WHERE entity_id=? AND action='business_created'",
+    ).bind(created.id).first<{actor_member_id:string;action:string;entity_type:string;entity_id:string}>();
+    expect(audit).toEqual({
+      actor_member_id: 'operator-http',
+      action: 'business_created',
+      entity_type: 'business',
+      entity_id: created.id,
+    });
+
+    const duplicate = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('admin-http@test.invalid'),
+      body: {
+        name: 'BRANDWALA MANUAL INTAKE TEST',
+        industry: 'Digital Services',
+        city: 'Karachi',
+        website_url: '',
+      },
+    });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({
+      error: 'POSSIBLE_DUPLICATE',
+      existing_id: created.id,
+    });
+
+    const invalidWebsite = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('owner-http@test.invalid'),
+      body: {
+        name: 'Invalid Website Candidate',
+        industry: 'Digital Services',
+        city: 'Karachi',
+        website_url: 'javascript:alert(1)',
+      },
+    });
+    expect(invalidWebsite.status).toBe(400);
+    expect(await invalidWebsite.json()).toMatchObject({error:'INVALID_WEBSITE_URL'});
+
+    const viewerAttempt = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('viewer-http@test.invalid'),
+      body: {name:'Viewer Must Not Create',industry:'Digital Services',city:'Karachi'},
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({error:'FORBIDDEN'});
+
+    const createdCount = await db.prepare(
+      "SELECT COUNT(*) AS count FROM businesses WHERE normalized_name='brandwala manual intake test'",
+    ).first<{count:number}>();
+    const auditCount = await db.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='business_created' AND entity_id=?",
+    ).bind(created.id).first<{count:number}>();
+    const eventCount = await db.prepare(
+      "SELECT COUNT(*) AS count FROM lead_events WHERE event_type='created' AND business_id=?",
+    ).bind(created.id).first<{count:number}>();
+    const contactCount = await db.prepare('SELECT COUNT(*) AS count FROM contacts WHERE business_id=?')
+      .bind(created.id).first<{count:number}>();
+    const taskCount = await db.prepare('SELECT COUNT(*) AS count FROM tasks')
+      .first<{count:number}>();
+
+    expect(createdCount?.count).toBe(1);
+    expect(auditCount?.count).toBe(1);
+    expect(eventCount?.count).toBe(1);
+    expect(contactCount?.count).toBe(0);
+    expect(taskCount?.count).toBe(0);
+  });
+
   it('updates CRM business details with an atomic audit and rejects invalid or unauthorized edits', async () => {
     const operatorToken = await accessToken('operator-http@test.invalid');
     const updated = await apiRequest('/crm/businesses/business-http', {
