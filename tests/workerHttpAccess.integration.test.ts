@@ -2679,6 +2679,10 @@ describe('Worker HTTP Access and sale routes', () => {
     const stored=detailData.sources.find(item=>item.id===sourceId);
     expect(JSON.parse(stored?.latest_lens_inspection_json||'{}')).toMatchObject({source_id:sourceId,inspection:{title:'Lens Business Demo'}});
 
+    const scoreCountBeforeBrief=await db.prepare("SELECT COUNT(*) AS count FROM lead_scores WHERE business_id='business-http'")
+      .first<{count:number}>();
+    const priorityBeforeBrief=await db.prepare("SELECT priority FROM businesses WHERE id='business-http'")
+      .first<{priority:string|null}>();
     const operatorBrief=await apiRequest(briefPath,{method:'POST',token:await accessToken('operator-http@test.invalid'),body:{}});
     expect(operatorBrief.status).toBe(403);
     expect(await operatorBrief.json()).toMatchObject({error:'OWNER_REQUIRED'});
@@ -2720,6 +2724,16 @@ describe('Worker HTTP Access and sale routes', () => {
     const permissions=await db.prepare('SELECT COUNT(*) AS count FROM contact_permissions').first<{count:number}>();
     expect(inspectionAudit?.count).toBe(1);
     expect(briefAudit?.count).toBe(1);
+    const scoreCountAfterBrief=await db.prepare("SELECT COUNT(*) AS count FROM lead_scores WHERE business_id='business-http'")
+      .first<{count:number}>();
+    const priorityAfterBrief=await db.prepare("SELECT priority FROM businesses WHERE id='business-http'")
+      .first<{priority:string|null}>();
+    expect(scoreCountAfterBrief?.count).toBe(scoreCountBeforeBrief?.count);
+    expect(priorityAfterBrief?.priority).toBe(priorityBeforeBrief?.priority);
+    await db.prepare("UPDATE sources SET status='rejected' WHERE id=?").bind(sourceId).run();
+    const rejectedSourceBrief=await apiRequest(briefPath,{method:'POST',token:await accessToken('owner-http@test.invalid'),body:{}});
+    expect(rejectedSourceBrief.status).toBe(409);
+    expect(await rejectedSourceBrief.json()).toMatchObject({error:'SOURCE_REJECTED'});
     expect(tasks?.count).toBe(0);
     expect(messages?.count).toBe(0);
     expect(permissions?.count).toBe(0);
