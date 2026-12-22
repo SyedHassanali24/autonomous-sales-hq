@@ -51,7 +51,8 @@ type Proposal = { id:string; business_id:string; business_name:string; status:st
 type ProposalRequest = { discovery_record_id:string; business_id:string; business_name:string; interaction_date:string; confirmed_need:string; requested_scope:string; proposal_request_evidence:string; timeline:string; budget_context:string };
 type ProposalPackage = { service_package_id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; delivery_days_min:number|null; delivery_days_max:number|null; service_name:string };
 
-type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; discoveries:DiscoveryRecord[]; closer_summary?:CloserSummary|null; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
+type FieldVisitLog = {id:string;visit_date:string;outcome:string;notes:string;next_step:string;created_at:string};
+type BusinessDetail = { business:Business; contacts:Contact[]; sources:BusinessSource[]; events:{id:string;event_type:string;payload_json:string;created_at:string}[]; permissions:PermissionRecord[]; deals:Deal[]; discoveries:DiscoveryRecord[]; field_visits?:FieldVisitLog[]; closer_summary?:CloserSummary|null; latest_score:{score:number;priority:string;factors_json:string;explanation:string}|null };
 type Overview = {total_businesses:number;qualified_businesses:number;open_opportunities:number;verified_revenue:{PKR_minor:number;PKR_deals:number;USD_minor:number;USD_deals:number};pending_payment_deals:number;active_services:number};
 type Agent = { id:string; name:string; role:string; description:string; enabled:number; status:string; timezone:string; schedule_json:string; quota_json:string };
 type AgentTask = { id:string; agent_id:string; agent_name:string; task_type:string; status:string; priority:number; result_summary:string; run_after:string; attempts:number; max_attempts:number; completed_at:string|null };
@@ -227,6 +228,15 @@ function newDiscoveryForm() {
   };
 }
 
+function newFieldVisitForm() {
+  return {
+    visit_date:karachiToday(),
+    outcome:'owner_unavailable',
+    notes:'',
+    next_step:'',
+  };
+}
+
 const navigation = [
   { name:'Overview', icon:Gauge },
   { name:'Leads & CRM', icon:Layers3 },
@@ -310,6 +320,7 @@ export default function App() {
   const [showService,setShowService]=useState(false);
   const [businessDetail,setBusinessDetail]=useState<BusinessDetail|null>(null);
   const [discoveryForm,setDiscoveryForm]=useState(newDiscoveryForm);
+  const [fieldVisitForm,setFieldVisitForm]=useState(newFieldVisitForm);
   const [contactForm,setContactForm]=useState({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [sourceReviewNotes,setSourceReviewNotes]=useState<Record<string,string>>({});
@@ -685,6 +696,7 @@ export default function App() {
       setBusinessDetail({...detail,closer_summary:closerSummary});
       setSuppressionForm({contact_id:'',channel:'email',reason:'customer_opt_out',evidence_ref:''});
       setDiscoveryForm(newDiscoveryForm());
+      setFieldVisitForm(newFieldVisitForm());
       setContactForm({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
       setSourceForm({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
       setScoreForm({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
@@ -769,6 +781,22 @@ export default function App() {
       await openBusiness(businessDetail.business.id);
       await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not score business.'); }
+    finally { setLoading(false); }
+  }
+
+  async function saveFieldVisit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!businessDetail || !['owner','admin','operator'].includes(member?.role||'')) return;
+    const businessId=businessDetail.business.id;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/crm/businesses/'+businessId+'/field-visits',{
+        method:'POST',body:JSON.stringify(fieldVisitForm),
+      });
+      setFieldVisitForm(newFieldVisitForm());
+      await openBusiness(businessId);
+      setSuccess('Field visit outcome saved. Discovery and channel-specific permission remain separate records; nothing was sent.');
+    } catch(e) { setError(e instanceof Error?e.message:'Could not save the field visit outcome.'); }
     finally { setLoading(false); }
   }
 
@@ -1662,6 +1690,33 @@ export default function App() {
             <button className="secondary-button" disabled={loading}>Save source as unverified</button>
           </form>
         </div>
+        {['owner','admin','operator'].includes(member?.role||'')&&<div className="detail-section field-visit-log-section">
+          <div className="detail-section-heading"><h3>Field visit history</h3><span>{(businessDetail.field_visits||[]).length} visit records</span></div>
+          <p className="form-hint">Log a real visit attempt or its outcome. A completed conversation is not automatically a customer discovery record. Do not enter private contact details here.</p>
+          {(businessDetail.field_visits||[]).length===0?<p className="muted">No field visit outcomes recorded.</p>:<div className="discovery-list">{(businessDetail.field_visits||[]).map(visit=><article className="discovery-card" key={visit.id}>
+            <div className="discovery-card-head"><b>{visit.visit_date} · {visit.outcome.replaceAll('_',' ')}</b><span className="status-chip draft">VISIT LOG</span></div>
+            {visit.notes&&<div className="discovery-copy"><b>Factual note</b><p>{visit.notes}</p></div>}
+            <div className="discovery-copy"><b>Next step</b><p>{visit.next_step}</p></div>
+            <small>Recorded {visit.created_at}</small>
+          </article>)}</div>}
+          <form className="detail-form field-visit-log-form" onSubmit={saveFieldVisit}>
+            <b>Record a visit outcome</b>
+            <div className="form-row">
+              <label>Visit date<input type="date" required max={discoveryToday} value={fieldVisitForm.visit_date} onChange={e=>setFieldVisitForm({...fieldVisitForm,visit_date:e.target.value})}/></label>
+              <label>Outcome<select value={fieldVisitForm.outcome} onChange={e=>setFieldVisitForm({...fieldVisitForm,outcome:e.target.value})}>
+                <option value="owner_unavailable">Owner / manager unavailable</option>
+                <option value="asked_to_return">Asked to return another time</option>
+                <option value="not_interested">Not interested</option>
+                <option value="conversation_completed">Conversation completed</option>
+                <option value="visit_not_completed">Visit not completed</option>
+              </select></label>
+            </div>
+            <label>Brief factual note<textarea rows={2} maxLength={1200} value={fieldVisitForm.notes} onChange={e=>setFieldVisitForm({...fieldVisitForm,notes:e.target.value})} placeholder="What objectively happened? Avoid names, phone numbers or private details."/></label>
+            <label>Next step<textarea rows={2} required minLength={3} maxLength={400} value={fieldVisitForm.next_step} onChange={e=>setFieldVisitForm({...fieldVisitForm,next_step:e.target.value})} placeholder="e.g. Return next week / close politely / record separate discovery facts"/></label>
+            <p className="form-hint">This saves only a visit outcome and audit record. It does not create a discovery, score, task, proposal or contact permission, and it never sends a message. Record customer-confirmed needs in Customer discovery and any explicit channel permission in the separate permission form.</p>
+            <button className="secondary-button" disabled={loading}>Save field visit outcome</button>
+          </form>
+        </div>}
         <div className="detail-section discovery-section">
           <div className="detail-section-heading"><h3>Customer discovery</h3><span>{businessDetail.discoveries.length} meeting records</span></div>
           <p className="form-hint">Record what a real owner, manager or authorized representative actually confirmed. Do not turn directory assumptions into customer facts.</p>
