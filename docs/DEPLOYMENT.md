@@ -3,8 +3,8 @@
 > **Current verified release state — 22 December 2026**
 >
 > - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains open, Draft, unmerged and mergeable. Always use the **live PR head SHA** shown on GitHub immediately before any owner-dispatched Preview run; this runbook intentionally does not pin a reusable candidate SHA.
-> - Application-code commit `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed exact-head CI #1116: **76/76 test files, 529/529 tests**, zero high/critical dependency vulnerabilities, Worker/TypeScript type generation, Cloudflare build and D1 integration tests all passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976)).
-> - Latest PR #30 exact-head CI #1120 for `5939fd4f09482aeaf9263187f81ee2472f63637b` passed dependency audit, TypeScript/Worker type generation, Cloudflare build and unit/D1 integration tests. The exact-head run validates the current documentation/release state on top of the already-tested application code; it does not prove deployment or commercial readiness ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50991471885)).
+> - Application-code commit `6bfe889934ab162410d9385e44a5d6bd97b9f79d` passed exact-head CI #1125: **76/76 test files, 530/530 tests**, zero high/critical dependency vulnerabilities, Worker/TypeScript type generation, Cloudflare build and D1 integration tests all passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50993411523)). This includes LENS hostname-validation hardening and regression tests.
+> - Later PR changes are documentation/release-state refreshes; use the live PR page for its current branch head and latest exact-head CI. Source/build validation does not prove deployment or commercial readiness.
 > - Both `.github/workflows/preview-harbour-table.yml` and `.github/workflows/deploy.yml` are present on `main`. They are manual-only and owner-gated. Production deploy has no routine `push` trigger.
 > - The active Production Worker is an earlier deployment (deployment `9cf5ba98-bd66-440f-baac-c872312cddbf`, version `b35eb0f9-bf8f-4d49-8292-704e770ee878`, 100% traffic). It is **not** the PR #30 integrated candidate.
 > - Production D1 has migrations 0001–0009 and does not have `proposals.tax_evidence_ref`. Preview D1 has migrations 0001–0010; migration 0010 checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`, and `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. Preview 0010 is already applied; do not reapply it.
@@ -22,7 +22,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | D1 schema is 0001–0010. Existing Worker deployment #5 is stale demo code, not PR #30. |
-| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Exact PR head `5939fd4f09482aeaf9263187f81ee2472f63637b` passed CI #1120. Application code baseline `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI #1116. Not deployed to Preview. |
+| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Application-code commit `6bfe889934ab162410d9385e44a5d6bd97b9f79d` passed CI #1125 (76 files / 530 tests). Later documentation refreshes must be checked against the live PR head. Not deployed to Preview. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
