@@ -1347,7 +1347,7 @@ api.post('/crm/businesses/:id/sources/:sourceId/inspect', async (c) => {
 
   const registry = await c.env.DB.prepare(
     "SELECT id,base_url,terms_url FROM source_registry WHERE source_type='official_website' AND access_method='manual_research' AND status='approved' AND automation_allowed=0 AND terms_url IS NOT NULL AND approved_by_member_id IS NOT NULL AND reviewed_at IS NOT NULL AND length(trim(COALESCE(review_notes,'')))>=40 ORDER BY reviewed_at DESC LIMIT 100",
-  ).all<{id:string;base_url:string}>();
+  ).all<{id:string;base_url:string;terms_url:string|null}>();
   const approved = (registry.results || []).find((item) => normalizeCredentialFreeHttpsUrl(item.terms_url) !== null && validateLensWebsiteTarget(source.source_url,item.base_url) !== null);
   if (!approved) {
     return c.json({
