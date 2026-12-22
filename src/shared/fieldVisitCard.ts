@@ -17,6 +17,23 @@ export type FieldVisitInspection = {
   noindex: boolean;
 };
 
+export function selectLatestFieldVisitInspection(
+  sources: Array<{ status: string; inspection: FieldVisitInspection | null }>,
+): FieldVisitInspection | null {
+  let latest: FieldVisitInspection | null = null;
+  let latestTimestamp = Number.NEGATIVE_INFINITY;
+
+  for (const source of sources) {
+    if (source.status === 'rejected' || !source.inspection) continue;
+    const timestamp = Date.parse(source.inspection.fetched_at);
+    if (!Number.isFinite(timestamp) || timestamp <= latestTimestamp) continue;
+    latest = source.inspection;
+    latestTimestamp = timestamp;
+  }
+
+  return latest;
+}
+
 export type FieldVisitBusiness = {
   name: string;
   industry: string;
