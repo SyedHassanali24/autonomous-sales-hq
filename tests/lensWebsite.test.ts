@@ -16,11 +16,15 @@ const SAMPLE_HTML = `<!doctype html>
 <title>Harbour Cafe | Karachi</title>
 <meta name="description" content="A neighbourhood cafe serving breakfast and coffee in Karachi.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:title" content="Harbour Cafe">
+<meta property="og:description" content="Coffee and breakfast in Karachi">
+<meta property="og:image" content="https://brandwala-lens-fixture.com/cover.jpg">
 <link rel="canonical" href="https://brandwala-lens-fixture.com/">
 <meta name="robots" content="index,follow">
 <script type="application/ld+json">{"@type":"Restaurant"}</script>
 </head><body>
 <h1>Fresh food, friendly tables</h1><h2>Our menu</h2>
+<img src="/dish.jpg" alt="Breakfast plate"><img src="/interior.jpg">
 <a href="https://wa.me/923001234567">WhatsApp</a>
 <a href="https://instagram.com/harbourcafe">Instagram</a>
 <a href="mailto:hello@brandwala-lens-fixture.com">Email</a>
@@ -63,6 +67,10 @@ describe('LENS owner-triggered public website inspection', () => {
       headings: ['Fresh food, friendly tables', 'Our menu'],
       has_mobile_viewport: true,
       has_structured_data: true,
+      has_open_graph: {title:true,description:true,image:true},
+      h1_count: 1,
+      image_count: 2,
+      images_without_alt: 1,
       has_contact_link: true,
       has_whatsapp_link: true,
       social_platforms: ['instagram'],
@@ -117,6 +125,9 @@ describe('LENS owner-triggered public website inspection', () => {
     ));
     expect(report.noindex).toBe(true);
     expect(report.has_mobile_viewport).toBe(false);
+    expect(report.h1_count).toBe(1);
+    expect(report.has_open_graph).toEqual({title:false,description:false,image:false});
+    expect(report.observations).toContain('No mobile viewport declaration found.');
     expect(report.warnings).toContain('The page indicates that search indexing is disabled.');
     expect(report.warnings).toContain('No mobile viewport declaration found.');
   });
