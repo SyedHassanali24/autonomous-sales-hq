@@ -122,6 +122,7 @@ describe('Preview database release preflight', () => {
     expect(previewWorkflow).toContain('all 42 required SCOUT table columns');
     expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
     expect(previewWorkflow).toContain('Preview D1 ledger 0001–0011');
+    expect(previewWorkflow).toContain('expected 0001–0011 read-only snapshot');
   });
 
   it('requires the Preview ledger and schema check before the isolated Worker deploy command', () => {

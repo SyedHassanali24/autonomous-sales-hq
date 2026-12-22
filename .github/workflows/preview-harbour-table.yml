@@ -185,7 +185,7 @@ jobs:
             .result[0].meta.rows_written == 0 and
             ([.result[0].results[]? | {migration_id, checksum}] | sort_by(.migration_id)) == $expected
           ' <<< "$ledger_response" > /dev/null; then
-            echo "::error::Preview D1 migration-ledger response did not match the expected 0001–0010 read-only snapshot. Actual response summary follows (no secrets):"
+            echo "::error::Preview D1 migration-ledger response did not match the expected 0001–0011 read-only snapshot. Actual response summary follows (no secrets):"
             jq -c '{
               success,
               errors,

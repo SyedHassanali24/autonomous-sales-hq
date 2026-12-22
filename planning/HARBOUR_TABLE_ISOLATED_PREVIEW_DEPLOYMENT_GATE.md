@@ -2,13 +2,13 @@
 
 This addendum supersedes earlier three-attestation / 0010-only statements in this record.
 
-- Candidate PR #30 now contains migration \`0011_scout_overpass_adapter\`, exact Git blob SHA \`1a174c660442a9e1d306ff9499dc38cce0fc45c5\`.
+- Candidate PR #30 now contains migration `0011_scout_overpass_adapter`, exact Git blob SHA `1a174c660442a9e1d306ff9499dc38cce0fc45c5`.
 - The last verified Preview D1 snapshot is still migrations 0001–0010 only. No migration 0011 write has been performed or authorized.
-- The current candidate branch's Preview workflow adds a fourth required boolean, \`preview_migration_0011_applied\`, default false. It checks the exact ledger checksum, \`source_registry.adapter_id\` and \`adapter_enabled\`, tables \`scout_adapter_runs\`, \`scout_candidates\`, \`scout_source_daily_usage\`, and all four supporting indexes using SELECT/PRAGMA only.
-- The new runbook \`docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md\` is prepared-only. Migration 0011 requires its own explicit Owner approval for Preview UUID \`5498bec6-1d49-4ce7-89c5-f61761670ad2\`. The runbook does not execute SQL.
-- Successful Preview run #12 deployed older source commit \`0371d6a0dc8094ec3f6fe4dea95b1557c28e372a\`; it is not the current candidate. Its Access-gated health probe did not replace Owner-authenticated browser QA.
-- The revised workflow is not yet on \`main\`; the current \`main\` workflow still has the older three-gate 0010-only design. PR #30 remains Draft/open/unmerged. No PR merge or redeploy was performed.
-- The latest exact-head CI for the preceding application candidate \`ad0aae6\` passed 79/79 files and 573/573 tests. The subsequent workflow-gate/sync changes need their own exact-head CI success before validation is claimed.
+- The current candidate branch's Preview workflow adds a fourth required boolean, `preview_migration_0011_applied`, default false. It checks the exact ledger checksum, `source_registry.adapter_id` and `adapter_enabled`, tables `scout_adapter_runs`, `scout_candidates`, `scout_source_daily_usage`, and all four supporting indexes using SELECT/PRAGMA only.
+- The new runbook `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md` is prepared-only. Migration 0011 requires its own explicit Owner approval for Preview UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`. The runbook does not execute SQL.
+- Successful Preview run #12 deployed older source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`; it is not the current candidate. Its Access-gated health probe did not replace Owner-authenticated browser QA.
+- The revised workflow is not yet on `main`; the current `main` workflow still has the older three-gate 0010-only design. PR #30 remains Draft/open/unmerged. No PR merge or redeploy was performed.
+- Exact latest candidate `07a2da9` passed CI #51030986004: 79/79 files and 573/573 tests, dependency audit 0 vulnerabilities, TypeScript/Worker checks and Cloudflare build.
 
 ## Current verified status — 21 December 2026
 
