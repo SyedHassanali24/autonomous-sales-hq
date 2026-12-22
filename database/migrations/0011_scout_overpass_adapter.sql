@@ -62,3 +62,12 @@ CREATE INDEX IF NOT EXISTS idx_scout_candidates_business
 
 INSERT OR IGNORE INTO schema_migrations(migration_id,checksum)
 VALUES ('0011_scout_overpass_adapter','pending');
+
+CREATE TABLE IF NOT EXISTS scout_source_daily_usage (
+  source_id TEXT NOT NULL REFERENCES source_registry(id),
+  usage_date TEXT NOT NULL,
+  request_count INTEGER NOT NULL DEFAULT 0 CHECK (request_count BETWEEN 0 AND 10),
+  last_requested_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(source_id,usage_date)
+);
