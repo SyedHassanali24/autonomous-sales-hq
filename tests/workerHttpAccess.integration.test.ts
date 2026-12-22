@@ -2675,12 +2675,41 @@ describe('Worker HTTP Access and sale routes', () => {
     const stored=detailData.sources.find(item=>item.id===sourceId);
     expect(JSON.parse(stored?.latest_lens_inspection_json||'{}')).toMatchObject({source_id:sourceId,inspection:{title:'Lens Business Demo'}});
 
+    const briefPath='/crm/businesses/business-http/sources/'+sourceId+'/review-brief';
+    const operatorBrief=await apiRequest(briefPath,{method:'POST',token:await accessToken('operator-http@test.invalid'),body:{}});
+    expect(operatorBrief.status).toBe(403);
+    expect(await operatorBrief.json()).toMatchObject({error:'OWNER_REQUIRED'});
+    const briefResponse=await apiRequest(briefPath,{method:'POST',token:await accessToken('owner-http@test.invalid'),body:{}});
+    expect(briefResponse.status).toBe(201);
+    const briefData=await briefResponse.json() as {brief:{kind:string;business_name:string;source_id:string;findings:{code:string}[];review_questions:string[];safeguards:string[];no_customer_message_created:boolean;no_score_or_priority_changed:boolean};notes:string[]};
+    expect(briefData.brief).toMatchObject({
+      kind:'internal_lens_review_brief',
+      source_id:sourceId,
+      no_customer_message_created:true,
+      no_score_or_priority_changed:true,
+    });
+    expect(briefData.brief.findings.map(item=>item.code)).toContain('open_graph_metadata_incomplete');
+    expect(briefData.brief.safeguards.join(' ')).toContain('No buyer intent');
+    expect(briefData.notes.join(' ')).toContain('not a customer-facing proposal');
+
+    const briefEvent=await db.prepare(
+      "SELECT payload_json FROM lead_events WHERE business_id='business-http' AND event_type='lens_internal_review_brief_created' ORDER BY created_at DESC LIMIT 1",
+    ).first<{payload_json:string}>();
+    expect(JSON.parse(briefEvent?.payload_json||'{}')).toMatchObject({
+      kind:'internal_lens_review_brief',
+      source_id:sourceId,
+      no_customer_message_created:true,
+    });
+    const briefAudit=await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='lens_internal_review_brief_created' AND entity_id=?")
+      .bind(sourceId).first<{count:number}>();
+
     const inspectionAudit=await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='lens_website_inspection' AND entity_id=?")
       .bind(sourceId).first<{count:number}>();
     const tasks=await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
     const messages=await db.prepare('SELECT COUNT(*) AS count FROM messages').first<{count:number}>();
     const permissions=await db.prepare('SELECT COUNT(*) AS count FROM contact_permissions').first<{count:number}>();
     expect(inspectionAudit?.count).toBe(1);
+    expect(briefAudit?.count).toBe(1);
     expect(tasks?.count).toBe(0);
     expect(messages?.count).toBe(0);
     expect(permissions?.count).toBe(0);
