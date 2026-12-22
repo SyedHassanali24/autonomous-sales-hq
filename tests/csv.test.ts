@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 
 describe('manual business CSV parser', () => {
   it('provides a downloadable blank template with the exact supported CRM columns', () => {
-    expect(BUSINESS_CSV_TEMPLATE).toBe('name,industry,city,website_url,country_code,business_email,business_phone,source_url\\r\\n');
-    const filledTemplate = BUSINESS_CSV_TEMPLATE + 'Karachi Cafe,Restaurant,Karachi,https://cafe.example.test,PK,hello@cafe.example.test,+922112345678,https://cafe.example.test/contact\\r\\n';
+    expect(BUSINESS_CSV_TEMPLATE).toBe('name,industry,city,website_url,country_code,business_email,business_phone,source_url\r\n');
+    const filledTemplate = BUSINESS_CSV_TEMPLATE + 'Karachi Cafe,Restaurant,Karachi,https://cafe.example.test,PK,hello@cafe.example.test,+922112345678,https://cafe.example.test/contact\r\n';
     const parsed = parseBusinessCsv(filledTemplate);
     expect(parsed.totalRows).toBe(1);
     expect(parsed.rows[0]).toMatchObject({
