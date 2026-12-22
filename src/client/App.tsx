@@ -1509,6 +1509,7 @@ export default function App() {
           <form className="registry-form" onSubmit={saveAgencyProfile}>
             <label>Agency display name<input required minLength={2} maxLength={100} value={agencyProfileForm.display_name} onChange={e=>setAgencyProfileForm({...agencyProfileForm,display_name:e.target.value})}/></label>
             <label>Registered legal name (exact wording)<input maxLength={150} value={agencyProfileForm.legal_name} onChange={e=>setAgencyProfileForm({...agencyProfileForm,legal_name:e.target.value})} placeholder="Enter exactly as shown on official registration / tax documents"/></label>
+            <p className="form-hint">Leave blank if the agency is not formally registered or you do not have official evidence. Do not invent a legal name. Proposal drafting and approval stay locked until accurate legal identity evidence is available.</p>
             <div className="form-row">
               <label>Business email<input type="email" maxLength={254} value={agencyProfileForm.business_email} onChange={e=>setAgencyProfileForm({...agencyProfileForm,business_email:e.target.value})} placeholder="hello@example.com"/></label>
               <label>Business phone / WhatsApp<input maxLength={40} value={agencyProfileForm.business_phone} onChange={e=>setAgencyProfileForm({...agencyProfileForm,business_phone:e.target.value})} placeholder="+92..."/></label>
