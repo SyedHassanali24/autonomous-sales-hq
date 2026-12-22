@@ -2196,7 +2196,7 @@ api.post('/services/:id/packages', async (c) => {
   const scope=scopeInput.map(v=>(v as string).trim());
   for (const field of ['delivery_days_min','delivery_days_max'] as const) {
     const value=body[field];
-    if(value!==undefined && value!==null && (!Number.isInteger(value) || Number(value)<0)) {
+    if(value!==undefined && value!==null && (!Number.isSafeInteger(value) || Number(value)<0)) {
       return c.json({error:'INVALID_DELIVERY_WINDOW'},400);
     }
   }
