@@ -22,6 +22,7 @@ import { buildEchoDraft, ECHO_PERMISSION_PURPOSE } from '../shared/echo';
 import { createContactFingerprint, type ContactFingerprintChannel } from '../shared/contactFingerprint';
 import { buildOrbitQueueAudit, type OrbitDependencySnapshot, type OrbitTaskSnapshot } from '../shared/orbit';
 import { validateSourceReview } from '../shared/lens';
+import { inspectLensWebsite, validateLensWebsiteTarget, LensWebsiteInspectionError } from '../shared/lensWebsite';
 import { verifyCloudflareAccessJwt } from '../shared/accessJwt';
 import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
 import { getIdentityRateLimitKey, isRateLimited, type RateLimitBinding } from '../shared/rateLimit';
@@ -999,7 +1000,7 @@ api.get('/crm/businesses/:id', async (c) => {
   if (!business) return c.json({ error: 'BUSINESS_NOT_FOUND' }, 404);
   const [contacts,sources,events,score,permissions,deals,discoveries] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM contacts WHERE business_id=? ORDER BY rowid').bind(id).all(),
-    c.env.DB.prepare("SELECT s.*,(SELECT json_extract(le.payload_json,'$.review_note') FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS review_note,(SELECT le.actor_id FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS reviewed_by_member_id,(SELECT le.created_at FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS reviewed_at FROM sources s WHERE s.business_id=? ORDER BY s.captured_at DESC").bind(id).all(),
+    c.env.DB.prepare("SELECT s.*,(SELECT json_extract(le.payload_json,'$.review_note') FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS review_note,(SELECT le.actor_id FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS reviewed_by_member_id,(SELECT le.created_at FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='source_reviewed' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS reviewed_at,(SELECT le.payload_json FROM lead_events le WHERE le.business_id=s.business_id AND le.event_type='lens_website_inspection' AND json_extract(le.payload_json,'$.source_id')=s.id ORDER BY le.created_at DESC LIMIT 1) AS latest_lens_inspection_json FROM sources s WHERE s.business_id=? ORDER BY s.captured_at DESC").bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_events WHERE business_id=? ORDER BY created_at DESC LIMIT 50').bind(id).all(),
     c.env.DB.prepare('SELECT * FROM lead_scores WHERE business_id=? ORDER BY scored_at DESC LIMIT 1').bind(id).first(),
     c.env.DB.prepare('SELECT cp.id,cp.contact_id,cp.channel,cp.purpose,cp.status,cp.evidence_ref,cp.captured_at,cp.expires_at,cp.revoked_at FROM contact_permissions cp JOIN contacts ct ON ct.id=cp.contact_id WHERE ct.business_id=? ORDER BY cp.captured_at DESC').bind(id).all(),
@@ -1308,11 +1309,17 @@ api.patch('/crm/businesses/:id/sources/:sourceId/review', async (c) => {
   const body = await readJsonObject(c.req.raw);
   if (!body) return c.json({ error: 'INVALID_JSON' }, 400);
   if (body.status === source.status) return c.json({ error: 'SOURCE_REVIEW_ALREADY_RECORDED' }, 409);
-  const review = validateSourceReview({status:body.status,review_note:body.review_note,evidence_summary:source.evidence_summary});
+  if (body.evidence_summary !== undefined && (typeof body.evidence_summary !== 'string' || body.evidence_summary.trim().length > 2000)) {
+    return c.json({error:'INVALID_SOURCE_EVIDENCE_SUMMARY'},400);
+  }
+  const evidenceSummary = body.evidence_summary === undefined
+    ? source.evidence_summary
+    : typeof body.evidence_summary === 'string' ? body.evidence_summary.trim() : null;
+  const review = validateSourceReview({status:body.status,review_note:body.review_note,evidence_summary:evidenceSummary});
   if (!review) return c.json({ error: 'INVALID_SOURCE_REVIEW', message: 'Choose verified or rejected, write a review note of at least 12 characters, and provide a specific evidence summary of at least 20 characters before marking verified.' }, 400);
   const reviewWrites = await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE sources SET status=? WHERE id=? AND business_id=? AND status=?')
-      .bind(review.status,sourceId,businessId,source.status),
+    c.env.DB.prepare('UPDATE sources SET status=?,evidence_summary=? WHERE id=? AND business_id=? AND status=?')
+      .bind(review.status,evidenceSummary,sourceId,businessId,source.status),
     c.env.DB.prepare(
       "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'source_reviewed',? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({source_id:sourceId,status:review.status,review_note:review.review_note})),
@@ -1322,6 +1329,68 @@ api.patch('/crm/businesses/:id/sources/:sourceId/review', async (c) => {
   ]);
   if ((reviewWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SOURCE_REVIEW_CONFLICT'},409);
   return c.json({success:true,source_id:sourceId,status:review.status,reviewed_at:new Date().toISOString()});
+});
+
+api.post('/crm/businesses/:id/sources/:sourceId/inspect', async (c) => {
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const businessId = c.req.param('id');
+  const sourceId = c.req.param('sourceId');
+  const source = await c.env.DB.prepare(
+    'SELECT id,business_id,source_url,collection_method,status FROM sources WHERE id=? AND business_id=?',
+  ).bind(sourceId,businessId).first<{id:string;business_id:string;source_url:string;collection_method:string;status:string}>();
+  if (!source) return c.json({error:'SOURCE_NOT_FOUND'},404);
+  if (source.status === 'rejected') return c.json({error:'SOURCE_REJECTED'},409);
+  if (source.collection_method !== 'permitted_public_page') {
+    return c.json({error:'PERMITTED_PUBLIC_PAGE_REQUIRED',message:'Only a source explicitly recorded as a permitted public page can be inspected.'},409);
+  }
+
+  const registry = await c.env.DB.prepare(
+    "SELECT id,base_url FROM source_registry WHERE source_type='official_website' AND access_method='manual_research' AND status='approved' AND automation_allowed=0 AND approved_by_member_id IS NOT NULL AND reviewed_at IS NOT NULL AND length(trim(COALESCE(review_notes,'')))>=40 ORDER BY reviewed_at DESC LIMIT 100",
+  ).all<{id:string;base_url:string}>();
+  const approved = (registry.results || []).find((item) => validateLensWebsiteTarget(source.source_url,item.base_url) !== null);
+  if (!approved) {
+    return c.json({
+      error:'OWNER_APPROVED_WEBSITE_SOURCE_REQUIRED',
+      message:'Register this exact HTTPS website host as an official website with manual research access, review its terms, then approve manual use in Source Registry. Automated discovery remains disabled.',
+    },409);
+  }
+
+  let inspection;
+  try {
+    inspection = await inspectLensWebsite(source.source_url,approved.base_url);
+  } catch (error) {
+    if (error instanceof LensWebsiteInspectionError) {
+      return c.json({error:error.code,message:error.message},error.httpStatus as 409|413|415|502|504);
+    }
+    return c.json({error:'LENS_INSPECTION_FAILED',message:'The public page could not be inspected.'},502);
+  }
+
+  const payload = {
+    source_id:sourceId,
+    registry_source_id:approved.id,
+    business_id:businessId,
+    inspection,
+  };
+  const writes = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'lens_website_inspection',?)",
+    ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify(payload)),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,?,?,?,?)",
+    ).bind(crypto.randomUUID(),actor.id,'lens_website_inspection','source',sourceId,JSON.stringify({
+      business_id:businessId,registry_source_id:approved.id,http_status:inspection.http_status,
+      page_bytes:inspection.page_bytes,heading_count:inspection.headings.length,
+    })),
+  ]);
+  if ((writes[0]?.meta?.changes ?? 0) === 0 || (writes[1]?.meta?.changes ?? 0) === 0) {
+    return c.json({error:'LENS_INSPECTION_AUDIT_FAILED'},500);
+  }
+  return c.json({inspection:payload,notes:[
+    'One owner-selected HTML page was inspected; links were not followed.',
+    'The report records visible metadata/signals only and does not infer demand, intent, budget, consent or service need.',
+    'No lead, score, CRM priority, proposal, task, message or customer contact was created.',
+  ]});
 });
 
 api.post('/crm/businesses/:id/score', async (c) => {
