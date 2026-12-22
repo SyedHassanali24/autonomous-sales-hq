@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { parseBusinessCsv } from '../shared/csv';
-import { buildFieldVisitCard } from '../shared/fieldVisitCard';
+import { buildFieldVisitCard, selectLatestFieldVisitInspection } from '../shared/fieldVisitCard';
 import { formatKarachiDateTimeLocal, parseKarachiDateTimeLocal } from '../shared/karachiDateTime';
 import { canViewDemoLab } from '../shared/roleAccess';
 import HarbourTableDemo from './HarbourTableDemo';
@@ -1556,11 +1556,12 @@ export default function App() {
           </div>
         </div>
         {(() => {
-          const latestInspection = businessDetail.sources
-            .filter(source => source.status !== 'rejected' && Boolean(source.latest_lens_inspection_json))
-            .map(source => parseLensInspection(source.latest_lens_inspection_json))
-            .filter((inspection): inspection is LensWebsiteInspection => Boolean(inspection))
-            .sort((a,b) => Date.parse(b.fetched_at) - Date.parse(a.fetched_at))[0] || null;
+          const latestInspection = selectLatestFieldVisitInspection(
+            businessDetail.sources.map(source => ({
+              status: source.status,
+              inspection: parseLensInspection(source.latest_lens_inspection_json),
+            })),
+          );
           const card = buildFieldVisitCard({business:businessDetail.business,inspection:latestInspection});
           return <section id="field-visit-card-print" className="field-visit-card-print" aria-label="Printable internal field visit card">
             <div className="field-card-brand">BRANDWALA DIGITAL STUDIO · INTERNAL USE</div>
