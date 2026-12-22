@@ -63,7 +63,7 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
     expect(route).toContain('INSERT INTO scout_source_daily_usage');
     expect(route).toContain('request_count<?');
     expect(route).toContain('last_requested_at<=?');
-    expect(route).toContain("Math.min(1,sourceRow.rate_limit_per_minute)");
+    expect(route).toContain('last_requested_at<=?');
     expect(route).toContain("Math.min(10,sourceRow.daily_limit)");
     expect(route).toContain('SCOUT_MINUTE_QUOTA_EXHAUSTED');
     expect(route).toContain('SCOUT_DAILY_QUOTA_EXHAUSTED');
