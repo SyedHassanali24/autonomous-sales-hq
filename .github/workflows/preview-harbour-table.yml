@@ -43,8 +43,8 @@ concurrency:
 
 jobs:
   preview:
-    # Must be dispatched/re-run by the owner account on main after all Preview-only schema gates are complete.
-    if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.preview_ledger_reconciled == true && inputs.preview_migration_0010_applied == true && inputs.preview_migration_0011_applied == true && inputs.preview_deploy_approved == true
+    # Dispatch this workflow using the candidate branch in GitHub Actions; the same workflow path already exists on default branch.
+    if: github.ref == 'refs/heads/integration/sales-hq-owner-review-candidate' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.preview_ledger_reconciled == true && inputs.preview_migration_0010_applied == true && inputs.preview_migration_0011_applied == true && inputs.preview_deploy_approved == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
