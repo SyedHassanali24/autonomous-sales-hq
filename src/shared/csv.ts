@@ -2,7 +2,7 @@ export const MAX_CSV_BYTES = 65_536;
 export const MAX_CSV_ROWS = 15;
 
 /** Blank header-only template for owner-supervised manual CRM imports. */
-export const BUSINESS_CSV_TEMPLATE = 'name,industry,city,website_url,country_code,business_email,business_phone,source_url\\r\\n';
+export const BUSINESS_CSV_TEMPLATE = 'name,industry,city,website_url,country_code,business_email,business_phone,source_url\r\n';
 
 export type CsvBusinessRow = {
   name: string;
