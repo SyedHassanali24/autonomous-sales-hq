@@ -65,7 +65,7 @@ export function buildScoutOverpassQuery(): string {
     '[out:json][timeout:20];',
     'nwr["amenity"~"^(restaurant|cafe)$"]["name"](' + KARACHI_BBOX + ');',
     'out center tags ' + SCOUT_OVERPASS_MAX_RESULTS + ';',
-  ].join('\\n');
+  ].join('\n');
 }
 
 export function isScoutOverpassSource(source: ScoutOverpassSource): boolean {
