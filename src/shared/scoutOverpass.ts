@@ -181,11 +181,33 @@ export async function fetchScoutOverpassCandidates(
     throw new Error('SCOUT_PROVIDER_RESPONSE_TOO_LARGE');
   }
 
-  const responseText = await response.text();
-  const responseBytes = new TextEncoder().encode(responseText).byteLength;
-  if (responseBytes > SCOUT_OVERPASS_MAX_RESPONSE_BYTES) {
-    throw new Error('SCOUT_PROVIDER_RESPONSE_TOO_LARGE');
+  const reader=response.body?.getReader();
+  if(!reader) throw new Error('SCOUT_PROVIDER_BODY_MISSING');
+  const chunks:Uint8Array[]=[];
+  let responseBytes=0;
+  try {
+    while(true) {
+      const {done,value}=await reader.read();
+      if(done) break;
+      responseBytes+=value.byteLength;
+      if(responseBytes>SCOUT_OVERPASS_MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new Error('SCOUT_PROVIDER_RESPONSE_TOO_LARGE');
+      }
+      chunks.push(value);
+    }
+  } catch(error) {
+    try { await reader.cancel(); } catch { /* response stream already closed */ }
+    if(error instanceof Error && error.message==='SCOUT_PROVIDER_RESPONSE_TOO_LARGE') throw error;
+    throw new Error('SCOUT_PROVIDER_READ_FAILED');
   }
+  const responseBody=new Uint8Array(responseBytes);
+  let responseOffset=0;
+  for(const chunk of chunks) {
+    responseBody.set(chunk,responseOffset);
+    responseOffset+=chunk.byteLength;
+  }
+  const responseText=new TextDecoder().decode(responseBody);
 
   let payload: unknown;
   try { payload = JSON.parse(responseText); }
