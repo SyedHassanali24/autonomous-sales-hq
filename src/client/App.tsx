@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { parseBusinessCsv } from '../shared/csv';
+import { buildFieldVisitCard } from '../shared/fieldVisitCard';
 import { formatKarachiDateTimeLocal, parseKarachiDateTimeLocal } from '../shared/karachiDateTime';
 import { canViewDemoLab } from '../shared/roleAccess';
 import HarbourTableDemo from './HarbourTableDemo';
@@ -1549,8 +1550,39 @@ export default function App() {
       <section className="modal-card detail-modal" role="dialog" aria-modal="true" aria-labelledby="business-detail-title" onClick={e=>e.stopPropagation()}>
         <div className="modal-heading">
           <div><div className="eyebrow">BUSINESS PROFILE · RESEARCH RECORD</div><h2 id="business-detail-title">{businessDetail.business.name}</h2><p className="panel-subtitle">{businessDetail.business.industry} · {businessDetail.business.city||'Location not set'} · {businessDetail.business.domain||'No website'}</p></div>
-          <button className="icon-button" onClick={()=>setBusinessDetail(null)} aria-label="Close"><X size={17}/></button>
+          <div className="field-visit-actions">
+            <button type="button" className="secondary-button" onClick={()=>window.print()}>Print field visit card</button>
+            <button className="icon-button" onClick={()=>setBusinessDetail(null)} aria-label="Close"><X size={17}/></button>
+          </div>
         </div>
+        {(() => {
+          const latestInspection = businessDetail.sources
+            .filter(source => source.status !== 'rejected' && Boolean(source.latest_lens_inspection_json))
+            .map(source => parseLensInspection(source.latest_lens_inspection_json))
+            .filter((inspection): inspection is LensWebsiteInspection => Boolean(inspection))
+            .sort((a,b) => Date.parse(b.fetched_at) - Date.parse(a.fetched_at))[0] || null;
+          const card = buildFieldVisitCard({business:businessDetail.business,inspection:latestInspection});
+          return <section id="field-visit-card-print" className="field-visit-card-print" aria-label="Printable internal field visit card">
+            <div className="field-card-brand">BRANDWALA DIGITAL STUDIO · INTERNAL USE</div>
+            <h1>First-visit conversation card</h1>
+            <div className="field-card-business">
+              <h2>{card.business_name}</h2>
+              <p>{card.industry} · {card.location}</p>
+              <p>{card.website}</p>
+            </div>
+            <h3>Saved public-page observations</h3>
+            {card.page_observations.length ? <ul>{card.page_observations.map((item,index)=><li key={index}>{item}</li>)}</ul> : <p>No saved LENS page snapshot. Start with open questions; do not assume a website gap.</p>}
+            <h3>Respectful opening</h3>
+            <p>{card.conversation_opening}</p>
+            <h3>Discovery questions</h3>
+            <ol>{card.discovery_questions.map((item,index)=><li key={index}>{item}</li>)}</ol>
+            <h3>Notes from the conversation</h3>
+            {card.visit_notes.map((item,index)=><div className="field-card-note" key={index}><b>{item}</b><span/></div>)}
+            <h3>Boundaries</h3>
+            <ul>{card.safeguards.map((item,index)=><li key={index}>{item}</li>)}</ul>
+            <p className="field-card-footer">Prepared from saved CRM facts only. Record customer statements separately after the conversation.</p>
+          </section>;
+        })()}
         <div className="detail-summary">
           <div><span>PIPELINE</span><b>{businessDetail.business.pipeline_stage}</b></div>
           <div><span>PRIORITY</span><b>{businessDetail.business.priority}</b></div>
