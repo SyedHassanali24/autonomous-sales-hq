@@ -8,7 +8,7 @@
 
 A free-first, human-supervised sales operations platform for a small digital agency. It is designed to discover opportunities through permitted sources, research business needs, qualify leads, prepare transparent outreach, manage conversations and follow-ups, build scoped proposals, and track the first verified paid sale.
 
-> The Cloudflare Worker is deployed and protected by Cloudflare Access. The Static Assets identity fallback was fixed and deployed on 2026-12-15. CI and the deployment workflow passed for main commit `8f564671463293eb431fcc401fd2569c7f2dc383`. Agents remain disabled and global outbound remains paused.
+> **Verified release status — 22 December 2026:** The live Cloudflare Worker is an earlier Production deployment, not the current integrated candidate. PR #30 is open, Draft and unmerged; candidate `19f62229ccd19cfeff288226fe379367cd3a9f6c` passed exact-head CI #1059 ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50859070938)). This documentation refresh changes the PR head, so a new exact-head CI run is required. The integrated candidate has not been deployed to Preview. Production and Preview databases are separate; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the current schema and release gates.
 
 ## Locked decisions
 - Completely separate from AFSANA. No AFSANA repository, Worker or database is modified.
@@ -33,12 +33,16 @@ A free-first, human-supervised sales operations platform for a small digital age
 
 ## Database and status
 - Dedicated D1 database: autonomous-sales-hq, APAC.
-- Migrations 0001–0009 are in the repository; migration 0007 manual CSV intake, 0008 customer discovery and 0009 owner-reviewed proposals are applied/verified on 2026-12-15.
-- All ten agents are seeded but paused; no outbound automation is active.
-- Five base service categories and the Restaurant Digital Starter package remain drafts; no package is published.
-- Live D1 audit on 2026-12-15: five business prospects; zero discovery records, contact-permission records, conversations, proposals or deals.
+- Migrations 0001–0010 are in the repository. As of 22 December 2026, Preview D1 has all ten migrations and the verified `0010_proposal_tax_evidence` checksum; Production D1 has migrations 0001–0009 only. Migration 0010 has **not** been applied to Production.
+- Production D1 read-only audit on 22 December: five businesses and five contacts; zero contact-permission records, discovery records, conversations, proposals or deals. There is no verified first sale.
+- All ten agents are seeded and paused; zero are enabled, there are zero task rows, global agent/outbound pauses are true and automation mode is assisted.
+- The integrated PR #30 Worker has not yet been deployed to isolated Preview. The currently existing Harbour Table Preview is an older demo build, not this candidate.
 - Customer discovery and channel-specific permission must be real and recorded. Public contact details are not consent.
 - No customer payment evidence should be counted unless independently verified.
+
+## Current implementation limits
+
+The ten role handlers are bounded, deterministic internal workflows/readiness checks—not ten autonomous AI agents. No LLM/provider integration, automatic external prospect discovery, live website research adapter, inbox connector or outbound email/WhatsApp sender is active. ECHO can prepare internal drafts only. All agents and outbound remain paused until separately reviewed and approved.
 
 ## First verified sale workflow
 See [planning/FIRST_SALE_PLAYBOOK.md](planning/FIRST_SALE_PLAYBOOK.md) for the owner checklist, discovery questions, CRM evidence rules, qualification criteria, offer approval, proposal limitations, acceptance, payment verification and delivery handover.
@@ -71,6 +75,6 @@ See docs/DEPLOYMENT.md. Production URL: https://autonomous-sales-hq.eastwala12.w
 - Private APIs fail closed without a Cloudflare Access identity and active D1 membership.
 - No secrets, customer records, private messages or raw lead lists in this public repository.
 - Public contact details do not constitute marketing consent.
-- Outbound is not implemented/enabled; future sends must check channel permission, suppression, platform policy and owner approval.
+- No external outbound sender is connected or enabled. ECHO drafts are internal-only; any future send must check channel permission, suppression, platform policy and owner approval.
 - AI assistants disclose that they are AI and never impersonate human employees.
 - A sale is counted only after accepted scope and independently verified payment.
