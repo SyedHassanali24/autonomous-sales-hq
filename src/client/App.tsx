@@ -27,7 +27,8 @@ type BusinessDeletionPreview = {
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
 type LensWebsiteInspection = { fetched_at:string; requested_url:string; final_url:string; http_status:number; title:string|null; description:string|null; canonical_url:string|null; headings:string[]; has_mobile_viewport:boolean; has_structured_data:boolean; has_open_graph:{title:boolean;description:boolean;image:boolean}; h1_count:number; image_count:number; images_without_alt:number; has_contact_link:boolean; has_whatsapp_link:boolean; social_platforms:string[]; noindex:boolean; page_bytes:number; warnings:string[]; observations:string[] };
-type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; latest_lens_inspection_json?:string|null };
+type LensReviewBrief = { kind:'internal_lens_review_brief'; generated_at:string; business_name:string; source_id:string; source_url:string; inspected_at:string; page_title:string|null; findings:{code:string;observation:string;validation_question:string;discussion_area:string}[]; review_questions:string[]; safeguards:string[]; no_customer_message_created:true; no_score_or_priority_changed:true };
+type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; latest_lens_inspection_json?:string|null; latest_lens_review_brief_json?:string|null };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type ContactSuppression = { id:string; contact_id:string|null; contact_name:string|null; business_name:string|null; contact_fingerprint:string; channel:string; reason:string; created_at:string };
 type Deal = { id:string; business_id:string; proposal_id:string|null; status:string; value_minor:number; currency:string; paid_at:string|null; customer_acceptance_ref:string|null; payment_evidence_ref:string|null; verification_status:string; verified_by_member_id:string|null; verified_at:string|null; created_at:string };
@@ -125,6 +126,13 @@ function parseLensInspection(raw:string|null|undefined):LensWebsiteInspection|nu
   try {
     const value=JSON.parse(raw) as {inspection?:LensWebsiteInspection};
     return value?.inspection && typeof value.inspection.title!=='undefined' ? value.inspection : null;
+  } catch { return null; }
+}
+function parseLensReviewBrief(raw:string|null|undefined):LensReviewBrief|null {
+  if(!raw) return null;
+  try {
+    const value=JSON.parse(raw) as LensReviewBrief;
+    return value?.kind==='internal_lens_review_brief' && Array.isArray(value.findings) ? value : null;
   } catch { return null; }
 }
 function lensEvidenceSummary(report:LensWebsiteInspection):string {
@@ -299,7 +307,7 @@ export default function App() {
   const [contactForm,setContactForm]=useState({display_name:'',role_title:'',business_email:'',business_phone:'',public_source_url:''});
   const [sourceForm,setSourceForm]=useState({source_url:'',source_name:'Official business page',collection_method:'manual',evidence_summary:''});
   const [sourceReviewNotes,setSourceReviewNotes]=useState<Record<string,string>>({});
-  const [sourceEvidenceDrafts,setSourceEvidenceDrafts]=useState<Record<string,string>>({});
+  const [sourceEvidenceDrafts,setSourceEvidenceDrafts]=useState<Record<string,string>>({});\n  const [lensReviewBriefs,setLensReviewBriefs]=useState<Record<string,LensReviewBrief>>({});
   const [scoreForm,setScoreForm]=useState({needFit:50,businessPotential:50,digitalGap:50,contactability:50,marketFit:50});
   const [scoreEvidence,setScoreEvidence]=useState({needFit:'',businessPotential:'',digitalGap:'',contactability:'',marketFit:''});
   const [permissionForm,setPermissionForm]=useState({contact_id:'',channel:'email',purpose:'customer_requested_service_response',evidence_ref:'',owner_confirmed_explicit_permission:false});
@@ -712,6 +720,20 @@ export default function App() {
       setSuccess('LENS inspected one page. Review the captured facts before marking the source verified; nothing was sent or crawled.');
       await openBusiness(businessDetail.business.id);
     } catch(e) { setError(e instanceof Error?e.message:'Could not inspect the public page.'); }
+    finally { setLoading(false); }
+  }
+
+  async function generateLensReviewBrief(sourceId:string) {
+    if(!businessDetail || member?.role!=='owner') return;
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{brief:LensReviewBrief}>('/crm/businesses/'+businessDetail.business.id+'/sources/'+sourceId+'/review-brief',{
+        method:'POST',body:JSON.stringify({}),
+      });
+      setLensReviewBriefs({...lensReviewBriefs,[sourceId]:result.brief});
+      setSuccess('Internal LENS review brief saved. Check the questions with the business before discussing services; nothing was sent.');
+      await openBusiness(businessDetail.business.id);
+    } catch(e) { setError(e instanceof Error?e.message:'Could not create the internal LENS review brief.'); }
     finally { setLoading(false); }
   }
 
@@ -1575,6 +1597,14 @@ export default function App() {
                 {inspection.social_platforms.length>0&&<span>Social links: {inspection.social_platforms.join(', ')}</span>}
                 {inspection.canonical_url&&<a href={inspection.canonical_url} target="_blank" rel="noreferrer">Canonical URL</a>}
                 {inspection.observations.length>0&&<div className="form-hint"><b>Website observations to review</b><ul>{inspection.observations.map((item,index)=><li key={index}>{item}</li>)}</ul><small>These are page-level checks, not a search ranking or guaranteed sales assessment.</small></div>}
+                {member?.role==='owner'&&<button type="button" className="secondary-button" disabled={loading} onClick={()=>void generateLensReviewBrief(s.id)}>Generate internal service-review brief</button>}
+                {(()=>{const brief=lensReviewBriefs[s.id]||parseLensReviewBrief(s.latest_lens_review_brief_json);return brief?<div className="detail-section">
+                  <b>Internal service-review brief · {brief.findings.length} findings</b>
+                  <small>Generated {new Date(brief.generated_at).toLocaleString()} · Based on inspection {new Date(brief.inspected_at).toLocaleString()}</small>
+                  {brief.findings.length===0?<span>No listed markup gaps were detected in this snapshot. This does not establish that the website has no issues.</span>:<ul>{brief.findings.map((finding,index)=><li key={finding.code+index}><b>{finding.observation}</b><span>{finding.validation_question}</span><small>Discussion area: {finding.discussion_area.replaceAll('_',' ')}</small></li>)}</ul>}
+                  <b>Owner review questions</b><ul>{brief.review_questions.map((question,index)=><li key={index}>{question}</li>)}</ul>
+                  <small>{brief.safeguards.join(' ')}</small>
+                </div>:null;})()}
               </div>}
               {s.review_note&&<small>Owner review: {s.review_note}</small>}{s.reviewed_at&&<small>Reviewed {new Date(s.reviewed_at).toLocaleString()}</small>}
               {member?.role==='owner'&&<div className="source-review-controls">
