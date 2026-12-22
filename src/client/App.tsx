@@ -293,6 +293,7 @@ export default function App() {
   const [team,setTeam]=useState<TeamMember[]>([]);
   const [registrySources,setRegistrySources]=useState<RegistrySource[]>([]);
   const [scoutCandidates,setScoutCandidates]=useState<ScoutCandidate[]>([]);
+  const [scoutReviewForms,setScoutReviewForms]=useState<Record<string,{review_note:string;verification_url:string}>>({});
   const [privacyBusinessId,setPrivacyBusinessId]=useState('');
   const [privacyPreview,setPrivacyPreview]=useState<BusinessDeletionPreview|null>(null);
   const [agents,setAgents]=useState<Agent[]>([]);
@@ -1220,6 +1221,43 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+
+  async function reviewScoutCandidate(candidate:ScoutCandidate,review_status:'verified'|'rejected') {
+    const form=scoutReviewForms[candidate.id]||{review_note:'',verification_url:''};
+    if(form.review_note.trim().length<12) {
+      setError('Owner review note must contain at least 12 characters.'); return;
+    }
+    if(review_status==='verified'&&!form.verification_url.trim()) {
+      setError('Add an independent HTTPS business source before verifying this candidate.'); return;
+    }
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/agents/scout/candidates/'+candidate.id+'/review',{
+        method:'POST',body:JSON.stringify({
+          review_status,review_note:form.review_note,
+          verification_url:review_status==='verified'?form.verification_url:null,
+        }),
+      });
+      setSuccess(review_status==='verified'
+        ? candidate.name+' marked verified. This does not grant contact permission.'
+        : candidate.name+' rejected. No CRM record or customer contact was created.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not record the SCOUT candidate review.'); }
+    finally { setLoading(false); }
+  }
+
+  async function importScoutCandidate(candidate:ScoutCandidate) {
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{business_id:string;business:{name:string}}>(
+        '/agents/scout/candidates/'+candidate.id+'/import',{method:'POST',body:JSON.stringify({})},
+      );
+      setSuccess(result.business.name+' imported into CRM. Add and verify contact permission separately before any outreach.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not import this reviewed candidate into CRM.'); }
+    finally { setLoading(false); }
+  }
+
   if(auth!=='ready') return <AccessGate state={auth} onBootstrap={bootstrap} busy={loading} error={error}/>;
 
   const myRole=member?.role||'viewer';
@@ -1530,12 +1568,23 @@ export default function App() {
             <button className="primary-button" disabled={loading}><Plus size={15}/> Register source for review</button>
           </form>}
           {scoutCandidates.length>0&&<article className="privacy-review-panel">
-            <div className="panel-heading"><div><div className="eyebrow">SCOUT · OPENSTREETMAP</div><h2>Research candidates</h2><p className="panel-subtitle">These are unverified business-level map records, not customer discovery or permission to contact.</p></div><span className="status-chip draft">{scoutCandidates.length} RECORDS</span></div>
-            <div className="detail-list">{scoutCandidates.slice(0,30).map(candidate=><div className="detail-list-row" key={candidate.id}>
-              <div><b>{candidate.name} · {candidate.amenity}</b><span>{[candidate.suburb,candidate.street,candidate.postcode,candidate.cuisine].filter(Boolean).join(' · ')||'No additional location details recorded'}</span>{candidate.website_url&&<a href={candidate.website_url} target="_blank" rel="noreferrer">Business website</a>}<a href={candidate.source_url} target="_blank" rel="noreferrer">OpenStreetMap source record</a></div>
-              <span className="status-chip draft">{candidate.review_status}</span>
-            </div>)}</div>
-            <p className="form-hint">© OpenStreetMap contributors · Open Database License (ODbL). Candidates are stored separately and are not imported into CRM automatically.</p>
+            <div className="panel-heading"><div><div className="eyebrow">SCOUT · OPENSTREETMAP</div><h2>Research candidates</h2><p className="panel-subtitle">Map records are unverified until independent Owner review. Public listing data never grants permission to contact.</p></div><span className="status-chip draft">{scoutCandidates.length} RECORDS</span></div>
+            <div className="detail-list">{scoutCandidates.slice(0,30).map(candidate=>{
+              const form=scoutReviewForms[candidate.id]||{review_note:'',verification_url:''};
+              return <div className="detail-list-row" key={candidate.id}>
+                <div><b>{candidate.name} · {candidate.amenity}</b><span>{[candidate.suburb,candidate.street,candidate.postcode,candidate.cuisine].filter(Boolean).join(' · ')||'No additional location details recorded'}</span>{candidate.website_url&&<a href={candidate.website_url} target="_blank" rel="noreferrer">Business website</a>}<a href={candidate.source_url} target="_blank" rel="noreferrer">OpenStreetMap source record</a>
+                  {myRole==='owner'&&candidate.review_status==='unverified'&&<div className="registry-review-note">
+                    <label>Independent HTTPS verification source<input type="url" maxLength={1000} value={form.verification_url} onChange={e=>setScoutReviewForms(current=>({...current,[candidate.id]:{...form,verification_url:e.target.value}}))} placeholder="Official business website or other independent source"/></label>
+                    <label>Owner review note<textarea rows={2} maxLength={500} value={form.review_note} onChange={e=>setScoutReviewForms(current=>({...current,[candidate.id]:{...form,review_note:e.target.value}}))} placeholder="What name and location did you independently verify?"/></label>
+                    <div className="button-row"><button type="button" className="primary-button" disabled={loading} onClick={()=>void reviewScoutCandidate(candidate,'verified')}>Verify candidate</button><button type="button" className="secondary-button" disabled={loading} onClick={()=>void reviewScoutCandidate(candidate,'rejected')}>Reject</button></div>
+                  </div>}
+                  {myRole==='owner'&&candidate.review_status==='verified'&&!candidate.imported_business_id&&<button type="button" className="primary-button" disabled={loading} onClick={()=>void importScoutCandidate(candidate)}>Import verified business to CRM</button>}
+                  {candidate.imported_business_id&&<span>Imported into CRM · {candidate.imported_business_id.slice(0,8)}</span>}
+                </div>
+                <span className="status-chip draft">{candidate.review_status}</span>
+              </div>;
+            })}</div>
+            <p className="form-hint">© OpenStreetMap contributors · Open Database License (ODbL). Verified status requires a separate source URL and Owner note. CRM import creates only a business record; contacts and channel permissions remain absent until separately recorded.</p>
           </article>}
           {myRole==='owner'&&<article className="privacy-review-panel">
             <div className="panel-heading"><div><div className="eyebrow">CUSTOMER DATA GOVERNANCE</div><h2>Retention & deletion review</h2><p className="panel-subtitle">No automatic purge policy is active. Preview linked record counts before designing a lawful retention or anonymisation process.</p></div><span className="status-chip disabled">MANUAL REVIEW</span></div>

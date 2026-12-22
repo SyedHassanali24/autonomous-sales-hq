@@ -2083,6 +2083,167 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
 });
 
 
+
+api.post('/agents/scout/candidates/:id/review', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const body=await readJsonObject(c.req.raw);
+  if(!body) return c.json({error:'INVALID_JSON'},400);
+  const reviewStatus=body.review_status;
+  if(reviewStatus!=='verified' && reviewStatus!=='rejected') {
+    return c.json({error:'INVALID_SCOUT_REVIEW_STATUS'},400);
+  }
+  const reviewNote=typeof body.review_note==='string'?body.review_note.trim():'';
+  if(reviewNote.length<12 || reviewNote.length>500) {
+    return c.json({error:'SCOUT_REVIEW_NOTE_REQUIRED'},400);
+  }
+
+  let verificationUrl:string|null=null;
+  if(reviewStatus==='verified') {
+    if(typeof body.verification_url!=='string' || body.verification_url.length>1000) {
+      return c.json({error:'SCOUT_INDEPENDENT_EVIDENCE_REQUIRED'},400);
+    }
+    verificationUrl=normalizeCredentialFreeHttpsUrl(body.verification_url);
+    if(!verificationUrl) return c.json({error:'SCOUT_EVIDENCE_URL_MUST_BE_HTTPS'},400);
+    const evidenceHost=new URL(verificationUrl).hostname.toLowerCase();
+    if(evidenceHost==='openstreetmap.org' || evidenceHost.endsWith('.openstreetmap.org') ||
+      evidenceHost==='overpass.private.coffee') {
+      return c.json({error:'SCOUT_EVIDENCE_MUST_BE_INDEPENDENT'},400);
+    }
+  }
+
+  const candidate=await c.env.DB.prepare(
+    'SELECT id,source_id,provider_id,review_status,imported_business_id FROM scout_candidates WHERE id=?',
+  ).bind(c.req.param('id')).first<{
+    id:string;source_id:string;provider_id:string;review_status:string;imported_business_id:string|null;
+  }>();
+  if(!candidate) return c.json({error:'SCOUT_CANDIDATE_NOT_FOUND'},404);
+  if(candidate.imported_business_id) return c.json({error:'SCOUT_CANDIDATE_ALREADY_IMPORTED'},409);
+  if(candidate.review_status!=='unverified') return c.json({error:'SCOUT_CANDIDATE_ALREADY_REVIEWED'},409);
+
+  const reviewedAt=new Date().toISOString();
+  const writes=await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE scout_candidates SET review_status=?,reviewed_by_member_id=?,reviewed_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND review_status='unverified' AND imported_business_id IS NULL",
+    ).bind(reviewStatus,actor.id,reviewedAt,candidate.id),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_candidate_reviewed','scout_candidate',?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,candidate.id,JSON.stringify({
+      source_id:candidate.source_id,provider_id:candidate.provider_id,review_status:reviewStatus,
+      review_note:reviewNote,verification_url:verificationUrl,
+    })),
+  ]);
+  if((writes[0]?.meta?.changes??0)===0) return c.json({error:'SCOUT_CANDIDATE_REVIEW_CONFLICT'},409);
+  return c.json({
+    success:true,candidate_id:candidate.id,review_status:reviewStatus,
+    note:reviewStatus==='verified'
+      ? 'Owner review recorded against an independent HTTPS business source. Contact permission remains unknown.'
+      : 'Candidate rejected and retained for audit. No CRM or contact records were created.',
+  });
+});
+
+api.post('/agents/scout/candidates/:id/import', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const candidate=await c.env.DB.prepare(
+    'SELECT id,source_id,provider_id,name,amenity,suburb,website_url,source_url,review_status,reviewed_by_member_id,reviewed_at,imported_business_id FROM scout_candidates WHERE id=?',
+  ).bind(c.req.param('id')).first<{
+    id:string;source_id:string;provider_id:string;name:string;amenity:'restaurant'|'cafe';
+    suburb:string|null;website_url:string|null;source_url:string;review_status:string;
+    reviewed_by_member_id:string|null;reviewed_at:string|null;imported_business_id:string|null;
+  }>();
+  if(!candidate) return c.json({error:'SCOUT_CANDIDATE_NOT_FOUND'},404);
+  if(candidate.imported_business_id) {
+    return c.json({error:'SCOUT_CANDIDATE_ALREADY_IMPORTED',business_id:candidate.imported_business_id},409);
+  }
+  if(candidate.review_status!=='verified' || !candidate.reviewed_by_member_id || !candidate.reviewed_at) {
+    return c.json({error:'SCOUT_CANDIDATE_OWNER_REVIEW_REQUIRED'},409);
+  }
+
+  const review=await c.env.DB.prepare(
+    "SELECT metadata_json FROM audit_log WHERE action='scout_candidate_reviewed' AND entity_type='scout_candidate' AND entity_id=? ORDER BY created_at DESC,id DESC LIMIT 1",
+  ).bind(candidate.id).first<{metadata_json:string}>();
+  let reviewEvidence:{verification_url?:unknown;review_note?:unknown;review_status?:unknown}|null=null;
+  try { reviewEvidence=review?JSON.parse(review.metadata_json) as {verification_url?:unknown;review_note?:unknown;review_status?:unknown}:null; }
+  catch { reviewEvidence=null; }
+  if(!reviewEvidence || reviewEvidence.review_status!=='verified' ||
+    typeof reviewEvidence.verification_url!=='string' ||
+    !normalizeCredentialFreeHttpsUrl(reviewEvidence.verification_url) ||
+    typeof reviewEvidence.review_note!=='string' || reviewEvidence.review_note.trim().length<12) {
+    return c.json({error:'SCOUT_INDEPENDENT_REVIEW_EVIDENCE_MISSING'},409);
+  }
+  const verificationUrl=normalizeCredentialFreeHttpsUrl(reviewEvidence.verification_url);
+  if(!verificationUrl || !candidate.name.trim() || candidate.name.trim().length>120) {
+    return c.json({error:'SCOUT_CANDIDATE_DATA_INVALID'},409);
+  }
+  const website=parseWebsite(candidate.website_url);
+  if(!website) return c.json({error:'SCOUT_CANDIDATE_WEBSITE_INVALID'},409);
+  const city='Karachi';
+  const normalizedName=candidate.name.trim().toLowerCase();
+  const duplicate=await c.env.DB.prepare(
+    "SELECT id,name FROM businesses WHERE (? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=? AND country_code='PK') LIMIT 1",
+  ).bind(website.domain,website.domain,normalizedName,city).first<{id:string;name:string}>();
+  if(duplicate) return c.json({
+    error:'SCOUT_IMPORT_DUPLICATE_REVIEW_REQUIRED',
+    existing_business_id:duplicate.id,
+    message:'A matching CRM business already exists. Review that record manually instead of creating a duplicate.',
+  },409);
+
+  const businessId=crypto.randomUUID();
+  const sourceId=crypto.randomUUID();
+  const eventId=crypto.randomUUID();
+  const auditId=crypto.randomUUID();
+  const industry=candidate.amenity==='restaurant'?'Restaurant':'Cafe';
+  const eventPayload=JSON.stringify({
+    source:'scout_openstreetmap_candidate',candidate_id:candidate.id,source_id:candidate.source_id,
+    provider_id:candidate.provider_id,osm_source_url:candidate.source_url,
+    independent_verification_url:verificationUrl,locality:candidate.suburb,
+    attribution:'© OpenStreetMap contributors — Open Database License (ODbL)',
+    contact_permission:'unknown',crm_imported_by_owner:true,
+  });
+  let writes;
+  try {
+    writes=await c.env.DB.batch([
+      c.env.DB.prepare(
+        "INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority) SELECT ?,?,?,?,?,?,?,'PK','new','low' WHERE EXISTS (SELECT 1 FROM scout_candidates WHERE id=? AND review_status='verified' AND imported_business_id IS NULL) AND NOT EXISTS (SELECT 1 FROM businesses WHERE (? IS NOT NULL AND domain=?) OR (normalized_name=? AND COALESCE(city,'')=? AND country_code='PK'))",
+      ).bind(
+        businessId,candidate.name.trim(),normalizedName,website.domain,website.url,industry,city,
+        candidate.id,website.domain,website.domain,normalizedName,city,
+      ),
+      c.env.DB.prepare(
+        'UPDATE scout_candidates SET imported_business_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND review_status=? AND imported_business_id IS NULL AND EXISTS (SELECT 1 FROM businesses WHERE id=?)',
+      ).bind(businessId,candidate.id,'verified',businessId),
+      c.env.DB.prepare(
+        "INSERT INTO sources(id,business_id,source_url,source_name,collection_method,evidence_summary,status) SELECT ?,?,?,?,?,?,'verified' WHERE EXISTS (SELECT 1 FROM scout_candidates WHERE id=? AND imported_business_id=?)",
+      ).bind(
+        sourceId,businessId,verificationUrl,'Owner-reviewed independent business source',
+        'scout_candidate_owner_review',String(reviewEvidence.review_note).trim().slice(0,500),
+        candidate.id,businessId,
+      ),
+      c.env.DB.prepare(
+        "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'scout_candidate_imported',? WHERE EXISTS (SELECT 1 FROM scout_candidates WHERE id=? AND imported_business_id=?)",
+      ).bind(eventId,businessId,actor.id,eventPayload,candidate.id,businessId),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_candidate_imported','business',?,? WHERE EXISTS (SELECT 1 FROM scout_candidates WHERE id=? AND imported_business_id=?)",
+      ).bind(auditId,actor.id,businessId,JSON.stringify({
+        candidate_id:candidate.id,source_id:candidate.source_id,provider_id:candidate.provider_id,
+        independent_verification_url:verificationUrl,contacts_created:0,contact_permissions_created:0,
+        proposals_created:0,outbound_messages:0,
+      }),candidate.id,businessId),
+    ]);
+  } catch {
+    return c.json({error:'SCOUT_CANDIDATE_IMPORT_WRITE_FAILED'},500);
+  }
+  if((writes[0]?.meta?.changes??0)===0 || (writes[1]?.meta?.changes??0)===0) {
+    return c.json({error:'SCOUT_CANDIDATE_IMPORT_CONFLICT'},409);
+  }
+  return c.json({
+    success:true,business_id:businessId,
+    business:{name:candidate.name,industry,city,website_url:website.url},
+    note:'Owner-reviewed business added to CRM. No contact, contact permission, score, task, proposal or outbound message was created.',
+  },201);
+});
+
 api.get('/proposals', async (c) => {
   if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const result = await c.env.DB.prepare(

@@ -4725,4 +4725,117 @@ describe('Worker HTTP Access and sale routes', () => {
     ).first()).toEqual({value_json:'true'});
   });
 
+
+  it('requires independent Owner evidence to review SCOUT candidates and imports only a business record', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,source_type,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES('source-osm-review','OSM review fixture','https://overpass.private.coffee/api/interpreter','open_dataset','documented_api','approved',1,1,10)",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-review','source-osm-review','osm_overpass_private_coffee_v1','node/991','node','Harbour Cafe','cafe','Clifton','https://harbour-cafe.example.test',24.86,67.01,'https://www.openstreetmap.org/node/991','https://www.openstreetmap.org/copyright','2026-12-22T10:00:00.000Z','2026-12-22T10:00:00.000Z','unverified')",
+      ),
+    ]);
+
+    const before=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{businesses:number;contacts:number;permissions:number;tasks:number;messages:number}>();
+
+    const operatorReview=await apiRequest('/agents/scout/candidates/candidate-review/review',{
+      method:'POST',token:await accessToken('operator-http@test.invalid'),
+      body:{review_status:'verified',review_note:'Checked independently',verification_url:'https://harbour-cafe.example.test/about'},
+    });
+    expect(operatorReview.status).toBe(403);
+    expect(await operatorReview.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const missingEvidence=await apiRequest('/agents/scout/candidates/candidate-review/review',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),
+      body:{review_status:'verified',review_note:'Checked independently'},
+    });
+    expect(missingEvidence.status).toBe(400);
+    expect(await missingEvidence.json()).toMatchObject({error:'SCOUT_INDEPENDENT_EVIDENCE_REQUIRED'});
+
+    const providerOnlyEvidence=await apiRequest('/agents/scout/candidates/candidate-review/review',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),
+      body:{review_status:'verified',review_note:'Checked provider record only',verification_url:'https://www.openstreetmap.org/node/991'},
+    });
+    expect(providerOnlyEvidence.status).toBe(400);
+    expect(await providerOnlyEvidence.json()).toMatchObject({error:'SCOUT_EVIDENCE_MUST_BE_INDEPENDENT'});
+
+    const verified=await apiRequest('/agents/scout/candidates/candidate-review/review',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),
+      body:{
+        review_status:'verified',
+        review_note:'Independently confirmed the cafe name and Clifton location on its official business page.',
+        verification_url:'https://harbour-cafe.example.test/about',
+      },
+    });
+    expect(verified.status).toBe(200);
+    expect(await verified.json()).toMatchObject({success:true,review_status:'verified'});
+
+    const repeatedReview=await apiRequest('/agents/scout/candidates/candidate-review/review',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),
+      body:{
+        review_status:'verified',
+        review_note:'Independently confirmed the cafe name and Clifton location on its official business page.',
+        verification_url:'https://harbour-cafe.example.test/about',
+      },
+    });
+    expect(repeatedReview.status).toBe(409);
+    expect(await repeatedReview.json()).toMatchObject({error:'SCOUT_CANDIDATE_ALREADY_REVIEWED'});
+
+    const operatorImport=await apiRequest('/agents/scout/candidates/candidate-review/import',{
+      method:'POST',token:await accessToken('operator-http@test.invalid'),body:{},
+    });
+    expect(operatorImport.status).toBe(403);
+
+    const imported=await apiRequest('/agents/scout/candidates/candidate-review/import',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    });
+    expect(imported.status).toBe(201);
+    const importedBody=await imported.json() as {business_id:string;business:{name:string;industry:string;city:string;website_url:string|null}};
+    expect(importedBody.business).toEqual({
+      name:'Harbour Cafe',industry:'Cafe',city:'Karachi',website_url:'https://harbour-cafe.example.test',
+    });
+    const candidate=await testDatabase.prepare(
+      'SELECT review_status,reviewed_by_member_id,imported_business_id FROM scout_candidates WHERE id=?',
+    ).bind('candidate-review').first();
+    expect(candidate).toMatchObject({
+      review_status:'verified',reviewed_by_member_id:'owner-http',imported_business_id:importedBody.business_id,
+    });
+
+    const crmBusiness=await testDatabase.prepare(
+      'SELECT name,industry,city,country_code,pipeline_stage,priority FROM businesses WHERE id=?',
+    ).bind(importedBody.business_id).first();
+    expect(crmBusiness).toEqual({
+      name:'Harbour Cafe',industry:'Cafe',city:'Karachi',country_code:'PK',pipeline_stage:'new',priority:'low',
+    });
+    expect(await testDatabase.prepare(
+      'SELECT source_url,status FROM sources WHERE business_id=?',
+    ).bind(importedBody.business_id).first()).toEqual({
+      source_url:'https://harbour-cafe.example.test/about',status:'verified',
+    });
+
+    const repeatedImport=await apiRequest('/agents/scout/candidates/candidate-review/import',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    });
+    expect(repeatedImport.status).toBe(409);
+    expect(await repeatedImport.json()).toMatchObject({error:'SCOUT_CANDIDATE_ALREADY_IMPORTED'});
+
+    const after=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{businesses:number;contacts:number;permissions:number;tasks:number;messages:number}>();
+    expect(after).toEqual({
+      businesses:before!.businesses+1,contacts:before!.contacts,
+      permissions:before!.permissions,tasks:before!.tasks,messages:before!.messages,
+    });
+  });
+
 });
