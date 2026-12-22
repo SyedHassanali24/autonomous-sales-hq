@@ -141,5 +141,17 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
       new Response('x'.repeat(100),{status:200,headers:{'content-type':'application/json','content-length':'1000001'}}),
     ))).rejects.toThrow('SCOUT_PROVIDER_RESPONSE_TOO_LARGE');
+
+    let cancelled=false;
+    const oversizedStream=new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('x'.repeat(1_000_001)));
+      },
+      cancel() { cancelled=true; },
+    });
+    await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(oversizedStream,{status:200,headers:{'content-type':'application/json'}}),
+    ))).rejects.toThrow('SCOUT_PROVIDER_RESPONSE_TOO_LARGE');
+    expect(cancelled).toBe(true);
   });
 });
