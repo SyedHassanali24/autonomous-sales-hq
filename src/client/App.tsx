@@ -26,7 +26,7 @@ type BusinessDeletionPreview = {
 };
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
-type LensWebsiteInspection = { fetched_at:string; requested_url:string; final_url:string; http_status:number; title:string|null; description:string|null; canonical_url:string|null; headings:string[]; has_mobile_viewport:boolean; has_structured_data:boolean; has_open_graph:{title:boolean;description:boolean;image:boolean}; h1_count:number; image_count:number; images_without_alt:number; has_contact_link:boolean; has_whatsapp_link:boolean; social_platforms:string[]; noindex:boolean; page_bytes:number; warnings:string[]; observations:string[] };
+type LensWebsiteInspection = { fetched_at:string; requested_url:string; final_url:string; http_status:number; title:string|null; description:string|null; canonical_url:string|null; headings:string[]; has_mobile_viewport:boolean; has_structured_data:boolean; has_open_graph?:{title:boolean;description:boolean;image:boolean}; h1_count?:number; image_count?:number; images_without_alt?:number; has_contact_link:boolean; has_whatsapp_link:boolean; social_platforms:string[]; noindex:boolean; page_bytes:number; warnings:string[]; observations?:string[] };
 type LensReviewBrief = { kind:'internal_lens_review_brief'; generated_at:string; business_name:string; source_id:string; source_url:string; inspected_at:string; page_title:string|null; findings:{code:string;observation:string;validation_question:string;discussion_area:string}[]; review_questions:string[]; safeguards:string[]; no_customer_message_created:true; no_score_or_priority_changed:true };
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; latest_lens_inspection_json?:string|null; latest_lens_review_brief_json?:string|null };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
@@ -124,8 +124,13 @@ async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
 function parseLensInspection(raw:string|null|undefined):LensWebsiteInspection|null {
   if(!raw) return null;
   try {
-    const value=JSON.parse(raw) as {inspection?:LensWebsiteInspection};
-    return value?.inspection && typeof value.inspection.title!=='undefined' ? value.inspection : null;
+    const value=JSON.parse(raw) as {inspection?:Partial<LensWebsiteInspection>};
+    const report=value?.inspection;
+    if(!report || typeof report.title==='undefined' || typeof report.fetched_at!=='string' ||
+      typeof report.has_mobile_viewport!=='boolean' || typeof report.has_structured_data!=='boolean' ||
+      typeof report.has_contact_link!=='boolean' || typeof report.has_whatsapp_link!=='boolean' ||
+      !Array.isArray(report.headings) || !Array.isArray(report.social_platforms)) return null;
+    return report as LensWebsiteInspection;
   } catch { return null; }
 }
 function parseLensReviewBrief(raw:string|null|undefined):LensReviewBrief|null {
@@ -141,8 +146,8 @@ function lensEvidenceSummary(report:LensWebsiteInspection):string {
     report.description?('Meta description: '+report.description):'',
     ...report.headings.slice(0,4).map((heading)=>'Heading: '+heading),
     'Mobile viewport: '+(report.has_mobile_viewport?'present':'not found'),
-    'Open Graph tags: '+Object.values(report.has_open_graph).filter(Boolean).length+'/3 present',
-    'Images without alt text: '+report.images_without_alt+'/'+report.image_count,
+    'Open Graph tags: '+(report.has_open_graph?Object.values(report.has_open_graph).filter(Boolean).length+'/3 present':'not measured in this saved snapshot'),
+    'Images without alt text: '+(report.images_without_alt!==undefined&&report.image_count!==undefined?report.images_without_alt+'/'+report.image_count:'not measured in this saved snapshot'),
     'H1 headings: '+report.h1_count,
     'Structured data: '+(report.has_structured_data?'present':'not found'),
     'Contact link: '+(report.has_contact_link?'present':'not found'),
@@ -1592,11 +1597,11 @@ export default function App() {
                 <span><b>Description:</b> {inspection.description||'Not found'}</span>
                 {inspection.headings.length>0&&<span><b>Headings:</b> {inspection.headings.join(' · ')}</span>}
                 <span>Mobile viewport: {inspection.has_mobile_viewport?'present':'not found'} · Structured data: {inspection.has_structured_data?'present':'not found'} · Contact link: {inspection.has_contact_link?'present':'not found'} · WhatsApp: {inspection.has_whatsapp_link?'present':'not found'}</span>
-                <span>Open Graph: {Object.values(inspection.has_open_graph).filter(Boolean).length}/3 tags · H1 headings: {inspection.h1_count}</span>
-                <span>Images: {inspection.image_count} total · {inspection.images_without_alt} missing alt text</span>
+                {inspection.has_open_graph?<span>Open Graph: {Object.values(inspection.has_open_graph).filter(Boolean).length}/3 tags · H1 headings: {inspection.h1_count??'not measured'}</span>:<span>Open Graph and H1 counts: not measured in this older snapshot; inspect again for the expanded checklist.</span>}
+                {inspection.image_count!==undefined&&inspection.images_without_alt!==undefined?<span>Images: {inspection.image_count} total · {inspection.images_without_alt} missing alt text</span>:<span>Image alt-text metrics: not measured in this older snapshot.</span>}
                 {inspection.social_platforms.length>0&&<span>Social links: {inspection.social_platforms.join(', ')}</span>}
                 {inspection.canonical_url&&<a href={inspection.canonical_url} target="_blank" rel="noreferrer">Canonical URL</a>}
-                {inspection.observations.length>0&&<div className="form-hint"><b>Website observations to review</b><ul>{inspection.observations.map((item,index)=><li key={index}>{item}</li>)}</ul><small>These are page-level checks, not a search ranking or guaranteed sales assessment.</small></div>}
+                {(inspection.observations||[]).length>0&&<div className="form-hint"><b>Website observations to review</b><ul>{(inspection.observations||[]).map((item,index)=><li key={index}>{item}</li>)}</ul><small>These are page-level checks, not a search ranking or guaranteed sales assessment.</small></div>}
                 {member?.role==='owner'&&<button type="button" className="secondary-button" disabled={loading} onClick={()=>void generateLensReviewBrief(s.id)}>Generate internal service-review brief</button>}
                 {(()=>{const brief=lensReviewBriefs[s.id]||parseLensReviewBrief(s.latest_lens_review_brief_json);return brief?<div className="detail-section">
                   <b>Internal service-review brief · {brief.findings.length} findings</b>
