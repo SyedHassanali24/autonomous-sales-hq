@@ -10,6 +10,8 @@ const makeSource=(overrides:Partial<ScoutSourceRecord> = {}):ScoutSourceRecord=>
   access_method:'documented_api',
   status:'approved',
   automation_allowed:1,
+  adapter_id:null,
+  adapter_enabled:0,
   rate_limit_per_minute:2,
   daily_limit:40,
   review_notes:'Owner reviewed terms and permitted dataset use.',
@@ -21,8 +23,18 @@ const makeSource=(overrides:Partial<ScoutSourceRecord> = {}):ScoutSourceRecord=>
 describe('SCOUT read-only source readiness',()=>{
   it('marks only fully reviewed documented APIs as automation-ready',()=>{
     const report=buildScoutSourceReadiness([makeSource()],'2026-12-16T10:00:00.000Z');
-    expect(report).toMatchObject({agent:'SCOUT',mode:'read_only',total_sources:1,approved_automation_ready:1,approved_manual_only:0,under_review:0,blocked:0});
+    expect(report).toMatchObject({agent:'SCOUT',mode:'read_only',total_sources:1,approved_automation_ready:1,adapters_enabled:0,approved_manual_only:0,under_review:0,blocked:0});
     expect(report.items[0]).toMatchObject({state:'approved_automation_ready',base_url_recorded:true,terms_recorded:true,owner_review_recorded:true,automation_allowed:true,rate_limit_per_minute:2,daily_limit:40});
+  });
+
+  it('reports source automation approval separately from the explicit adapter toggle',()=>{
+    const enabled=buildScoutSourceReadiness([
+      makeSource({adapter_id:'osm_overpass_private_coffee_v1',adapter_enabled:1}),
+      makeSource({id:'source-disabled',adapter_id:'osm_overpass_private_coffee_v1',adapter_enabled:0}),
+    ],'2026-12-16T10:00:00.000Z');
+    expect(enabled.adapters_enabled).toBe(1);
+    expect(enabled.items.map(item=>item.adapter_status)).toEqual(['enabled','disabled']);
+    expect(enabled.notes.join(' ')).toContain('Source approval does not enable an adapter');
   });
 
   it('keeps an approved manual-only source out of automation',()=>{
