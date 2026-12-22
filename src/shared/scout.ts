@@ -9,6 +9,8 @@ export type ScoutSourceRecord = {
   access_method: string;
   status: 'under_review' | 'approved' | 'blocked' | string;
   automation_allowed: number;
+  adapter_id: string | null;
+  adapter_enabled: number;
   rate_limit_per_minute: number;
   daily_limit: number;
   review_notes: string | null;
@@ -47,6 +49,9 @@ export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedA
       // Expose effective readiness, not just the persisted owner toggle.
       automation_allowed:automationReady,
       automation_configured:source.automation_allowed===1,
+      adapter_id:source.adapter_id,
+      adapter_enabled:source.adapter_enabled===1 && !!source.adapter_id,
+      adapter_status:source.adapter_enabled===1 && source.adapter_id ? 'enabled' as const : source.adapter_id ? 'disabled' as const : 'not_configured' as const,
       rate_limit_per_minute:source.rate_limit_per_minute,
       daily_limit:source.daily_limit,
     };
@@ -57,6 +62,7 @@ export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedA
     generated_at:generatedAt,
     total_sources:items.length,
     approved_automation_ready:items.filter(item=>item.state==='approved_automation_ready').length,
+    adapters_enabled:items.filter(item=>item.adapter_enabled).length,
     approved_manual_only:items.filter(item=>item.state==='approved_manual_only').length,
     under_review:items.filter(item=>item.state==='under_review').length,
     blocked:items.filter(item=>item.state==='blocked').length,
@@ -64,6 +70,7 @@ export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedA
     notes:[
       'This task reads only the saved source registry; it does not fetch source websites or APIs.',
       'Automated discovery requires a credential-free HTTPS base URL and terms URL, a documented API, explicit owner approval, quotas and a review record.',
+      'Source approval does not enable an adapter; a separate Owner adapter toggle and the global/role run gates are required.',
       'No lead is discovered or added; no customer is contacted.',
     ],
   };
