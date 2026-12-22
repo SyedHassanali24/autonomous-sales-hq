@@ -2105,9 +2105,9 @@ api.post('/agents/scout/candidates/:id/review', async (c) => {
     }
     verificationUrl=normalizeCredentialFreeHttpsUrl(body.verification_url);
     if(!verificationUrl) return c.json({error:'SCOUT_EVIDENCE_URL_MUST_BE_HTTPS'},400);
-    const evidenceHost=new URL(verificationUrl).hostname.toLowerCase();
+    const evidenceHost=new URL(verificationUrl).hostname.toLowerCase().replace(/\\.$/,'');
     if(evidenceHost==='openstreetmap.org' || evidenceHost.endsWith('.openstreetmap.org') ||
-      evidenceHost==='overpass.private.coffee') {
+      evidenceHost==='overpass.private.coffee' || evidenceHost.endsWith('.overpass.private.coffee')) {
       return c.json({error:'SCOUT_EVIDENCE_MUST_BE_INDEPENDENT'},400);
     }
   }

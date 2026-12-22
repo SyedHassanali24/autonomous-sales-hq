@@ -4765,6 +4765,22 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(providerOnlyEvidence.status).toBe(400);
     expect(await providerOnlyEvidence.json()).toMatchObject({error:'SCOUT_EVIDENCE_MUST_BE_INDEPENDENT'});
 
+    for (const providerUrl of [
+      'https://docs.overpass.private.coffee/terms',
+      'https://docs.openstreetmap.org./about',
+    ]) {
+      const providerSubdomainEvidence=await apiRequest('/agents/scout/candidates/candidate-review/review',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),
+        body:{
+          review_status:'verified',
+          review_note:'This must not satisfy independent verification from a separate source.',
+          verification_url:providerUrl,
+        },
+      });
+      expect(providerSubdomainEvidence.status).toBe(400);
+      expect(await providerSubdomainEvidence.json()).toMatchObject({error:'SCOUT_EVIDENCE_MUST_BE_INDEPENDENT'});
+    }
+
     const verified=await apiRequest('/agents/scout/candidates/candidate-review/review',{
       method:'POST',token:await accessToken('owner-http@test.invalid'),
       body:{
