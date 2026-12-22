@@ -15,6 +15,13 @@ import { buildBeaconReport } from '../shared/beacon';
 import { buildSignalReview } from '../shared/signalReview';
 import { buildStudioReadinessDigest, type StudioProposalRequest, type StudioActivePackage } from '../shared/studio';
 import { buildScoutSourceReadiness, type ScoutSourceRecord } from '../shared/scout';
+import {
+  fetchScoutOverpassCandidates,
+  isScoutOverpassSource,
+  SCOUT_OSM_ATTRIBUTION_URL,
+  SCOUT_OVERPASS_ADAPTER_ID,
+  type ScoutOverpassSource,
+} from '../shared/scoutOverpass';
 import { buildLensEvidenceDigest, type LensSourceRecord } from '../shared/lensDigest';
 import { buildCloserSummary, type CloserDiscovery } from '../shared/closer';
 import { buildPulseReport, type PulseFollowUpRecord } from '../shared/pulse';
@@ -1769,7 +1776,7 @@ api.post('/compliance/privacy/deletion-preview', async (c) => {
 api.get('/compliance/sources', async (c) => {
   if (!permits(c.get('member'), ['owner','admin'])) return c.json({ error: 'FORBIDDEN' }, 403);
   const result = await c.env.DB.prepare(
-    'SELECT id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes,created_at,updated_at FROM source_registry ORDER BY created_at DESC',
+    'SELECT id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes,created_at,updated_at FROM source_registry ORDER BY created_at DESC',
   ).all();
   const sources = (result.results || []).map((source) => {
     const safeBaseUrl = normalizeCredentialFreeHttpsUrl(source.base_url);
@@ -1864,14 +1871,178 @@ api.patch('/compliance/sources/:id', async (c) => {
   const notes=review.reviewNotes.slice(0,2000);
   const reviewWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      'UPDATE source_registry SET status=?,automation_allowed=?,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?',
-    ).bind(status,automationAllowed?1:0,actor.id,notes,id,current.updated_at ?? null),
+      'UPDATE source_registry SET status=?,automation_allowed=?,adapter_enabled=CASE WHEN ?='approved' AND ?=1 THEN adapter_enabled ELSE 0 END,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?',
+    ).bind(status,automationAllowed?1:0,status,automationAllowed?1:0,actor.id,notes,id,current.updated_at ?? null),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),actor.id,'source_registry_reviewed','source_registry',id,JSON.stringify({status,automation_allowed:automationAllowed})),
   ]);
   if ((reviewWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SOURCE_REVIEW_CONFLICT'},409);
   return c.json({success:true,status,automation_allowed:automationAllowed});
+});
+
+api.patch('/compliance/sources/:id/scout-adapter', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const id=c.req.param('id');
+  const body=await readJsonObject(c.req.raw);
+  if(!body || typeof body.enabled!=='boolean') return c.json({error:'INVALID_ADAPTER_STATE'},400);
+  const current=await c.env.DB.prepare('SELECT * FROM source_registry WHERE id=?').bind(id)
+    .first<Record<string,unknown>>();
+  if(!current) return c.json({error:'SOURCE_NOT_FOUND'},404);
+
+  const source={
+    id:String(current.id),name:String(current.name),base_url:String(current.base_url),
+    terms_url:typeof current.terms_url==='string'?current.terms_url:null,
+    source_type:String(current.source_type),access_method:String(current.access_method),
+    status:String(current.status),automation_allowed:Number(current.automation_allowed),
+    adapter_id:SCOUT_OVERPASS_ADAPTER_ID,adapter_enabled:1,
+    rate_limit_per_minute:Number(current.rate_limit_per_minute),daily_limit:Number(current.daily_limit),
+    approved_by_member_id:typeof current.approved_by_member_id==='string'?current.approved_by_member_id:null,
+    reviewed_at:typeof current.reviewed_at==='string'?current.reviewed_at:null,
+    review_notes:typeof current.review_notes==='string'?current.review_notes:null,
+  } satisfies ScoutOverpassSource;
+
+  if(body.enabled && !isScoutOverpassSource(source)) {
+    return c.json({
+      error:'SCOUT_SOURCE_APPROVAL_REQUIRED',
+      message:'Only the exact Private.coffee Overpass endpoint with Owner-approved documented API terms and automation may enable this adapter.',
+    },409);
+  }
+
+  const adapterId=body.enabled?SCOUT_OVERPASS_ADAPTER_ID:(current.adapter_id||null);
+  const enabled=body.enabled?1:0;
+  const writes=await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE source_registry SET adapter_id=?,adapter_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?',
+    ).bind(adapterId,enabled,id,current.updated_at??null),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_adapter_toggled','source_registry',?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,id,JSON.stringify({adapter_id:adapterId,enabled:body.enabled})),
+  ]);
+  if((writes[0]?.meta?.changes??0)===0) return c.json({error:'SCOUT_ADAPTER_UPDATE_CONFLICT'},409);
+  return c.json({success:true,adapter_id:adapterId,adapter_enabled:body.enabled});
+});
+
+api.get('/agents/scout/candidates', async (c) => {
+  if(!permits(c.get('member'),['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
+  const rawLimit=Number(c.req.query('limit')||50);
+  const limit=Number.isInteger(rawLimit)?Math.min(100,Math.max(1,rawLimit)):50;
+  const result=await c.env.DB.prepare(
+    'SELECT id,source_id,adapter_id,provider_id,provider_type,name,amenity,cuisine,street,suburb,postcode,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status,imported_business_id FROM scout_candidates ORDER BY last_seen_at DESC,id ASC LIMIT ?',
+  ).bind(limit).all();
+  return c.json({
+    candidates:result.results||[],
+    notes:['All SCOUT results remain unverified until Owner review.','OSM data attribution is required: © OpenStreetMap contributors; Open Database License (ODbL).'],
+  });
+});
+
+api.get('/agents/scout/runs', async (c) => {
+  if(!permits(c.get('member'),['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
+  const result=await c.env.DB.prepare(
+    'SELECT id,source_id,adapter_id,requested_at,finished_at,status,http_status,response_bytes,candidate_count,rejected_count,error_code FROM scout_adapter_runs ORDER BY requested_at DESC LIMIT 20',
+  ).all();
+  return c.json({runs:result.results||[]});
+});
+
+api.post('/agents/scout/sources/:id/run', async (c) => {
+  const actor=c.get('member');
+  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  const globalPause=await settingValue(c.env.DB,'agents_globally_paused');
+  if(globalPause!==false) return c.json({error:'SCHEDULER_GLOBALLY_PAUSED'},409);
+
+  const agent=await c.env.DB.prepare(
+    "SELECT id,enabled,status FROM agents WHERE role='lead_discovery' LIMIT 1",
+  ).first<{id:string;enabled:number;status:string}>();
+  if(!agent || agent.enabled!==1 || agent.status!=='dry_run') {
+    return c.json({error:'SCOUT_AGENT_NOT_ENABLED',message:'The Owner must separately enable the lead-discovery role in assisted/dry-run mode.'},409);
+  }
+
+  const sourceRow=await c.env.DB.prepare(
+    'SELECT id,name,base_url,terms_url,source_type,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes FROM source_registry WHERE id=?',
+  ).bind(c.req.param('id')).first<ScoutOverpassSource>();
+  if(!sourceRow || !isScoutOverpassSource(sourceRow)) {
+    return c.json({error:'SCOUT_SOURCE_NOT_READY',message:'The source must be Owner-approved, automation-enabled and explicitly adapter-enabled.'},409);
+  }
+
+  const now=new Date();
+  const nowIso=now.toISOString();
+  const minuteAgo=new Date(now.getTime()-60_000).toISOString();
+  const dayStart=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())).toISOString();
+  const usage=await c.env.DB.prepare(
+    'SELECT SUM(CASE WHEN requested_at>=? THEN 1 ELSE 0 END) AS minute_count,SUM(CASE WHEN requested_at>=? THEN 1 ELSE 0 END) AS day_count FROM scout_adapter_runs WHERE source_id=?',
+  ).bind(minuteAgo,dayStart,sourceRow.id).first<{minute_count:number|null;day_count:number|null}>();
+  const minuteLimit=Math.min(1,sourceRow.rate_limit_per_minute);
+  const dailyLimit=Math.min(10,sourceRow.daily_limit);
+  if((usage?.minute_count||0)>=minuteLimit) return c.json({error:'SCOUT_MINUTE_QUOTA_EXHAUSTED',retry_after_seconds:60},429);
+  if((usage?.day_count||0)>=dailyLimit) return c.json({error:'SCOUT_DAILY_QUOTA_EXHAUSTED'},429);
+
+  const runId=crypto.randomUUID();
+  const started=await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO scout_adapter_runs(id,source_id,adapter_id,started_by_member_id,requested_at,status) VALUES(?,?,?,?,?,'running')",
+    ).bind(runId,sourceRow.id,SCOUT_OVERPASS_ADAPTER_ID,actor.id,nowIso),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_adapter_run_started','scout_adapter_run',?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,runId,JSON.stringify({source_id:sourceRow.id,adapter_id:SCOUT_OVERPASS_ADAPTER_ID})),
+  ]);
+  if((started[0]?.meta?.changes??0)===0) return c.json({error:'SCOUT_RUN_AUDIT_WRITE_FAILED'},500);
+
+  try {
+    // Recheck the kill switch immediately before the sole fixed-origin request.
+    if((await settingValue(c.env.DB,'agents_globally_paused'))!==false) {
+      await c.env.DB.prepare(
+        "UPDATE scout_adapter_runs SET status='cancelled',finished_at=?,error_code='GLOBAL_PAUSE' WHERE id=? AND status='running'",
+      ).bind(new Date().toISOString(),runId).run();
+      return c.json({error:'SCHEDULER_GLOBALLY_PAUSED'},409);
+    }
+
+    const fetched=await fetchScoutOverpassCandidates(fetch);
+    const finishedAt=new Date().toISOString();
+    const statements:D1PreparedStatement[]=[];
+    for(const candidate of fetched.candidates) {
+      statements.push(c.env.DB.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,cuisine,street,suburb,postcode,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'unverified') ON CONFLICT(source_id,provider_id) DO UPDATE SET last_seen_at=excluded.last_seen_at,updated_at=CURRENT_TIMESTAMP",
+      ).bind(
+        crypto.randomUUID(),sourceRow.id,SCOUT_OVERPASS_ADAPTER_ID,candidate.provider_id,candidate.provider_type,
+        candidate.name,candidate.amenity,candidate.cuisine,candidate.street,candidate.suburb,candidate.postcode,
+        candidate.website_url,candidate.latitude,candidate.longitude,candidate.source_url,
+        SCOUT_OSM_ATTRIBUTION_URL,finishedAt,finishedAt,
+      ));
+    }
+    statements.push(c.env.DB.prepare(
+      "UPDATE scout_adapter_runs SET status='succeeded',finished_at=?,http_status=200,response_bytes=?,candidate_count=?,rejected_count=? WHERE id=? AND status='running'",
+    ).bind(finishedAt,fetched.response_bytes,fetched.candidates.length,fetched.rejected_count,runId));
+    statements.push(c.env.DB.prepare(
+      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,'scout_adapter_run_succeeded','scout_adapter_run',?,?)",
+    ).bind(crypto.randomUUID(),actor.id,runId,JSON.stringify({
+      source_id:sourceRow.id,candidate_count:fetched.candidates.length,rejected_count:fetched.rejected_count,
+      response_bytes:fetched.response_bytes,request_count:1,crm_businesses_created:0,contacts_created:0,
+      contact_permissions_created:0,outbound_messages:0,
+    })));
+    await c.env.DB.batch(statements);
+    return c.json({
+      run_id:runId,status:'succeeded',candidate_count:fetched.candidates.length,
+      rejected_count:fetched.rejected_count,candidates:fetched.candidates,
+      attribution:'© OpenStreetMap contributors — Open Database License (ODbL)',
+      attribution_url:SCOUT_OSM_ATTRIBUTION_URL,
+      message:'Unverified research candidates stored separately. No CRM business, contact, permission, task or outbound message was created.',
+    },201);
+  } catch(error) {
+    const known=['SCOUT_PROVIDER_RATE_LIMITED','SCOUT_PROVIDER_HTTP_ERROR','SCOUT_PROVIDER_CONTENT_TYPE_INVALID',
+      'SCOUT_PROVIDER_RESPONSE_TOO_LARGE','SCOUT_PROVIDER_JSON_INVALID','SCOUT_PROVIDER_SCHEMA_INVALID',
+      'SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED'];
+    const errorCode=error instanceof Error && known.includes(error.message)?error.message:'SCOUT_PROVIDER_UNAVAILABLE';
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "UPDATE scout_adapter_runs SET status='failed',finished_at=?,error_code=? WHERE id=? AND status='running'",
+      ).bind(new Date().toISOString(),errorCode,runId),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) VALUES(?,?,'scout_adapter_run_failed','scout_adapter_run',?,?)",
+      ).bind(crypto.randomUUID(),actor.id,runId,JSON.stringify({source_id:sourceRow.id,error_code:errorCode,request_count:1})),
+    ]);
+    return c.json({error:errorCode,run_id:runId},502);
+  }
 });
 
 
