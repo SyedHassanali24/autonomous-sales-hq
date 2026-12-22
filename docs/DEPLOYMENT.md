@@ -2,15 +2,18 @@
 
 > **Current verified release state — 22 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is open, Draft, unmerged and mergeable. Current exact PR head: `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` (129 changed files); exact-head CI #1119 passed all quality steps ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50990569858)).
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is open, Draft, unmerged and mergeable. Current exact PR head: `5939fd4f09482aeaf9263187f81ee2472f63637b` (129 changed files); exact-head CI #1120 passed all quality steps ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50991471885)).
 > - Application-code commit `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed exact-head CI #1116: **76/76 test files, 529/529 tests**, zero high/critical dependency vulnerabilities, Worker/TypeScript type generation, Cloudflare build and D1 integration tests all passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976)).
-> - Latest PR #30 exact-head CI #1119 for `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` passed dependency audit, TypeScript/Worker type generation, Cloudflare build and D1 integration/unit tests. This is the current release-candidate CI result; it does not prove deployment or commercial readiness ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50990569858)).
+> - Latest PR #30 exact-head CI #1120 for `5939fd4f09482aeaf9263187f81ee2472f63637b` passed dependency audit, TypeScript/Worker type generation, Cloudflare build and unit/D1 integration tests. The exact-head run validates the current documentation/release state on top of the already-tested application code; it does not prove deployment or commercial readiness ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50991471885)).
 > - Both `.github/workflows/preview-harbour-table.yml` and `.github/workflows/deploy.yml` are present on `main`. They are manual-only and owner-gated. Production deploy has no routine `push` trigger.
 > - The active Production Worker is an earlier deployment (deployment `9cf5ba98-bd66-440f-baac-c872312cddbf`, version `b35eb0f9-bf8f-4d49-8292-704e770ee878`, 100% traffic). It is **not** the PR #30 integrated candidate.
 > - Production D1 has migrations 0001–0009 and does not have `proposals.tax_evidence_ref`. Preview D1 has migrations 0001–0010; migration 0010 checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`, and `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. Preview 0010 is already applied; do not reapply it.
 > - The existing `harbour-table-demo` Preview's latest known deployment is #5, source `44565cac56fd22c2099d9d579de54b7ee0fc1977`. It is an older demo and is **not** integrated PR #30 QA.
 > - Integrated Preview dispatch #7 (18 December) stopped at the read-only D1 preflight with HTTP 403. The secret was non-empty, but the token was not authorized for the D1 Query request. Before another dispatch, verify that the GitHub Actions secret `CLOUDFLARE_API_TOKEN` contains a currently valid token with Account-level **D1 Read** and the required Workers deploy permission (**Workers Scripts Edit** or **Workers Editor**). The previously configured token was recorded with a 22 December 2026 expiry; its current validity must be checked by the owner.
 > - Production read-only audit on 22 December found five businesses, five contacts, zero permission records, zero discoveries, conversations, proposals or deals; all ten agents are paused, zero are enabled, zero task rows exist, global pauses are true and automation mode is assisted.
+> - A live read-only Preview D1 snapshot on 22 December confirmed migrations `0001`–`0010`, ten seeded roles, zero non-paused enabled agents, `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"` and zero task rows (`rowsWritten=0`). This verifies Preview D1 only; it does not mean the PR #30 Worker is deployed there.
+> - The Cloudflare live Worker architecture read on 22 December confirmed Production remains on deployment `9cf5ba98-bd66-440f-baac-c872312cddbf` / version `b35eb0f9-bf8f-4d49-8292-704e770ee878` at 100% traffic; this is not the PR #30 candidate.
+> - The connected Cloudflare OAuth session cannot read the API-token inventory (`GET /user/tokens` returned 403 because no API Tokens Read OAuth scope is available). This does not inspect or validate the GitHub Actions secret; the owner must check `CLOUDFLARE_API_TOKEN` in GitHub Settings.
 > - No integrated Preview deployment, authenticated browser QA, Production schema migration, Production release, agent activation or customer outreach is established by these checks.
 
 ## Environment identities
@@ -19,7 +22,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | D1 schema is 0001–0010. Existing Worker deployment #5 is stale demo code, not PR #30. |
-| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Exact PR head `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` passed CI #1119. Application code baseline `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI #1116. Not deployed to Preview. |
+| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Exact PR head `5939fd4f09482aeaf9263187f81ee2472f63637b` passed CI #1120. Application code baseline `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI #1116. Not deployed to Preview. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
