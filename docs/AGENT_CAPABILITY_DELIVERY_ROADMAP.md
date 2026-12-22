@@ -24,8 +24,8 @@ This dated snapshot supersedes older status statements in this roadmap where the
 
 ### Code and release verification
 - PR #30 remains open, Draft and unmerged; consult the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for its current head SHA and mergeability.
-- The immediately preceding candidate commit `79fa3ff749c3fd09d3c0fb30131dbd4df754c0df` passed exact-head CI #1061: **72/72 test files and 506/506 tests passed**, dependency audit found **0 vulnerabilities**, and Worker TypeScript/type generation/build passed. [CI #1061](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969015535).
-- Later commits refreshed documentation only. The current PR head still requires its own exact-head CI result before it can be called green. CI #1060 on the earlier docs revision failed one migration-warning assertion; the required warning was restored before #1061 passed.
+- Current candidate commit `9bdc5f5ddb5076d26c2ef1d64e3b92defe63d30f` passed exact-head CI #1063: **72/72 test files and 506/506 tests passed**, high/critical dependency audit found **0 vulnerabilities**, and Worker TypeScript/type-generation/build passed. [CI #1063](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969423203).
+- A prior documentation contract assertion failed in CI #1060; the missing blanket-migration replay warning was restored, and the exact current candidate subsequently passed CI #1063.
 - PR #30 remains a candidate only. It has not been merged or deployed to Preview/Production. GitHub reports main as unprotected; required CI enforcement is not configured.
 - The Production workflow on main is manual-only and owner-gated; ordinary pushes do not start Production deployment. The Preview workflow on main is also manual-only and attestation-gated.
 - No integrated Preview deployment, owner/non-owner browser QA, responsive/accessibility QA or post-interaction D1 audit is established.
