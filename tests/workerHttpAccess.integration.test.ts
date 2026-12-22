@@ -2494,6 +2494,113 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('records an audited field visit outcome without creating discovery, consent or outreach', async () => {
+    const path = '/crm/businesses/business-http/field-visits';
+    const input = {
+      visit_date: '2026-12-18',
+      outcome: 'owner_unavailable',
+      notes: 'Visited the business; owner was not available.',
+      next_step: 'Return another day; no contact permission recorded.',
+    };
+
+    const viewerAttempt = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('viewer-http@test.invalid'),
+      body: input,
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({ error: 'FORBIDDEN' });
+
+    const invalidDate = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { ...input, visit_date: '2099-12-31' },
+    });
+    expect(invalidDate.status).toBe(400);
+    expect(await invalidDate.json()).toMatchObject({ error: 'INVALID_FIELD_VISIT' });
+
+    const invalidOutcome = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: { ...input, outcome: 'ready_to_buy' },
+    });
+    expect(invalidOutcome.status).toBe(400);
+
+    const before = await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM lead_events WHERE business_id='business-http' AND event_type='field_visit_recorded') AS visits," +
+      "(SELECT COUNT(*) FROM audit_log WHERE action='field_visit_recorded') AS audits," +
+      "(SELECT COUNT(*) FROM discovery_records WHERE business_id='business-http') AS discoveries," +
+      "(SELECT COUNT(*) FROM contact_permissions) AS permissions," +
+      "(SELECT COUNT(*) FROM proposals) AS proposals," +
+      "(SELECT COUNT(*) FROM messages) AS messages," +
+      "(SELECT COUNT(*) FROM tasks) AS tasks",
+    ).first<{visits:number;audits:number;discoveries:number;permissions:number;proposals:number;messages:number;tasks:number}>();
+
+    const createdResponse = await apiRequest(path, {
+      method: 'POST',
+      token: await accessToken('operator-http@test.invalid'),
+      body: input,
+    });
+    expect(createdResponse.status).toBe(201);
+    const created = await createdResponse.json() as {
+      id:string;business_id:string;visit_logged:boolean;contact_permission_changed:boolean;
+      customer_contacted:boolean;discovery_created:boolean;proposal_created:boolean;
+    };
+    expect(created).toMatchObject({
+      business_id:'business-http',
+      visit_logged:true,
+      contact_permission_changed:false,
+      customer_contacted:false,
+      discovery_created:false,
+      proposal_created:false,
+    });
+
+    const after = await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM lead_events WHERE business_id='business-http' AND event_type='field_visit_recorded') AS visits," +
+      "(SELECT COUNT(*) FROM audit_log WHERE action='field_visit_recorded') AS audits," +
+      "(SELECT COUNT(*) FROM discovery_records WHERE business_id='business-http') AS discoveries," +
+      "(SELECT COUNT(*) FROM contact_permissions) AS permissions," +
+      "(SELECT COUNT(*) FROM proposals) AS proposals," +
+      "(SELECT COUNT(*) FROM messages) AS messages," +
+      "(SELECT COUNT(*) FROM tasks) AS tasks",
+    ).first<{visits:number;audits:number;discoveries:number;permissions:number;proposals:number;messages:number;tasks:number}>();
+    expect(after).toEqual({
+      visits:(before?.visits ?? 0)+1,
+      audits:(before?.audits ?? 0)+1,
+      discoveries:before?.discoveries ?? 0,
+      permissions:before?.permissions ?? 0,
+      proposals:before?.proposals ?? 0,
+      messages:before?.messages ?? 0,
+      tasks:before?.tasks ?? 0,
+    });
+
+    const event = await testDatabase.prepare(
+      "SELECT payload_json FROM lead_events WHERE business_id='business-http' AND event_type='field_visit_recorded' ORDER BY created_at DESC LIMIT 1",
+    ).first<{payload_json:string}>();
+    expect(JSON.parse(event!.payload_json)).toMatchObject({
+      field_visit_id:created.id,
+      visit_date:input.visit_date,
+      outcome:input.outcome,
+      notes:input.notes,
+      next_step:input.next_step,
+    });
+
+    const profile = await apiRequest('/crm/businesses/business-http', {
+      token: await accessToken('operator-http@test.invalid'),
+    });
+    expect(profile.status).toBe(200);
+    const profileBody = await profile.json() as {
+      field_visits:{id:string;visit_date:string;outcome:string;notes:string;next_step:string}[];
+    };
+    expect(profileBody.field_visits).toContainEqual(expect.objectContaining({
+      id:created.id,
+      visit_date:input.visit_date,
+      outcome:input.outcome,
+      notes:input.notes,
+      next_step:input.next_step,
+    }));
+  });
+
   it('rejects business evidence URLs with embedded credentials before writing any evidence', async () => {
     const createPath = '/crm/businesses/business-http/sources';
     const db = testDatabase;
