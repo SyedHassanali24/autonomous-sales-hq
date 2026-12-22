@@ -149,7 +149,7 @@ function hasApprovedLensRegistryMatch(source:BusinessSource, registrySources:Reg
       const base=new URL(item.base_url);
       if(target.protocol!=='https:'||base.protocol!=='https:'||target.username||target.password||base.username||base.password) return false;
       if((target.port&&target.port!=='443')||(base.port&&base.port!=='443')||target.hostname!==base.hostname) return false;
-      const basePath=base.pathname.replace(/\/+$/,'');
+      const basePath=base.pathname==='/'?'':base.pathname;
       return !basePath||basePath==='/'||target.pathname===basePath||target.pathname.startsWith(basePath+'/');
     });
   } catch { return false; }
