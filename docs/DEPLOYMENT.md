@@ -2,9 +2,9 @@
 
 > **Current verified release state — 22 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is open, Draft, unmerged and mergeable. Current exact PR head: `b72b5831527651a0b00249c8da4ad7141c55fba1` (129 changed files; exact-head CI #1118 is running after this documentation-only refresh).
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is open, Draft, unmerged and mergeable. Current exact PR head: `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` (129 changed files); exact-head CI #1119 passed all quality steps ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50990569858)).
 > - Application-code commit `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed exact-head CI #1116: **76/76 test files, 529/529 tests**, zero high/critical dependency vulnerabilities, Worker/TypeScript type generation, Cloudflare build and D1 integration tests all passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976)).
-> - The later documentation-only PR head `30b5d6e711be8d34b5f7faaf0a4f21d7c286b005` also passed exact-head CI #1117 with the same 76/76 files and 529/529 tests ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50984166459)). CI validates code and build; it does not prove a deployment or commercial readiness.
+> - Latest PR #30 exact-head CI #1119 for `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` passed dependency audit, TypeScript/Worker type generation, Cloudflare build and D1 integration/unit tests. This is the current release-candidate CI result; it does not prove deployment or commercial readiness ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50990569858)).
 > - Both `.github/workflows/preview-harbour-table.yml` and `.github/workflows/deploy.yml` are present on `main`. They are manual-only and owner-gated. Production deploy has no routine `push` trigger.
 > - The active Production Worker is an earlier deployment (deployment `9cf5ba98-bd66-440f-baac-c872312cddbf`, version `b35eb0f9-bf8f-4d49-8292-704e770ee878`, 100% traffic). It is **not** the PR #30 integrated candidate.
 > - Production D1 has migrations 0001–0009 and does not have `proposals.tax_evidence_ref`. Preview D1 has migrations 0001–0010; migration 0010 checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`, and `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. Preview 0010 is already applied; do not reapply it.
@@ -19,7 +19,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | D1 schema is 0001–0010. Existing Worker deployment #5 is stale demo code, not PR #30. |
-| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Application code passed CI #1116; prior docs head passed #1117. Current docs-only head `b72b5831527651a0b00249c8da4ad7141c55fba1` is awaiting exact-head CI #1118. Not deployed to Preview. |
+| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Exact PR head `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` passed CI #1119. Application code baseline `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI #1116. Not deployed to Preview. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
@@ -49,7 +49,7 @@ Update the secret only in GitHub repository → Settings → Secrets and variabl
 4. Review the run logs. A failed preflight is not a deployment; do not bypass it with direct uploads or a version-preview URL.
 5. Record the resulting deployment SHA and URLs, then perform authenticated owner QA and role-denial checks.
 
-Current candidate SHA at the time of this status: `9bdc5f5ddb5076d26c2ef1d64e3b92defe63d30f` (exact-head CI #1063 passed). Re-read PR #30 before dispatch; do not reuse this SHA if the PR head has changed.
+Current exact candidate SHA at the latest verification: `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` (exact-head CI #1119 passed). Re-read PR #30 immediately before any owner-dispatched Preview run; do not reuse this SHA if the PR head has changed.
 
 ### Deploy to Cloudflare (Production)
 
