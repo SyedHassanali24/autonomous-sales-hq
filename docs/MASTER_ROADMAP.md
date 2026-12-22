@@ -411,7 +411,7 @@ The 406 passing tests demonstrate code-path verification, not that the product i
 - PR #30 adds migration 0011 for SCOUT adapter metadata, run/candidate tables, quota table and indexes. Its exact current artifact SHA is `1a174c660442a9e1d306ff9499dc38cce0fc45c5`. Last verified Preview D1 ledger is still 0001–0010; migration 0011 is not applied/verified.
 - Candidate Preview workflow now requires a fourth Owner attestation, `preview_migration_0011_applied`, and read-only validates its checksum and schema. The workflow also preserves the latest five Preview-safety commits from main. Main itself still has the older three-attestation workflow until a separately approved PR merge.
 - Migration 0011 runbook is prepared only; no D1 write, schema mutation, deploy or merge was performed. Its execution needs separate Preview-only Owner approval.
-- Exact latest head `07a2da989bb929e87737062fb6e2e4247789cbed` passed CI #51030986004: 79/79 test files, 573/573 tests, dependency audit 0 vulnerabilities, TypeScript/Worker checks and Cloudflare build. This validates the current migration 0011 workflow/test changes, not a Preview D1 migration or deployment.
+- Exact latest head `e20e6b37fd73fb8276bd6d7aba3f7cad012ce91c` passed CI #51032671920: 79/79 test files, 573/573 tests, dependency audit 0 vulnerabilities, TypeScript/Worker checks and Cloudflare build. This validates the Preview and Production migration 0011 workflow gates and runbook updates, not a Preview or Production D1 migration or deployment.
 - Global agent and outbound pauses remain on. No external provider query, customer contact, agent activation, Production migration/deploy or first sale occurred.
 
 
@@ -422,3 +422,6 @@ The candidate Production deployment workflow now separately requires false-by-de
 Production D1 remains at migrations 0001–0009. Neither migration 0010 nor migration 0011 has been applied or approved on Production. The workflow change is still on PR #30, not active on main until a separate PR review/merge. It applies no migrations.
 
 Prepared-only runbook: docs/PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md. The runbook explicitly separates the two schema approvals and requires exact migration artifact SHA checks before any future operation.
+
+
+- Production migration 0010/0011 runbook prepared and committed at the verified head; it is expressly unapproved and unexecuted. Production D1 remains 0001–0009.
