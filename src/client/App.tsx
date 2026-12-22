@@ -26,7 +26,7 @@ type BusinessDeletionPreview = {
 };
 type TeamMember = Member & { created_at:string };
 type Contact = { id:string; display_name:string|null; role_title:string|null; business_email:string|null; business_phone:string|null; public_source_url:string|null };
-type LensWebsiteInspection = { fetched_at:string; requested_url:string; final_url:string; http_status:number; title:string|null; description:string|null; canonical_url:string|null; headings:string[]; has_mobile_viewport:boolean; has_structured_data:boolean; has_contact_link:boolean; has_whatsapp_link:boolean; social_platforms:string[]; noindex:boolean; page_bytes:number; warnings:string[] };
+type LensWebsiteInspection = { fetched_at:string; requested_url:string; final_url:string; http_status:number; title:string|null; description:string|null; canonical_url:string|null; headings:string[]; has_mobile_viewport:boolean; has_structured_data:boolean; has_open_graph:{title:boolean;description:boolean;image:boolean}; h1_count:number; image_count:number; images_without_alt:number; has_contact_link:boolean; has_whatsapp_link:boolean; social_platforms:string[]; noindex:boolean; page_bytes:number; warnings:string[]; observations:string[] };
 type BusinessSource = { id:string; source_url:string; source_name:string; collection_method:string; evidence_summary:string|null; status:string; captured_at:string; review_note?:string|null; reviewed_at?:string|null; latest_lens_inspection_json?:string|null };
 type PermissionRecord = { id:string; contact_id:string; channel:string; purpose:string; status:string; evidence_ref:string; captured_at:string; expires_at:string|null; revoked_at:string|null };
 type ContactSuppression = { id:string; contact_id:string|null; contact_name:string|null; business_name:string|null; contact_fingerprint:string; channel:string; reason:string; created_at:string };
@@ -133,6 +133,9 @@ function lensEvidenceSummary(report:LensWebsiteInspection):string {
     report.description?('Meta description: '+report.description):'',
     ...report.headings.slice(0,4).map((heading)=>'Heading: '+heading),
     'Mobile viewport: '+(report.has_mobile_viewport?'present':'not found'),
+    'Open Graph tags: '+Object.values(report.has_open_graph).filter(Boolean).length+'/3 present',
+    'Images without alt text: '+report.images_without_alt+'/'+report.image_count,
+    'H1 headings: '+report.h1_count,
     'Structured data: '+(report.has_structured_data?'present':'not found'),
     'Contact link: '+(report.has_contact_link?'present':'not found'),
     'WhatsApp link: '+(report.has_whatsapp_link?'present':'not found'),
@@ -1567,9 +1570,11 @@ export default function App() {
                 <span><b>Description:</b> {inspection.description||'Not found'}</span>
                 {inspection.headings.length>0&&<span><b>Headings:</b> {inspection.headings.join(' · ')}</span>}
                 <span>Mobile viewport: {inspection.has_mobile_viewport?'present':'not found'} · Structured data: {inspection.has_structured_data?'present':'not found'} · Contact link: {inspection.has_contact_link?'present':'not found'} · WhatsApp: {inspection.has_whatsapp_link?'present':'not found'}</span>
+                <span>Open Graph: {Object.values(inspection.has_open_graph).filter(Boolean).length}/3 tags · H1 headings: {inspection.h1_count}</span>
+                <span>Images: {inspection.image_count} total · {inspection.images_without_alt} missing alt text</span>
                 {inspection.social_platforms.length>0&&<span>Social links: {inspection.social_platforms.join(', ')}</span>}
                 {inspection.canonical_url&&<a href={inspection.canonical_url} target="_blank" rel="noreferrer">Canonical URL</a>}
-                {inspection.warnings.length>0&&<small>{inspection.warnings.join(' ')}</small>}
+                {inspection.observations.length>0&&<div className="form-hint"><b>Website observations to review</b><ul>{inspection.observations.map((item,index)=><li key={index}>{item}</li>)}</ul><small>These are page-level checks, not a search ranking or guaranteed sales assessment.</small></div>}
               </div>}
               {s.review_note&&<small>Owner review: {s.review_note}</small>}{s.reviewed_at&&<small>Reviewed {new Date(s.reviewed_at).toLocaleString()}</small>}
               {member?.role==='owner'&&<div className="source-review-controls">
