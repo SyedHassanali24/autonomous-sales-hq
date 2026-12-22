@@ -1869,6 +1869,60 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('creates the first agency profile from an empty row without inventing legal identity', async () => {
+    await testDatabase.prepare('DELETE FROM agency_profile WHERE id=1').run();
+    const ownerToken=await accessToken('owner-http@test.invalid');
+
+    const initialRead=await apiRequest('/agency/profile',{token:ownerToken});
+    expect(initialRead.status).toBe(200);
+    expect(await initialRead.json()).toMatchObject({profile:null});
+
+    const saved=await apiRequest('/agency/profile',{
+      method:'PATCH',
+      token:ownerToken,
+      body:{
+        display_name:'Brandwala Digital Studio',
+        legal_name:'',
+        website_url:'',
+        business_email:'brandwaladigitalstudio@gmail.com',
+        business_phone:'',
+      },
+    });
+    expect(saved.status).toBe(200);
+    const savedBody=await saved.json() as {profile:{
+      display_name:string;legal_name:string|null;website_url:string|null;
+      business_email:string|null;business_phone:string|null;country_code:string;
+      timezone:string;identity_verified:number;
+    }};
+    expect(savedBody.profile).toMatchObject({
+      display_name:'Brandwala Digital Studio',
+      legal_name:null,
+      website_url:null,
+      business_email:'brandwaladigitalstudio@gmail.com',
+      business_phone:null,
+      country_code:'PK',
+      timezone:'Asia/Karachi',
+      identity_verified:0,
+    });
+
+    const prematureAttestation=await apiRequest('/agency/profile/verify',{
+      method:'POST',
+      token:ownerToken,
+      body:{
+        evidence_ref:'https://example.test/official-registration-record',
+        legal_name_matches_document:true,
+        owner_authorized_to_attest:true,
+      },
+    });
+    expect(prematureAttestation.status).toBe(409);
+    expect(await prematureAttestation.json()).toMatchObject({error:'AGENCY_LEGAL_NAME_REQUIRED'});
+
+    const audit=await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='agency_profile_updated' AND entity_id='1'",
+    ).first<{count:number}>();
+    expect(audit?.count).toBe(1);
+  });
+
   it('keeps agency profile owner-only and invalidates prior identity attestation after edits', async () => {
     const before = await testDatabase.prepare('SELECT identity_verified FROM agency_profile WHERE id=1')
       .first<{identity_verified:number}>();
