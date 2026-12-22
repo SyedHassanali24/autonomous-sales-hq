@@ -49,13 +49,13 @@ export function buildLensReviewBrief(input: {
     validation_question:'Would a concise, accurate search-result description help explain this page to visitors?',
     discussion_area:'website_content_metadata',
   });
-  if (!inspection.has_open_graph.title || !inspection.has_open_graph.description || !inspection.has_open_graph.image) findings.push({
+  if (inspection.has_open_graph && (!inspection.has_open_graph.title || !inspection.has_open_graph.description || !inspection.has_open_graph.image)) findings.push({
     code:'open_graph_metadata_incomplete',
     observation:'One or more Open Graph title, description or image tags were not detected.',
     validation_question:'Do the business pages display an accurate, branded preview when shared on social or messaging platforms?',
     discussion_area:'social_sharing_preview',
   });
-  if (inspection.images_without_alt > 0) findings.push({
+  if (inspection.images_without_alt !== undefined && inspection.image_count !== undefined && inspection.images_without_alt > 0) findings.push({
     code:'images_missing_alt_attribute',
     observation:inspection.images_without_alt+' of '+inspection.image_count+' inspected image tags had no alt attribute.',
     validation_question:'Which images communicate meaningful information and need an appropriate text alternative?',
@@ -79,7 +79,7 @@ export function buildLensReviewBrief(input: {
     validation_question:'Is this page intentionally excluded from search engines, or should the site owner review that setting?',
     discussion_area:'website_content_metadata',
   });
-  if (inspection.h1_count === 0 || inspection.h1_count > 1) findings.push({
+  if (inspection.h1_count !== undefined && (inspection.h1_count === 0 || inspection.h1_count > 1)) findings.push({
     code:'h1_structure_review',
     observation:inspection.h1_count === 0 ? 'No H1 heading was detected.' : inspection.h1_count+' H1 headings were detected.',
     validation_question:'Does the visible page have a clear and useful primary heading for visitors?',
