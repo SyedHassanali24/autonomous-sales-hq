@@ -85,6 +85,27 @@ describe('LENS internal service-review brief',()=>{
     expect(brief.no_customer_message_created).toBe(true);
   });
 
+  it('does not treat metrics absent from a legacy snapshot as missing website features',()=>{
+    const legacy:LensWebsiteInspection={
+      ...inspection,
+      has_open_graph:undefined,
+      h1_count:undefined,
+      image_count:undefined,
+      images_without_alt:undefined,
+      observations:undefined,
+    };
+    const brief=buildLensReviewBrief({
+      business_name:'Review Cafe',
+      source_id:'legacy-source',
+      source_url:legacy.requested_url,
+      inspection:legacy,
+      generated_at:'2026-12-22T05:24:00.000Z',
+    });
+    expect(brief.findings.map(f=>f.code)).not.toContain('open_graph_metadata_incomplete');
+    expect(brief.findings.map(f=>f.code)).not.toContain('images_missing_alt_attribute');
+    expect(brief.findings.map(f=>f.code)).not.toContain('h1_structure_review');
+  });
+
   it('flags noindex separately so the Owner can confirm whether it is intentional',()=>{
     const brief=buildLensReviewBrief({
       business_name:'Review Cafe',
