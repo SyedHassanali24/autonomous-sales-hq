@@ -242,11 +242,13 @@ jobs:
       - name: Type-check and generate Cloudflare binding types
         run: npm run typecheck
 
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build Cloudflare output
+      # D1/Worker integration tests start a local Cloudflare test server and require cf build output.
+      # Keep this in the same order as the repository CI workflow.
+      - name: Build Cloudflare output for integration tests
         run: npm run build
+
+      - name: Run unit and D1 integration tests
+        run: npm test
 
       - name: Dry-run isolated Worker Preview deployment
         run: npx cf previews deploy --preview-name harbour-table-demo --dry-run
