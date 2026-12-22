@@ -10,7 +10,7 @@ Status: implementation plan; it does not enable agents, connect providers, or au
 - Visit outcomes persist in the existing `lead_events` stream with a matching audit-log entry; no schema migration is required. Business Profile reads the latest 30 field-visit records separately from the general activity list.
 - The validator rejects future/impossible dates, unknown outcomes and overlong text. Unexpected permission/proposal/score fields are ignored. The endpoint does not create a discovery record, lead score, proposal, task or contact permission and never sends a message. Real customer-confirmed needs still belong in the separate Customer discovery form; channel-specific permission stays separate.
 - Exact application-code head `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI [#1116](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976): **76/76 test files, 529/529 tests**, dependency audit **0 high/critical vulnerabilities**, TypeScript/Worker type generation, Cloudflare build and D1 integration tests all passed. Integration coverage verifies role denial, validation, audit/read-back and unchanged discovery, permission, proposal, message and task counts.
-- Latest exact PR #30 head `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` passed CI #1119: dependency audit, TypeScript/Worker type generation, Worker build and unit/D1 integration suite all succeeded ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50990569858)). This documentation/release verification does not add application functionality or deploy the Worker.
+- Latest exact PR #30 head `5939fd4f09482aeaf9263187f81ee2472f63637b` passed CI #1120: dependency audit, TypeScript/Worker type generation, Worker build and unit/D1 integration suite all succeeded ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50991471885)). This documentation/release verification does not add application functionality or deploy the Worker.
 - Estimated **software implementation progress: 79%**. Code-build estimate only; it is not 79% autonomous operation or first-sale completion. Integrated Preview, browser/mobile QA, approved external data/provider integrations and actual first-sale execution remain outstanding.
 - PR #30 remains Draft/open/unmerged. This is code-only and has not been deployed. All ten agents remain paused, global/outbound pause remains enabled, and no customer outreach or Production/Preview write/deploy occurred.
 
@@ -28,14 +28,15 @@ This dated snapshot supersedes older status statements in this roadmap where the
 ### Isolated Preview
 - Preview D1 contains migrations `0001`–`0010`; migration `0010_proposal_tax_evidence` checksum is `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`.
 - `proposals.tax_evidence_ref` exists as `TEXT NOT NULL DEFAULT ''`.
-- The ten Preview agents remain paused; global agent pause and outbound pause are true; zero tasks are recorded.
+- The ten Preview roles remain paused; global agent pause and outbound pause are true; zero tasks are recorded. A direct read-only Preview snapshot on 22 December confirmed ten roles, zero non-paused enabled agents, zero task rows, `automation_mode="assisted"` and `rowsWritten=0`.
+- The live Production Worker architecture was read from Cloudflare on 22 December: Production remains on version `b35eb0f9-bf8f-4d49-8292-704e770ee878` from 18 December; it is not PR #30.
 - The integrated PR #30 Worker has **not** been deployed to this Preview. The currently named Harbour Table Preview is an older demo revision, not integrated release QA.
 - The last integrated Preview dispatch failed at the read-only D1 preflight with HTTP 403. A new integrated Preview run has not been verified.
 
 ### Code and release verification
 - PR #30 remains open, Draft and unmerged; consult the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for its current head SHA and mergeability.
-- Current exact PR #30 head `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` passed CI #1119: **76/76 test files and 529/529 tests passed**, high/critical dependency audit found **0 vulnerabilities**, and Worker TypeScript/type-generation/build plus D1 integration tests passed. [CI #1119](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50990569858).
-- Application-code baseline `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI #1116 with the same test counts; latest CI #1119 is a documentation-only release-state refresh on top of that code.
+- Current exact PR #30 head `5939fd4f09482aeaf9263187f81ee2472f63637b` passed CI #1120: **76/76 test files and 529/529 tests passed**, high/critical dependency audit found **0 vulnerabilities**, and Worker TypeScript/type-generation/build plus D1 integration tests passed. [CI #1120](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50991471885).
+- Application-code baseline `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI #1116 with the same test counts; latest CI #1120 is a documentation-only release-state refresh on top of that code.
 - PR #30 remains a candidate only. It has not been merged or deployed to Preview/Production. GitHub reports main as unprotected; required CI enforcement is not configured.
 - The Production workflow on main is manual-only and owner-gated; ordinary pushes do not start Production deployment. The Preview workflow on main is also manual-only and attestation-gated.
 - No integrated Preview deployment, owner/non-owner browser QA, responsive/accessibility QA or post-interaction D1 audit is established.
@@ -135,6 +136,18 @@ Acceptance: every record has verifiable provenance, source approval and quota ev
 - Never infer consent from a published phone number or email address.
 
 Acceptance: no message is sent by default; the app records the exact approver and permission evidence for any separately approved send.
+
+#### Preliminary free-first provider candidate — 22 December 2026 (not approved or enabled)
+
+Cloudflare Workers AI is a possible first provider for **internal drafting only** because the existing application already runs on Workers. The following is a researched candidate, not a provider selection or permission to transmit CRM/customer data:
+
+- Candidate model: `@cf/zai-org/glm-4.7-flash`. Cloudflare currently lists it as available on Workers Free; the model page lists multilingual text generation and function calling. Validate Roman Urdu, Urdu and English quality on synthetic test prompts before any production use. [Model page](https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/) · [Free-tier model eligibility](https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/).
+- Free allowance: 10,000 Neurons per day. On Workers Free, requests beyond the daily allocation fail; on Workers Paid, usage above the same free allocation is billed at $0.011 per 1,000 Neurons. Do not add a paid plan, AI Gateway credits, or paid-only models for this project without a separate Owner decision. [Current pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+- A Workers AI binding must be added in `cloudflare.config.ts` before inference. Local development with a remote AI binding still calls Cloudflare and consumes real account usage; unit tests must use a mock and must never call a live model. [Binding docs](https://developers.cloudflare.com/workers-ai/configuration/bindings/).
+- Workers AI's standard inference terms describe zero retention for normal stateless inference and no training on Customer Content, but prompts are still processed by Cloudflare. Avoid personal contact details, credentials, private conversation content and unnecessary customer data; do not enable prompt/response logging or caching by default. [Data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/).
+- Required architecture before implementation: provider flag defaults OFF; Owner-only manual invocation for internal drafts; explicit model allowlist; bounded input/output tokens and request rate; per-day usage visibility and a hard stop; no paid fallback; no auto tool execution; no sending, scheduling, outreach or customer contact; human review before any use of generated text. Provider activation and any CRM data transfer require separate approval.
+
+No AI binding, provider call, billing-plan change or customer-content transfer has been made by this roadmap update.
 
 ### Stage E — first-sale pilot
 
