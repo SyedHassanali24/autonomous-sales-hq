@@ -1999,6 +1999,23 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(invalidPriceType.status).toBe(400);
     expect(await invalidPriceType.json()).toMatchObject({ error: 'INVALID_PRICE' });
 
+    const unsafeServicePrice = await apiRequest('/services', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        name: 'Unsafe Integer Service',
+        slug: 'unsafe-integer-service',
+        category: 'web',
+        price_min: Number.MAX_SAFE_INTEGER + 1,
+      },
+    });
+    expect(unsafeServicePrice.status).toBe(400);
+    expect(await unsafeServicePrice.json()).toMatchObject({ error: 'INVALID_PRICE' });
+    const unsafeServicePriceCount = await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM services WHERE slug='unsafe-integer-service'",
+    ).first<{count:number}>();
+    expect(unsafeServicePriceCount?.count).toBe(0);
+
     const invalidServiceCurrency = await apiRequest('/services', {
       method: 'POST',
       token: adminToken,
@@ -2068,6 +2085,17 @@ describe('Worker HTTP Access and sale routes', () => {
     const unchangedRange = await testDatabase.prepare('SELECT price_min,price_max FROM services WHERE id=?')
       .bind(createdService.id).first<{price_min:number;price_max:number}>();
     expect(unchangedRange).toEqual({ price_min: 100000, price_max: 250000 });
+
+    const unsafeServicePriceEdit = await apiRequest('/services/' + createdService.id, {
+      method: 'PATCH',
+      token: ownerToken,
+      body: { price_max: Number.MAX_SAFE_INTEGER + 1 },
+    });
+    expect(unsafeServicePriceEdit.status).toBe(400);
+    expect(await unsafeServicePriceEdit.json()).toMatchObject({ error: 'INVALID_PRICE' });
+    const unchangedUnsafeRange = await testDatabase.prepare('SELECT price_min,price_max FROM services WHERE id=?')
+      .bind(createdService.id).first<{price_min:number;price_max:number}>();
+    expect(unchangedUnsafeRange).toEqual({ price_min: 100000, price_max: 250000 });
 
     const adminActivation = await apiRequest('/services/' + createdService.id, {
       method: 'PATCH',
