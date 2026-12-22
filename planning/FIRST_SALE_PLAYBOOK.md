@@ -15,9 +15,10 @@ This read-only Production D1 audit supersedes the older snapshot below. The quer
 
 ### Current code and release evidence
 - PR #30 remains open, Draft and unmerged; see the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for its current head SHA.
-- Exact application-code head `04f44a85a68ea51284bb63b9fbdce28bb7b6dcb4` passed CI [#1108](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50982737923): **75/75 test files and 523/523 tests passed**, high/critical dependency audit found **0 vulnerabilities**, and Worker TypeScript/type-generation/build plus D1 integration tests passed.
-- The CRM Business Profile includes an internal A4 First-visit conversation card. It prints saved business details, the latest usable non-rejected LENS snapshot, a respectful introduction, discovery questions, note prompts and permission safeguards. It does not contact customers or make CRM writes. Snapshot selection ignores rejected sources and invalid timestamps.
-- The field card and its snapshot-selection hardening are code-only. They have not been deployed or browser-tested in Preview.
+- Exact application-code head `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI [#1116](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976): **76/76 test files and 529/529 tests passed**, high/critical dependency audit found **0 vulnerabilities**, and Worker TypeScript/type-generation/build plus D1 integration tests passed.
+- CRM Business Profiles now include a printable A4 First-visit conversation card and a **Field Visit History** form. A visit result is audit-logged and can be read back without creating discovery, permission, scores, tasks, proposals, messages or customer outreach.
+- Field visit outcomes are factual visit-attempt records only. If an owner/manager confirms an actual need, save it separately through Customer discovery. Record exact-channel follow-up permission only through the separate permission form when explicitly granted.
+- The field card and visit log are code-only. They have not been deployed or browser-tested in Preview.
 - Preview D1 has migrations `0001`–`0010` and the verified `0010_proposal_tax_evidence` checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`; the Preview column is `TEXT NOT NULL DEFAULT ''`.
 - The integrated PR #30 Worker has not been deployed to Preview. The existing Harbour Table Preview is an older demo deployment, not the current candidate. The last integrated Preview workflow attempt failed at the read-only D1 preflight with HTTP 403; a later successful integrated Preview deployment has not been verified.
 
