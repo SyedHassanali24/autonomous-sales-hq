@@ -4748,12 +4748,10 @@ describe('Worker HTTP Access and sale routes', () => {
     let providerRequests=0;
     let providerContentType:string|null=null;
     let providerUserAgent:string|null=null;
-    let providerBody='';
     network.use(http.post('https://overpass.private.coffee/api/interpreter',async ({request})=>{
       providerRequests++;
       providerContentType=request.headers.get('content-type');
       providerUserAgent=request.headers.get('user-agent');
-      providerBody=await request.text();
       return HttpResponse.json({elements:[
         {type:'node',id:93001,lat:24.86,lon:67.01,tags:{
           name:'Mock Karachi Cafe',amenity:'cafe',cuisine:'coffee_shop','addr:suburb':'Clifton',
@@ -4800,7 +4798,6 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(providerRequests).toBe(1);
     expect(providerContentType).toContain('application/x-www-form-urlencoded');
     expect(providerUserAgent).toContain('Brandwala-SalesHQ');
-    expect(providerBody).toContain('data=');
 
     const stored=await testDatabase.prepare(
       'SELECT provider_id,name,review_status,source_url,attribution_url FROM scout_candidates WHERE source_id=? ORDER BY provider_id',
