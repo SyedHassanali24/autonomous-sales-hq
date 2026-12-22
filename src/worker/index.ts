@@ -1871,7 +1871,7 @@ api.patch('/compliance/sources/:id', async (c) => {
   const notes=review.reviewNotes.slice(0,2000);
   const reviewWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      'UPDATE source_registry SET status=?,automation_allowed=?,adapter_enabled=CASE WHEN ?='approved' AND ?=1 THEN adapter_enabled ELSE 0 END,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?',
+      "UPDATE source_registry SET status=?,automation_allowed=?,adapter_enabled=CASE WHEN ?='approved' AND ?=1 THEN adapter_enabled ELSE 0 END,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?",
     ).bind(status,automationAllowed?1:0,status,automationAllowed?1:0,actor.id,notes,id,current.updated_at ?? null),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
