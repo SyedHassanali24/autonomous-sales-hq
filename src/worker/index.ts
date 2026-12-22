@@ -1968,25 +1968,42 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
   const now=new Date();
   const nowIso=now.toISOString();
   const minuteAgo=new Date(now.getTime()-60_000).toISOString();
-  const dayStart=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate())).toISOString();
-  const usage=await c.env.DB.prepare(
-    'SELECT SUM(CASE WHEN requested_at>=? THEN 1 ELSE 0 END) AS minute_count,SUM(CASE WHEN requested_at>=? THEN 1 ELSE 0 END) AS day_count FROM scout_adapter_runs WHERE source_id=?',
-  ).bind(minuteAgo,dayStart,sourceRow.id).first<{minute_count:number|null;day_count:number|null}>();
+  const usageDate=nowIso.slice(0,10);
   const minuteLimit=Math.min(1,sourceRow.rate_limit_per_minute);
   const dailyLimit=Math.min(10,sourceRow.daily_limit);
-  if((usage?.minute_count||0)>=minuteLimit) return c.json({error:'SCOUT_MINUTE_QUOTA_EXHAUSTED',retry_after_seconds:60},429);
-  if((usage?.day_count||0)>=dailyLimit) return c.json({error:'SCOUT_DAILY_QUOTA_EXHAUSTED'},429);
+  const existingUsage=await c.env.DB.prepare(
+    'SELECT request_count,last_requested_at FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
+  ).bind(sourceRow.id,usageDate).first<{request_count:number;last_requested_at:string|null}>();
+  if((existingUsage?.request_count||0)>=dailyLimit) return c.json({error:'SCOUT_DAILY_QUOTA_EXHAUSTED'},429);
+  if(existingUsage?.last_requested_at && existingUsage.last_requested_at>minuteAgo) {
+    return c.json({error:'SCOUT_MINUTE_QUOTA_EXHAUSTED',retry_after_seconds:60},429);
+  }
 
   const runId=crypto.randomUUID();
-  const started=await c.env.DB.batch([
-    c.env.DB.prepare(
-      "INSERT INTO scout_adapter_runs(id,source_id,adapter_id,started_by_member_id,requested_at,status) VALUES(?,?,?,?,?,'running')",
-    ).bind(runId,sourceRow.id,SCOUT_OVERPASS_ADAPTER_ID,actor.id,nowIso),
-    c.env.DB.prepare(
-      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_adapter_run_started','scout_adapter_run',?,? WHERE changes()>0",
-    ).bind(crypto.randomUUID(),actor.id,runId,JSON.stringify({source_id:sourceRow.id,adapter_id:SCOUT_OVERPASS_ADAPTER_ID})),
-  ]);
-  if((started[0]?.meta?.changes??0)===0) return c.json({error:'SCOUT_RUN_AUDIT_WRITE_FAILED'},500);
+  let started;
+  try {
+    started=await c.env.DB.batch([
+      c.env.DB.prepare(
+        'INSERT INTO scout_source_daily_usage(source_id,usage_date,request_count,last_requested_at) VALUES(?,?,1,?) ON CONFLICT(source_id,usage_date) DO UPDATE SET request_count=request_count+1,last_requested_at=excluded.last_requested_at,updated_at=CURRENT_TIMESTAMP WHERE request_count<? AND (last_requested_at IS NULL OR last_requested_at<=?)',
+      ).bind(sourceRow.id,usageDate,nowIso,dailyLimit,minuteAgo),
+      c.env.DB.prepare(
+        "INSERT INTO scout_adapter_runs(id,source_id,adapter_id,started_by_member_id,requested_at,status) SELECT ?,?,?,?,?, 'running' WHERE changes()>0",
+      ).bind(runId,sourceRow.id,SCOUT_OVERPASS_ADAPTER_ID,actor.id,nowIso),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_adapter_run_started','scout_adapter_run',?,? WHERE changes()>0",
+      ).bind(crypto.randomUUID(),actor.id,runId,JSON.stringify({source_id:sourceRow.id,adapter_id:SCOUT_OVERPASS_ADAPTER_ID})),
+    ]);
+  } catch {
+    return c.json({error:'SCOUT_QUOTA_RESERVATION_CONFLICT'},429);
+  }
+  if((started[0]?.meta?.changes??0)===0) {
+    const latest=await c.env.DB.prepare(
+      'SELECT request_count,last_requested_at FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
+    ).bind(sourceRow.id,usageDate).first<{request_count:number;last_requested_at:string|null}>();
+    if((latest?.request_count||0)>=dailyLimit) return c.json({error:'SCOUT_DAILY_QUOTA_EXHAUSTED'},429);
+    return c.json({error:'SCOUT_MINUTE_QUOTA_EXHAUSTED',retry_after_seconds:60},429);
+  }
+  if((started[1]?.meta?.changes??0)===0) return c.json({error:'SCOUT_RUN_AUDIT_WRITE_FAILED'},500);
 
   try {
     // Recheck the kill switch immediately before the sole fixed-origin request.
