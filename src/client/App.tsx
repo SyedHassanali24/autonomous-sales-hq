@@ -18,7 +18,8 @@ type AgencyProfile = { id:number; display_name:string; legal_name:string|null; w
 type Business = { id:string; name:string; website_url:string|null; domain:string|null; industry:string; city:string|null; pipeline_stage:string; priority:string; score:number|null };
 type Service = { id:string; name:string; category:string; status:string; description:string; currency:string; price_min:number|null; price_max:number|null };
 type ServicePackage = { id:string; service_id:string; name:string; description:string; scope_json:string; price_minor:number; currency:string; status:string; delivery_days_min:number|null; delivery_days_max:number|null };
-type RegistrySource = { id:string; name:string; base_url:string; source_type:string; terms_url:string|null; access_method:string; status:'under_review'|'approved'|'blocked'; automation_allowed:number; rate_limit_per_minute:number; daily_limit:number; review_notes:string|null; url_validation_error:boolean };
+type RegistrySource = { id:string; name:string; base_url:string; source_type:string; terms_url:string|null; access_method:string; status:'under_review'|'approved'|'blocked'; automation_allowed:number; adapter_id:string|null; adapter_enabled:number; rate_limit_per_minute:number; daily_limit:number; review_notes:string|null; url_validation_error:boolean };
+type ScoutCandidate = { id:string; source_id:string; provider_id:string; name:string; amenity:'restaurant'|'cafe'; cuisine:string|null; street:string|null; suburb:string|null; postcode:string|null; website_url:string|null; latitude:number; longitude:number; source_url:string; review_status:'unverified'|'verified'|'rejected'; imported_business_id:string|null; last_seen_at:string };
 type BusinessDeletionPreview = {
   business:{id:string;name:string};
   counts:{contacts:number;contact_permissions:number;sources:number;lead_scores:number;lead_events:number;conversations:number;messages:number;discovery_records:number;proposals:number;deals:number;campaign_leads:number;import_batches:number;possible_agent_tasks:number;possible_agent_runs:number;possible_approvals:number;business_audit_events:number};
@@ -291,6 +292,7 @@ export default function App() {
   const [packageForm,setPackageForm]=useState({name:'',description:'',price:'',currency:'PKR',scope:'',deliveryMin:'',deliveryMax:''});
   const [team,setTeam]=useState<TeamMember[]>([]);
   const [registrySources,setRegistrySources]=useState<RegistrySource[]>([]);
+  const [scoutCandidates,setScoutCandidates]=useState<ScoutCandidate[]>([]);
   const [privacyBusinessId,setPrivacyBusinessId]=useState('');
   const [privacyPreview,setPrivacyPreview]=useState<BusinessDeletionPreview|null>(null);
   const [agents,setAgents]=useState<Agent[]>([]);
@@ -350,10 +352,11 @@ export default function App() {
     const canReadFollowUps = member?.role==='owner'||member?.role==='admin'||member?.role==='operator';
     const canReadConversations = privileged;
     try {
-      const [leadData,serviceData,sourceData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,handoffData,pulseData,relayData,suppressionData] = await Promise.all([
+      const [leadData,serviceData,sourceData,scoutCandidateData,overviewData,agentData,taskData,schedulerData,proposalData,proposalReadiness,beaconData,orbitData,handoffData,pulseData,relayData,suppressionData] = await Promise.all([
         api<{businesses:Business[]}>('/crm/businesses'),
         api<{services:Service[]}>('/services'),
         privileged ? api<{sources:RegistrySource[]}>('/compliance/sources') : Promise.resolve({sources:[] as RegistrySource[]}),
+        privileged ? api<{candidates:ScoutCandidate[]}>('/agents/scout/candidates?limit=100') : Promise.resolve({candidates:[] as ScoutCandidate[]}),
         privileged ? api<Overview>('/analytics/overview') : Promise.resolve(overview),
         privileged ? api<{agents:Agent[]}>('/agents') : Promise.resolve({agents}),
         privileged ? api<{tasks:AgentTask[]}>('/tasks?limit=40') : Promise.resolve({tasks:agentTasks}),
@@ -373,6 +376,7 @@ export default function App() {
       setProposalPackages(proposalReadiness.active_packages);
       setServices(serviceData.services);
       setRegistrySources(sourceData.sources);
+      setScoutCandidates(scoutCandidateData.candidates);
       setOverview(overviewData);
       setAgents(agentData.agents);
       setAgentTasks(taskData.tasks);
@@ -1189,6 +1193,33 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  async function toggleScoutAdapter(source:RegistrySource,enabled:boolean) {
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/compliance/sources/'+source.id+'/scout-adapter',{
+        method:'PATCH',body:JSON.stringify({enabled}),
+      });
+      setSuccess(enabled
+        ? 'SCOUT adapter enabled for this reviewed source. No request has been made; global pause and lead-discovery role gates still apply.'
+        : 'SCOUT adapter disabled. No external request was made.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not update SCOUT adapter state.'); }
+    finally { setLoading(false); }
+  }
+
+  async function runScoutSource(source:RegistrySource) {
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      const result=await api<{run_id:string;candidate_count:number;rejected_count:number;candidates:ScoutCandidate[];message:string}>(
+        '/agents/scout/sources/'+source.id+'/run',{method:'POST',body:JSON.stringify({})},
+      );
+      const preview=result.candidates.slice(0,3).map(item=>item.name).join(', ');
+      setSuccess('SCOUT saved '+result.candidate_count+' unverified candidates'+(preview?': '+preview:'')+'. '+result.message);
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'SCOUT run did not start. Check the Owner, source, quota and pause gates.'); }
+    finally { setLoading(false); }
+  }
+
   if(auth!=='ready') return <AccessGate state={auth} onBootstrap={bootstrap} busy={loading} error={error}/>;
 
   const myRole=member?.role||'viewer';
@@ -1484,6 +1515,8 @@ export default function App() {
               <button className="secondary-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'under_review',false)}>Return to review</button>
               <button className="secondary-button" disabled={loading||source.url_validation_error} title={source.url_validation_error?'Block this legacy entry and register a clean replacement.':''} onClick={()=>void reviewRegistrySource(source,'approved',false)}>Approve manual use</button>
               {source.access_method==='documented_api'&&source.terms_url&&<button className="secondary-button" disabled={loading||source.url_validation_error} title={source.url_validation_error?'Block this legacy entry and register a clean replacement.':''} onClick={()=>void reviewRegistrySource(source,'approved',true)}>Approve API automation</button>}
+              {source.base_url==='https://overpass.private.coffee/api/interpreter'&&source.terms_url==='https://overpass.private.coffee/'&&<button className="secondary-button" disabled={loading||source.url_validation_error||source.status!=='approved'||source.automation_allowed!==1} onClick={()=>void toggleScoutAdapter(source,source.adapter_enabled!==1)}>{source.adapter_enabled===1?'Disable SCOUT adapter':'Enable SCOUT adapter'}</button>}
+              {source.adapter_enabled===1&&<button className="primary-button" disabled={loading||schedulerStatus.globally_paused||!agents.some(agent=>agent.role==='lead_discovery'&&agent.enabled===1&&agent.status==='dry_run')} title={schedulerStatus.globally_paused?'Global agent pause is active.': 'Run one bounded, owner-triggered research query.'} onClick={()=>void runScoutSource(source)}>Run SCOUT once</button>}
               <button className="text-button" disabled={loading} onClick={()=>void reviewRegistrySource(source,'blocked',false)}>Block source</button>
             </div>}
           </article>)}</div>}
@@ -1496,6 +1529,14 @@ export default function App() {
             <p className="form-hint">Registration does not approve a source. It starts under review with automation disabled. Approving automation requires a documented API and an HTTPS terms URL.</p>
             <button className="primary-button" disabled={loading}><Plus size={15}/> Register source for review</button>
           </form>}
+          {scoutCandidates.length>0&&<article className="privacy-review-panel">
+            <div className="panel-heading"><div><div className="eyebrow">SCOUT · OPENSTREETMAP</div><h2>Research candidates</h2><p className="panel-subtitle">These are unverified business-level map records, not customer discovery or permission to contact.</p></div><span className="status-chip draft">{scoutCandidates.length} RECORDS</span></div>
+            <div className="detail-list">{scoutCandidates.slice(0,30).map(candidate=><div className="detail-list-row" key={candidate.id}>
+              <div><b>{candidate.name} · {candidate.amenity}</b><span>{[candidate.suburb,candidate.street,candidate.postcode,candidate.cuisine].filter(Boolean).join(' · ')||'No additional location details recorded'}</span>{candidate.website_url&&<a href={candidate.website_url} target="_blank" rel="noreferrer">Business website</a>}<a href={candidate.source_url} target="_blank" rel="noreferrer">OpenStreetMap source record</a></div>
+              <span className="status-chip draft">{candidate.review_status}</span>
+            </div>)}</div>
+            <p className="form-hint">© OpenStreetMap contributors · Open Database License (ODbL). Candidates are stored separately and are not imported into CRM automatically.</p>
+          </article>}
           {myRole==='owner'&&<article className="privacy-review-panel">
             <div className="panel-heading"><div><div className="eyebrow">CUSTOMER DATA GOVERNANCE</div><h2>Retention & deletion review</h2><p className="panel-subtitle">No automatic purge policy is active. Preview linked record counts before designing a lawful retention or anonymisation process.</p></div><span className="status-chip disabled">MANUAL REVIEW</span></div>
             <form className="registry-form" onSubmit={previewBusinessDeletion}>
