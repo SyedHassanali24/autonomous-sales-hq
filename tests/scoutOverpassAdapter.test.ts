@@ -33,7 +33,7 @@ const makeSource=(overrides:Partial<ScoutOverpassSource> = {}):ScoutOverpassSour
 
 const fixture={
   elements:[
-    {type:'node',id:101,lat:24.86,lon:67.01,tags:{name:'Karachi Cafe',amenity:'cafe',cuisine:'coffee_shop','addr:suburb':'Clifton',website:'https://cafe.example.test'}},
+    {type:'node',id:101,lat:24.86,lon:67.01,tags:{name:'Karachi   Cafe',amenity:'cafe',cuisine:'coffee_shop','addr:suburb':'Clifton',website:'https://cafe.example.test'}},
     {type:'way',id:202,center:{lat:24.90,lon:67.05},tags:{name:'Harbour Restaurant',amenity:'restaurant','addr:street':'Sea View Road','addr:postcode':'75500',phone:'+92 300 1234567',email:'hello@example.test'}},
     {type:'relation',id:303,center:{lat:24.88,lon:67.02},tags:{name:'Unsafe Website Cafe',amenity:'cafe',website:'https://user:secret@unsafe.example.test'}},
     {type:'node',id:404,lat:24.8,lon:67.0,tags:{amenity:'restaurant'}},
