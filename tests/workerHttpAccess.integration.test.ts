@@ -4682,4 +4682,46 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(after).toEqual(before);
   });
 
+
+  it('keeps the SCOUT provider offline while global agent pause is active and writes no run or candidate records', async () => {
+    const before=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM scout_source_daily_usage) AS usage,'+
+      "(SELECT COUNT(*) FROM audit_log WHERE action LIKE 'scout_adapter_%') AS audits",
+    ).first<{runs:number;candidates:number;usage:number;audits:number}>();
+
+    const viewerAttempt=await apiRequest('/agents/scout/sources/no-source/run',{
+      method:'POST',
+      token:await accessToken('viewer-http@test.invalid'),
+      body:{},
+    });
+    expect(viewerAttempt.status).toBe(403);
+    expect(await viewerAttempt.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const ownerAttempt=await apiRequest('/agents/scout/sources/no-source/run',{
+      method:'POST',
+      token:await accessToken('owner-http@test.invalid'),
+      body:{},
+    });
+    expect(ownerAttempt.status).toBe(409);
+    expect(await ownerAttempt.json()).toMatchObject({error:'SCHEDULER_GLOBALLY_PAUSED'});
+
+    const candidates=await apiRequest('/agents/scout/candidates',{
+      token:await accessToken('owner-http@test.invalid'),
+    });
+    expect(candidates.status).toBe(200);
+    expect(await candidates.json()).toMatchObject({candidates:[]});
+
+    const after=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM scout_source_daily_usage) AS usage,'+
+      "(SELECT COUNT(*) FROM audit_log WHERE action LIKE 'scout_adapter_%') AS audits",
+    ).first<{runs:number;candidates:number;usage:number;audits:number}>();
+    expect(after).toEqual(before);
+    expect(await testDatabase.prepare(
+      "SELECT value_json FROM workspace_settings WHERE setting_key='agents_globally_paused'",
+    ).first()).toEqual({value_json:'true'});
+  });
 });
