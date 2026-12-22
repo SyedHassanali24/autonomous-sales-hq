@@ -122,7 +122,7 @@ describe('business source evidence audit atomicity', () => {
 
   it('commits owner source review and both audit records atomically', () => {
     expect(reviewRoute).toContain('const reviewWrites = await c.env.DB.batch([');
-    expect(reviewRoute).toContain('UPDATE sources SET status=? WHERE id=? AND business_id=? AND status=?');
+    expect(reviewRoute).toContain('UPDATE sources SET status=?,evidence_summary=? WHERE id=? AND business_id=? AND status=?');
     expect(reviewRoute).toContain("'source_reviewed',? WHERE changes() > 0");
     expect(reviewRoute).toContain('reviewWrites[0]?.meta?.changes ?? 0');
     expect(reviewRoute).toContain("error:'SOURCE_REVIEW_CONFLICT'");
