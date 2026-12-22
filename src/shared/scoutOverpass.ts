@@ -103,7 +103,7 @@ export function parseScoutOverpassResponse(value: unknown): {
 
   for (const raw of value.elements) {
     if (!isRecord(raw) || !['node', 'way', 'relation'].includes(String(raw.type)) ||
-        !Number.isSafeInteger(raw.id) || Number(raw.id) <= 0 || !isRecord(raw.tags)) {
+        typeof raw.id !== 'number' || !Number.isSafeInteger(raw.id) || raw.id <= 0 || !isRecord(raw.tags)) {
       rejected_count++;
       continue;
     }
