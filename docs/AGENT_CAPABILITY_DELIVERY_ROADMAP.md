@@ -277,3 +277,34 @@ The exact combined application/test verification is commit `534d2793c2081d3f05f8
 
 - PR #32 merged on 18 December 2026, so the manual owner-gated Preview workflow is now present on `main`. It has not been dispatched for this integrated candidate.
 - PR #33 remains the Draft/unmerged Production-safety change. `main` protection status is unverified through the connected GitHub permission (no rulesets were returned and the classic branch-protection endpoint was not readable); its actual Production workflow still includes a push-to-main trigger. No deployment, remote D1 mutation, agent activation or customer outreach occurred in the verification above.
+
+## Owner-triggered one-page LENS inspection — 22 December 2026
+
+**Status: implemented and CI-verified in the unmerged PR #30 candidate; not deployed.** This is a controlled manual research capability, not automated prospect discovery or a scheduled autonomous research agent.
+
+### What is now implemented
+
+- An Owner can request one inspection from a business profile only for a source explicitly recorded as a `permitted_public_page`.
+- The exact page hostname must match a Source Registry entry the Owner has approved as `official_website` + `manual_research`, with a recorded HTTPS Terms URL, owner, review timestamp and evidence note. The Registry entry must keep `automation_allowed=0`.
+- The inspector makes one HTML GET request. It does not crawl links, recursively discover pages, add a business or contact, alter scores/priorities, create a task, prepare a proposal, or send a message.
+- The response is bounded to 256 KiB, a 7-second request timeout, HTTP 200 and HTML/XHTML content only. At most two redirects are followed, and each redirect must remain on the exact approved origin.
+- It extracts only a compact factual snapshot: page title, meta description, same-host canonical URL, up to eight H1/H2 headings, mobile viewport declaration, structured-data presence, contact/WhatsApp-link presence, selected social-link presence, noindex signal, response size and timestamp.
+- The raw HTML and actual email/phone link values are not stored in the inspection report. The snapshot and an audit event are stored against the selected source.
+- The UI shows the snapshot and prepares a factual evidence-summary draft. The Owner must review/edit it and separately submit an evidence note before the source can be marked verified. An inspection alone never verifies a source.
+
+### Safety and limitations
+
+- The helper rejects literal IP hosts, localhost/internal/test/example suffixes, embedded URL credentials, non-HTTPS URLs, non-default ports, host changes and paths outside the approved base path.
+- **DNS-rebinding / resolved-address pinning is not independently guaranteed by this implementation.** Owner approval and hostname checks do not replace a network-level SSRF/DNS control. Keep the operation Owner-triggered, one-page and disabled for scheduled/automated use until that additional hardening and Preview network review are complete.
+- This is not browser rendering: JavaScript-only content, authenticated pages and content loaded by client-side scripts are not inspected.
+- It does not infer a digital gap, customer need, buying intent, budget, decision-maker, consent, SEO ranking or commercial opportunity. A human must independently assess the extracted facts.
+- The LENS role's scheduled `lens_evidence_digest` remains a read-only saved-evidence audit; this new route is a separate Owner action and does not enable the LENS agent.
+
+### Validation and release boundary
+
+- Exact integration candidate head: `126710fa41fa7f5b8a98c0b837df8e205d7befd2`.
+- Exact-head CI #1079 passed: **73/73 test files and 515/515 tests**, locked dependency audit **0 vulnerabilities**, Worker TypeScript/binding checks and Cloudflare build. [CI #1079](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50978128387).
+- New tests cover exact approved-host/path checks, IP/local/internal host rejection, metadata extraction and contact-value redaction, same-origin redirects, unsupported HTTP/content types, response-size ceiling, timeout/failure behavior, and an Owner-only Worker HTTP/D1 path with audit persistence and zero task/message/permission creation.
+- The tested website is a synthetic MSW fixture in isolated test infrastructure; no real business website was fetched during CI.
+- PR #30 remains Draft/open/unmerged. The new capability is code-only and has not been deployed to the integrated Preview or Production. Owner browser, network and accessibility QA remain mandatory.
+- No Production D1 write/migration, agent activation, outbound message, customer contact or AFSANA change occurred.
