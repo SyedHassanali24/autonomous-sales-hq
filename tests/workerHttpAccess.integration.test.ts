@@ -1154,6 +1154,18 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await unverifiedAgencyAttempt.json()).toMatchObject({ error: 'AGENCY_IDENTITY_OWNER_ATTESTATION_REQUIRED' });
     await database.prepare('UPDATE agency_profile SET identity_verified=1 WHERE id=1').run();
 
+    const expiredDraft = await apiRequest('/proposals', {
+      method: 'POST',
+      token: ownerToken,
+      body: { ...draftBody, valid_until: '2000-01-01' },
+    });
+    expect(expiredDraft.status).toBe(400);
+    expect(await expiredDraft.json()).toMatchObject({ error: 'PROPOSAL_EXPIRY_IN_PAST' });
+    const noExpiredDraft = await database.prepare(
+      "SELECT COUNT(*) AS count FROM proposals WHERE discovery_record_id='discovery-http'",
+    ).first<{count:number}>();
+    expect(noExpiredDraft?.count).toBe(0);
+
     const [created, competingCreate] = await Promise.all([
       apiRequest('/proposals', { method: 'POST', token: ownerToken, body: draftBody }),
       apiRequest('/proposals', { method: 'POST', token: ownerToken, body: draftBody }),
