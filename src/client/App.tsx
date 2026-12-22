@@ -557,12 +557,20 @@ export default function App() {
   }
 
   async function saveService(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setLoading(true); setError('');
+    event.preventDefault();
+    const priceMin=serviceForm.price_min===''?null:Number(serviceForm.price_min);
+    const priceMax=serviceForm.price_max===''?null:Number(serviceForm.price_max);
+    if([priceMin,priceMax].some(value=>value!==null&&(!Number.isSafeInteger(value)||value<0))) {
+      setError('Service prices must be non-negative whole numbers within the safe integer limit.'); return;
+    }
+    if(priceMin!==null&&priceMax!==null&&priceMax<priceMin) {
+      setError('Maximum price cannot be lower than minimum price.'); return;
+    }
+    setLoading(true); setError(''); setSuccess('');
     try {
       await api('/services',{method:'POST',body:JSON.stringify({
         name:serviceForm.name,category:serviceForm.category,description:serviceForm.description,
-        currency:serviceForm.currency,price_min:serviceForm.price_min===''?null:Number(serviceForm.price_min),
-        price_max:serviceForm.price_max===''?null:Number(serviceForm.price_max),
+        currency:serviceForm.currency,price_min:priceMin,price_max:priceMax,
       })});
       setServiceForm({name:'',category:'development',description:'',currency:'PKR',price_min:'',price_max:''});
       setShowService(false); setSuccess('Service saved as draft.'); await refreshWorkspace();
@@ -1020,14 +1028,28 @@ export default function App() {
   async function saveServicePackage(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if(!selectedService) return;
+    const priceMinor=Math.round(Number(packageForm.price)*100);
+    const scopeItems=packageForm.scope.split('\n').map(x=>x.trim()).filter(Boolean);
+    const deliveryMin=packageForm.deliveryMin===''?null:Number(packageForm.deliveryMin);
+    const deliveryMax=packageForm.deliveryMax===''?null:Number(packageForm.deliveryMax);
+    if(!Number.isSafeInteger(priceMinor)||priceMinor<0) {
+      setError('Enter a valid PKR package price within the supported amount limit.'); return;
+    }
+    if(scopeItems.length>30||scopeItems.some(item=>item.length>200)) {
+      setError('Included scope supports up to 30 items, with 200 characters per item.'); return;
+    }
+    if([deliveryMin,deliveryMax].some(value=>value!==null&&(!Number.isSafeInteger(value)||value<0))||
+      (deliveryMin!==null&&deliveryMax!==null&&deliveryMax<deliveryMin)) {
+      setError('Delivery days must be non-negative whole numbers, and maximum cannot be lower than minimum.'); return;
+    }
     setLoading(true); setError(''); setSuccess('');
     try {
       await api('/services/'+selectedService.id+'/packages',{method:'POST',body:JSON.stringify({
         name:packageForm.name,description:packageForm.description,
-        price_minor:Math.round(Number(packageForm.price)*100),currency:packageForm.currency,
-        scope:packageForm.scope.split('\n').map(x=>x.trim()).filter(Boolean),
-        delivery_days_min:packageForm.deliveryMin===''?null:Number(packageForm.deliveryMin),
-        delivery_days_max:packageForm.deliveryMax===''?null:Number(packageForm.deliveryMax),
+        price_minor:priceMinor,currency:packageForm.currency,
+        scope:scopeItems,
+        delivery_days_min:deliveryMin,
+        delivery_days_max:deliveryMax,
       })});
       setPackageForm({name:'',description:'',price:'',currency:'PKR',scope:'',deliveryMin:'',deliveryMax:''});
       setSuccess('Package saved as draft. It is not available for quoting until owner approval.');
@@ -1590,7 +1612,7 @@ export default function App() {
         {(!packageMap[selectedService.id]||packageMap[selectedService.id].length===0)?<div className="empty-state"><BriefcaseBusiness size={25}/><b>No packages yet</b><span>Create a draft package with its included scope and delivery window. Exclusions and assumptions are reviewed during proposal preparation.</span></div>:<div className="package-list">{packageMap[selectedService.id].map(pkg=><article className="package-card" key={pkg.id}><div className="package-head"><div><b>{pkg.name}</b><span>{pkg.currency} {(pkg.price_minor/100).toLocaleString()}</span></div><span className={'status-chip '+pkg.status}>{pkg.status}</span></div><p>{pkg.description}</p><ul>{(JSON.parse(pkg.scope_json||'[]') as string[]).map((x,i)=><li key={i}>{x}</li>)}</ul><div className="package-foot"><span>Delivery: {pkg.delivery_days_min??'—'}–{pkg.delivery_days_max??'—'} days</span>{member?.role==='owner'&&<select aria-label="Package status" value={pkg.status} onChange={e=>void updatePackageStatus(pkg,e.target.value)}><option value="draft">Draft</option><option value="active">Publish</option><option value="archived">Archive</option></select>}</div></article>)}</div>}
         {(member?.role==='owner'||member?.role==='admin')&&<form className="detail-form" onSubmit={saveServicePackage}>
           <b>Create a package</b>
-          <div className="form-row"><label>Package name<input required maxLength={100} value={packageForm.name} onChange={e=>setPackageForm({...packageForm,name:e.target.value})}/></label><label>Price (PKR)<input required type="number" min="0" max="90071992547409.9" step="0.01" value={packageForm.price} onChange={e=>setPackageForm({...packageForm,price:e.target.value})}/></label></div>
+          <div className="form-row"><label>Package name<input required minLength={2} maxLength={100} value={packageForm.name} onChange={e=>setPackageForm({...packageForm,name:e.target.value})}/></label><label>Price (PKR)<input required type="number" min="0" max="90071992547409.9" step="0.01" value={packageForm.price} onChange={e=>setPackageForm({...packageForm,price:e.target.value})}/></label></div>
           <label>Description<input maxLength={1500} value={packageForm.description} onChange={e=>setPackageForm({...packageForm,description:e.target.value})}/></label>
           <label>Included scope (up to 30 items, 200 characters each)<textarea maxLength={6029} value={packageForm.scope} onChange={e=>setPackageForm({...packageForm,scope:e.target.value})} placeholder={'Responsive website\nDigital menu\nContact / location section'}/></label>
           <div className="form-row"><label>Delivery days minimum<input type="number" min="0" max="9007199254740991" step="1" value={packageForm.deliveryMin} onChange={e=>setPackageForm({...packageForm,deliveryMin:e.target.value})}/></label><label>Delivery days maximum<input type="number" min="0" max="9007199254740991" step="1" value={packageForm.deliveryMax} onChange={e=>setPackageForm({...packageForm,deliveryMax:e.target.value})}/></label></div>
@@ -1848,6 +1870,6 @@ export default function App() {
       </section>
     </div>}
 
-    {showService&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowService(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="service-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">SERVICE CATALOG</div><h2 id="service-title">Add a service</h2></div><button className="icon-button" onClick={()=>setShowService(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveService} className="stack-form"><label>Service name<input required maxLength={100} value={serviceForm.name} onChange={e=>setServiceForm({...serviceForm,name:e.target.value})}/></label><label>Category<select value={serviceForm.category} onChange={e=>setServiceForm({...serviceForm,category:e.target.value})}><option value="development">Development</option><option value="automation">Automation</option><option value="creative">Creative</option><option value="marketing">Marketing</option></select></label><label>Description<textarea maxLength={2000} value={serviceForm.description} onChange={e=>setServiceForm({...serviceForm,description:e.target.value})}/></label><div className="form-row"><label>Minimum price<input type="number" min="0" max="9007199254740991" step="1" value={serviceForm.price_min} onChange={e=>setServiceForm({...serviceForm,price_min:e.target.value})}/></label><label>Maximum price<input type="number" min="0" max="9007199254740991" step="1" value={serviceForm.price_max} onChange={e=>setServiceForm({...serviceForm,price_max:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowService(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Save draft'}</button></div></form></section></div>}
+    {showService&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowService(false)}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="service-title" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><div className="eyebrow">SERVICE CATALOG</div><h2 id="service-title">Add a service</h2></div><button className="icon-button" onClick={()=>setShowService(false)} aria-label="Close"><X size={17}/></button></div><form onSubmit={saveService} className="stack-form"><label>Service name<input required minLength={2} maxLength={100} value={serviceForm.name} onChange={e=>setServiceForm({...serviceForm,name:e.target.value})}/></label><label>Category<select value={serviceForm.category} onChange={e=>setServiceForm({...serviceForm,category:e.target.value})}><option value="development">Development</option><option value="automation">Automation</option><option value="creative">Creative</option><option value="marketing">Marketing</option></select></label><label>Description<textarea maxLength={2000} value={serviceForm.description} onChange={e=>setServiceForm({...serviceForm,description:e.target.value})}/></label><div className="form-row"><label>Minimum price<input type="number" min="0" max="9007199254740991" step="1" value={serviceForm.price_min} onChange={e=>setServiceForm({...serviceForm,price_min:e.target.value})}/></label><label>Maximum price<input type="number" min="0" max="9007199254740991" step="1" value={serviceForm.price_max} onChange={e=>setServiceForm({...serviceForm,price_max:e.target.value})}/></label></div><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setShowService(false)}>Cancel</button><button className="primary-button" disabled={loading}>{loading?'Saving…':'Save draft'}</button></div></form></section></div>}
   </main>;
 }
