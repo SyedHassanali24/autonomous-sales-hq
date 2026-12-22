@@ -405,7 +405,7 @@ jobs:
           {
             echo "## Integrated Preview deployment"
             echo
-            echo "- Source commit: `$SOURCE_COMMIT`"
+            echo "- Source commit: $SOURCE_COMMIT"
             echo "- Stable Preview URL: $PREVIEW_URL"
             echo "- Unique deployment URL: $DEPLOYMENT_URL"
             echo "- Health probe: $HEALTH_RESULT (HTTP $HEALTH_STATUS)"
