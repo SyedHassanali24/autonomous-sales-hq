@@ -23,9 +23,9 @@ This dated snapshot supersedes older status statements in this roadmap where the
 - The last integrated Preview dispatch failed at the read-only D1 preflight with HTTP 403. A new integrated Preview run has not been verified.
 
 ### Code and release verification
-- PR #30 is open, Draft and unmerged at `79fa3ff749c3fd09d3c0fb30131dbd4df754c0df`; GitHub reports it mergeable at the last metadata check.
-- Exact-head CI #1061 is running on that commit. Dependency install, high/critical dependency audit, Worker TypeScript/type generation and Cloudflare build have passed; unit and D1 integration tests remain in progress. [CI #1061](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969015535).
-- CI #1060 on the previous docs commit failed one documentation contract assertion because the refreshed runbook omitted the explicit warning against blanket migration replays. The warning has been restored; #1061 is the validation run for the corrected head.
+- PR #30 remains open, Draft and unmerged; consult the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for its current head SHA and mergeability.
+- The immediately preceding candidate commit `79fa3ff749c3fd09d3c0fb30131dbd4df754c0df` passed exact-head CI #1061: **72/72 test files and 506/506 tests passed**, dependency audit found **0 vulnerabilities**, and Worker TypeScript/type generation/build passed. [CI #1061](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969015535).
+- Later commits refreshed documentation only. The current PR head still requires its own exact-head CI result before it can be called green. CI #1060 on the earlier docs revision failed one migration-warning assertion; the required warning was restored before #1061 passed.
 - PR #30 remains a candidate only. It has not been merged or deployed to Preview/Production. GitHub reports main as unprotected; required CI enforcement is not configured.
 - The Production workflow on main is manual-only and owner-gated; ordinary pushes do not start Production deployment. The Preview workflow on main is also manual-only and attestation-gated.
 - No integrated Preview deployment, owner/non-owner browser QA, responsive/accessibility QA or post-interaction D1 audit is established.

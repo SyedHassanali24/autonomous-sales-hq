@@ -14,8 +14,9 @@ This read-only Production D1 audit supersedes the older snapshot below. The quer
 - Production application migrations are `0001`–`0009`; migration `0010` and `proposals.tax_evidence_ref` are Preview-only and are not applied in Production.
 
 ### Current code and release evidence
-- PR #30 is open, Draft and unmerged at `79fa3ff749c3fd09d3c0fb30131dbd4df754c0df`. CI #1061 is running on this exact candidate; dependency install, high/critical audit, Worker type-check and build have passed, while unit/D1 integration tests are still running. [Live CI #1061](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969015535).
-- The prior CI #1060 failed only because a documentation contract assertion expected the explicit D1 migration replay warning; that warning has been restored in the current candidate. Do not count #1060 as passed.
+- PR #30 remains open, Draft and unmerged; see the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for its current head SHA.
+- The immediately preceding candidate commit `79fa3ff749c3fd09d3c0fb30131dbd4df754c0df` passed exact-head CI #1061: **72/72 test files and 506/506 tests passed**, dependency audit found **0 vulnerabilities**, and Worker type-check/build passed. [CI #1061](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969015535).
+- Subsequent commits refreshed documentation only; the exact current PR head must pass its own CI before being called green. CI #1060 on the earlier docs revision failed one documentation contract assertion; the required blanket-migration replay warning was restored before #1061 passed.
 - Preview D1 has migrations `0001`–`0010` and the verified `0010_proposal_tax_evidence` checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`; the Preview column is `TEXT NOT NULL DEFAULT ''`.
 - The integrated PR #30 Worker has not been deployed to Preview. The existing Harbour Table Preview is an older demo deployment, not the current candidate. The last integrated Preview workflow attempt failed at the read-only D1 preflight with HTTP 403; no newer integrated Preview run has been verified.
 - Production schema, Worker deployment, agent activation and customer outreach have not been changed by this documentation refresh.
