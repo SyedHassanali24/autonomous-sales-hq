@@ -1400,9 +1400,10 @@ api.post('/crm/businesses/:id/sources/:sourceId/review-brief', async (c) => {
   const businessId = c.req.param('id');
   const sourceId = c.req.param('sourceId');
   const source = await c.env.DB.prepare(
-    'SELECT id,business_id,source_url FROM sources WHERE id=? AND business_id=?',
-  ).bind(sourceId,businessId).first<{id:string;business_id:string;source_url:string}>();
+    'SELECT id,business_id,source_url,status FROM sources WHERE id=? AND business_id=?',
+  ).bind(sourceId,businessId).first<{id:string;business_id:string;source_url:string;status:string}>();
   if (!source) return c.json({error:'SOURCE_NOT_FOUND'},404);
+  if (source.status === 'rejected') return c.json({error:'SOURCE_REJECTED'},409);
   const business = await c.env.DB.prepare(
     'SELECT name FROM businesses WHERE id=?',
   ).bind(businessId).first<{name:string}>();
