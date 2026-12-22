@@ -16,6 +16,7 @@ This read-only Production D1 audit supersedes the older snapshot below. The quer
 ### Current code and release evidence
 - PR #30 remains open, Draft and unmerged; see the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for its current head SHA.
 - Exact application-code head `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed CI [#1116](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976): **76/76 test files and 529/529 tests passed**, high/critical dependency audit found **0 vulnerabilities**, and Worker TypeScript/type-generation/build plus D1 integration tests passed.
+- Latest exact PR #30 head `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` also passed CI [#1119](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50990569858), confirming the current release candidate and documentation checks. This is not a deployment or customer-sale verification.
 - CRM Business Profiles now include a printable A4 First-visit conversation card and a **Field Visit History** form. A visit result is audit-logged and can be read back without creating discovery, permission, scores, tasks, proposals, messages or customer outreach.
 - Field visit outcomes are factual visit-attempt records only. If an owner/manager confirms an actual need, save it separately through Customer discovery. Record exact-channel follow-up permission only through the separate permission form when explicitly granted.
 - The field card and visit log are code-only. They have not been deployed or browser-tested in Preview.
