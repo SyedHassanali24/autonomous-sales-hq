@@ -15,8 +15,8 @@ This read-only Production D1 audit supersedes the older snapshot below. The quer
 
 ### Current code and release evidence
 - PR #30 remains open, Draft and unmerged; see the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for its current head SHA.
-- The immediately preceding candidate commit `79fa3ff749c3fd09d3c0fb30131dbd4df754c0df` passed exact-head CI #1061: **72/72 test files and 506/506 tests passed**, dependency audit found **0 vulnerabilities**, and Worker type-check/build passed. [CI #1061](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969015535).
-- Subsequent commits refreshed documentation only; the exact current PR head must pass its own CI before being called green. CI #1060 on the earlier docs revision failed one documentation contract assertion; the required blanket-migration replay warning was restored before #1061 passed.
+- Current candidate commit `9bdc5f5ddb5076d26c2ef1d64e3b92defe63d30f` passed exact-head CI #1063: **72/72 test files and 506/506 tests passed**, high/critical dependency audit found **0 vulnerabilities**, and Worker TypeScript/type-generation/build passed. [CI #1063](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969423203).
+- A prior documentation contract assertion failed in CI #1060; the missing blanket-migration replay warning was restored, and the exact current candidate subsequently passed CI #1063.
 - Preview D1 has migrations `0001`–`0010` and the verified `0010_proposal_tax_evidence` checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67`; the Preview column is `TEXT NOT NULL DEFAULT ''`.
 - The integrated PR #30 Worker has not been deployed to Preview. The existing Harbour Table Preview is an older demo deployment, not the current candidate. The last integrated Preview workflow attempt failed at the read-only D1 preflight with HTTP 403; no newer integrated Preview run has been verified.
 - Production schema, Worker deployment, agent activation and customer outreach have not been changed by this documentation refresh.
