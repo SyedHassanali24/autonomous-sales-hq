@@ -8,7 +8,7 @@
 
 A free-first, human-supervised sales operations platform for a small digital agency. It is designed to discover opportunities through permitted sources, research business needs, qualify leads, prepare transparent outreach, manage conversations and follow-ups, build scoped proposals, and track the first verified paid sale.
 
-> **Verified release status — 22 December 2026:** The live Cloudflare Worker is an earlier Production deployment, not the current integrated candidate. PR #30 is open, Draft and unmerged. The last application-code candidate commit `9bdc5f5ddb5076d26c2ef1d64e3b92defe63d30f` passed exact-head CI #1063: **72/72 test files and 506/506 tests**, high/critical dependency audit reported **0 vulnerabilities**, and Worker type-check/build passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50969423203)). Subsequent PR-branch updates are documentation-only; see the live PR for the current branch head and its exact-head CI check. This is source/build validation only, not a deployment. The integrated candidate has not been deployed to Preview. Production and Preview databases are separate; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the current schema and release gates.
+> **Verified release status — 22 December 2026:** The live Cloudflare Production Worker remains on the earlier 18 December deployment/version `b35eb0f9-bf8f-4d49-8292-704e770ee878`, not the current integrated candidate. PR #30 is open, Draft and unmerged. The integrated application-code baseline `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed exact-head CI #1116: **76/76 test files and 529/529 tests**, zero high/critical dependency vulnerabilities, and Worker type-check/build plus D1 integration tests passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976)). Later PR updates are documentation/release-state refreshes; use the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) and its latest exact-head CI for the current branch SHA. This validates source/build only, not deployment. The integrated candidate has not been deployed to Preview.
 
 ## Locked decisions
 - Completely separate from AFSANA. No AFSANA repository, Worker or database is modified.
@@ -35,14 +35,15 @@ A free-first, human-supervised sales operations platform for a small digital age
 - Dedicated D1 database: autonomous-sales-hq, APAC.
 - Migrations 0001–0010 are in the repository. As of 22 December 2026, Preview D1 has all ten migrations and the verified `0010_proposal_tax_evidence` checksum; Production D1 has migrations 0001–0009 only. Migration 0010 has **not** been applied to Production.
 - Production D1 read-only audit on 22 December: five businesses and five contacts; zero contact-permission records, discovery records, conversations, proposals or deals. There is no verified first sale.
-- All ten agents are seeded and paused; zero are enabled, there are zero task rows, global agent/outbound pauses are true and automation mode is assisted.
-- The integrated PR #30 Worker has not yet been deployed to isolated Preview. The currently existing Harbour Table Preview is an older demo build, not this candidate.
+- All ten roles are seeded and paused; zero are enabled, there are zero task rows, global agent/outbound pauses are true and automation mode is assisted.
+- Read-only Preview D1 verification on 22 December confirmed all ten migrations, ten roles, zero non-paused enabled roles, both global pauses true, assisted mode and zero task rows. This is only a D1 state check; the integrated PR #30 Worker has not yet been deployed to isolated Preview.
+- The currently existing Harbour Table Preview is an older demo build, not this candidate. Production and Preview Worker code should not be considered the same release.
 - Customer discovery and channel-specific permission must be real and recorded. Public contact details are not consent.
 - No customer payment evidence should be counted unless independently verified.
 
 ## Current implementation limits
 
-The ten role handlers are bounded, deterministic internal workflows/readiness checks—not ten autonomous AI agents. No LLM/provider integration, automatic external prospect discovery, live website research adapter, inbox connector or outbound email/WhatsApp sender is active. ECHO can prepare internal drafts only. All agents and outbound remain paused until separately reviewed and approved.
+The ten role handlers are bounded, deterministic internal workflows/readiness checks—not ten autonomous AI agents. No LLM/provider integration, automatic external prospect discovery, live website research adapter, inbox connector or outbound email/WhatsApp sender is active. A Cloudflare Workers AI provider candidate and its default-off, usage/privacy gates are documented in [the agent capability roadmap](docs/AGENT_CAPABILITY_DELIVERY_ROADMAP.md); no AI binding or inference call is enabled. ECHO can prepare internal drafts only. All agents and outbound remain paused until separately reviewed and approved.
 
 ## First verified sale workflow
 See [planning/FIRST_SALE_PLAYBOOK.md](planning/FIRST_SALE_PLAYBOOK.md) for the owner checklist, discovery questions, CRM evidence rules, qualification criteria, offer approval, proposal limitations, acceptance, payment verification and delivery handover.
