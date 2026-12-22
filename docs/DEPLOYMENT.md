@@ -2,7 +2,7 @@
 
 > **Current verified release state — 22 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is open, Draft, unmerged and mergeable. Current exact PR head: `5939fd4f09482aeaf9263187f81ee2472f63637b` (129 changed files); exact-head CI #1120 passed all quality steps ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50991471885)).
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains open, Draft, unmerged and mergeable. Always use the **live PR head SHA** shown on GitHub immediately before any owner-dispatched Preview run; this runbook intentionally does not pin a reusable candidate SHA.
 > - Application-code commit `770843cddda4cadc9d57b1053c39cf999c4a7bb5` passed exact-head CI #1116: **76/76 test files, 529/529 tests**, zero high/critical dependency vulnerabilities, Worker/TypeScript type generation, Cloudflare build and D1 integration tests all passed ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50983788976)).
 > - Latest PR #30 exact-head CI #1120 for `5939fd4f09482aeaf9263187f81ee2472f63637b` passed dependency audit, TypeScript/Worker type generation, Cloudflare build and unit/D1 integration tests. The exact-head run validates the current documentation/release state on top of the already-tested application code; it does not prove deployment or commercial readiness ([run](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50991471885)).
 > - Both `.github/workflows/preview-harbour-table.yml` and `.github/workflows/deploy.yml` are present on `main`. They are manual-only and owner-gated. Production deploy has no routine `push` trigger.
@@ -52,7 +52,7 @@ Update the secret only in GitHub repository → Settings → Secrets and variabl
 4. Review the run logs. A failed preflight is not a deployment; do not bypass it with direct uploads or a version-preview URL.
 5. Record the resulting deployment SHA and URLs, then perform authenticated owner QA and role-denial checks.
 
-Current exact candidate SHA at the latest verification: `22d9e5f5c0ad2b79599378a4d166ccd0c2feb50a` (exact-head CI #1119 passed). Re-read PR #30 immediately before any owner-dispatched Preview run; do not reuse this SHA if the PR head has changed.
+Do not reuse any SHA recorded in this runbook. Immediately before dispatch, re-read PR #30 and copy the exact current 40-character head SHA from GitHub; the Preview workflow rejects stale candidates.
 
 ### Deploy to Cloudflare (Production)
 
