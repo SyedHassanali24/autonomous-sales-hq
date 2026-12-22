@@ -1908,6 +1908,10 @@ api.post('/proposals', async (c) => {
   const input = validateProposalInput(body);
   if (!input) return c.json({ error:'INVALID_PROPOSAL_DRAFT',message:'Check the customer request, active package, title, scope, exclusions, payment terms and tax note.' },400);
 
+  if (input.valid_until && input.valid_until < karachiDateOnly()) {
+    return c.json({error:'PROPOSAL_EXPIRY_IN_PAST',message:'Choose today or a future expiry date, or leave the expiry blank.'},400);
+  }
+
   const discovery = await c.env.DB.prepare(
     "SELECT id,business_id,decision_maker_status,proposal_requested,proposal_request_evidence,confirmed_need FROM discovery_records WHERE id=?",
   ).bind(input.discovery_record_id).first<{
