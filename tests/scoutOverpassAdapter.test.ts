@@ -107,9 +107,10 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
       {type:'node',id:1,lat:91,lon:67,tags:{name:'Bad Coordinate',amenity:'cafe'}},
       {type:'node',id:2,lat:24,lon:67,tags:{name:'Valid Cafe',amenity:'cafe'}},
       {type:'node',id:2,lat:24,lon:67,tags:{name:'Duplicate Cafe',amenity:'cafe'}},
+      {type:'node',id:3,lat:31.5,lon:74.3,tags:{name:'Outside Karachi Window',amenity:'restaurant'}},
     ]});
     expect(parsed.candidates).toHaveLength(1);
-    expect(parsed.rejected_count).toBe(2);
+    expect(parsed.rejected_count).toBe(3);
   });
 
   it('sends only a fixed HTTPS POST, forbids redirects and enforces the bounded JSON response',async()=>{
