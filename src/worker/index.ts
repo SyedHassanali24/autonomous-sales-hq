@@ -462,7 +462,7 @@ api.post('/services', async (c) => {
   if (!slug) return c.json({ error: 'INVALID_SERVICE_SLUG' }, 400);
   for (const field of ['price_min','price_max'] as const) {
     const value = body[field];
-    if (value !== undefined && value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < 0)) {
+    if (value !== undefined && value !== null && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) {
       return c.json({ error: 'INVALID_PRICE' }, 400);
     }
   }
@@ -525,7 +525,7 @@ api.patch('/services/:id', async (c) => {
   for (const field of ['price_min','price_max'] as const) {
     if (body[field] !== undefined) {
       const value = body[field];
-      if (value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < 0)) return c.json({ error: 'INVALID_PRICE' }, 400);
+      if (value !== null && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) return c.json({ error: 'INVALID_PRICE' }, 400);
       updates.push(field + '=?'); values.push(value as number | null);
     }
   }
