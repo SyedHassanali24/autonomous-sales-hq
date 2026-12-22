@@ -198,16 +198,16 @@ function parseInspection(html: string, requestedUrl: string, finalUrl: string, h
     const attrs = attributes(tag);
     return (attrs.name || '').toLowerCase() === 'viewport' && !!attrs.content?.trim();
   }) ?? false;
-  const hasStructuredData = /<script\\b[^>]*type\\s*=\\s*["']application\\/ld\\+json["']/i.test(html) ||
-    /\\bitemscope\\b[^>]*\\bitemtype\\s*=|\\bitemtype\\s*=\\s*["'][^"']*schema\\.org/i.test(html);
+  const hasStructuredData = /<script\b[^>]*type\s*=\s*["']application\/ld\+json["']/i.test(html) ||
+    /\bitemscope\b[^>]*\bitemtype\s*=|\bitemtype\s*=\s*["'][^"']*schema\.org/i.test(html);
   const openGraph = {
     title: !!readMeta(html, 'og:title'),
     description: !!readMeta(html, 'og:description'),
     image: !!readMeta(html, 'og:image'),
   };
-  const h1Count = [...html.matchAll(/<h1\\b[^>]*>/gi)].length;
-  const imageTags = [...html.matchAll(/<img\\b[^>]*>/gi)].map((match) => attributes(match[0]));
-  const imagesWithoutAlt = imageTags.filter((attrs) => !attrs.alt?.trim()).length;
+  const h1Count = [...html.matchAll(/<h1\b[^>]*>/gi)].length;
+  const imageTags = [...html.matchAll(/<img\b[^>]*>/gi)].map((match) => attributes(match[0]));
+  const imagesWithoutAlt = imageTags.filter((attrs) => attrs.alt === undefined).length;
   const noindex = /noindex/i.test(readMeta(html, 'robots') || '') || /noindex/i.test(xRobotsTag || '');
   const warnings: string[] = [];
   if (!title) warnings.push('No page title found.');
