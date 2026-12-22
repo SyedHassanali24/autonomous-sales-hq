@@ -10,6 +10,7 @@
 > - Preview #12 verified its deployed source and Preview D1/Access bindings through Cloudflare API. Its unauthenticated `/health` probe reached a Cloudflare Access challenge/deny; owner-authenticated browser health, non-owner denial, responsive, keyboard and accessibility QA remain pending.
 > - Last read-only Preview D1 verification found migrations 0001–0010, with migration 0010 checksum `6c66ece7007e3283ccb6b5cadc6769c74d69cc67` and `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`. Do not replay 0010. Apply 0011 only after a separate explicit Preview-only Owner approval and exact artifact recheck; use `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md`.
 > - Production D1 remains at migrations 0001–0009; no Production migration 0010/0011, Production Worker release, PR merge, agent activation or customer outreach is authorized by this update.
+- Candidate Production deployment workflow now separately requires Owner attestations for migrations 0010 and 0011, in addition to Owner release approval and complete schema verification. It read-only checks the SCOUT schema; Production remains at migrations 0001–0009, so these gates must remain false. Prepared-only runbook: docs/PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md.
 > - Ten agent roles remain paused/disabled, `agents_globally_paused=true`, `outbound_globally_paused=true`, and automation remains assisted. No real prospect discovery query or first sale has been executed/verified.
 
 ## Environment identities
@@ -70,6 +71,8 @@ Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` has exactly migrations 0001–
 The `proposals.tax_evidence_ref` column is `TEXT NOT NULL DEFAULT ''`. Latest read-only checks returned zero rows written. Do not repeat migration 0010 or ledger writes.
 
 ### Production — migrations 0010 and 0011 not applied
+
+The candidate Production workflow has separate false-by-default inputs for migration 0010 and migration 0011. Its read-only preflight verifies the complete 0001–0011 ledger, tax-evidence column, SCOUT adapter columns, three SCOUT tables, all 42 required SCOUT table columns and four indexes. It performs no SQL writes or migrations. The workflow remains on PR #30 until a separate Owner-reviewed PR merge; it does not authorize either migration. See docs/PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md.
 
 Production D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` has migrations 0001–0009. The `tax_evidence_ref` column, SCOUT adapter schema and migration ledger rows 0010/0011 are absent. No Production migration is authorized by this runbook.
 

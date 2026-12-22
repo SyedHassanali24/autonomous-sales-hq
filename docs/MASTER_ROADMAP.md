@@ -413,3 +413,12 @@ The 406 passing tests demonstrate code-path verification, not that the product i
 - Migration 0011 runbook is prepared only; no D1 write, schema mutation, deploy or merge was performed. Its execution needs separate Preview-only Owner approval.
 - Exact latest head `07a2da989bb929e87737062fb6e2e4247789cbed` passed CI #51030986004: 79/79 test files, 573/573 tests, dependency audit 0 vulnerabilities, TypeScript/Worker checks and Cloudflare build. This validates the current migration 0011 workflow/test changes, not a Preview D1 migration or deployment.
 - Global agent and outbound pauses remain on. No external provider query, customer contact, agent activation, Production migration/deploy or first sale occurred.
+
+
+## Production migration gate update — 22 December 2026
+
+The candidate Production deployment workflow now separately requires false-by-default Owner attestations for migration 0010 and migration 0011, as well as Production schema verification and Owner release approval. Before any deployment it performs six read-only D1 checks for the full 0001–0011 ledger, the tax-evidence column, both SCOUT adapter columns, the three SCOUT tables, all 42 required SCOUT table columns and four indexes.
+
+Production D1 remains at migrations 0001–0009. Neither migration 0010 nor migration 0011 has been applied or approved on Production. The workflow change is still on PR #30, not active on main until a separate PR review/merge. It applies no migrations.
+
+Prepared-only runbook: docs/PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md. The runbook explicitly separates the two schema approvals and requires exact migration artifact SHA checks before any future operation.
