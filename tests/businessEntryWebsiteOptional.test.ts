@@ -48,3 +48,23 @@ describe('Services catalog first-use guidance', () => {
     expect(app).toContain('Exclusions and assumptions are reviewed during proposal preparation.');
   });
 });
+
+describe('CRM Add Business form follows API field limits', () => {
+  it('bounds all four visible fields to Worker validation limits', () => {
+    expect(app).toContain('Business name<input required minLength={2} maxLength={120}');
+    expect(app).toContain('Website (optional)<input maxLength={500}');
+    expect(app).toContain('Industry<input required minLength={2} maxLength={80}');
+    expect(app).toContain('City<input maxLength={100}');
+  });
+
+  it('trims values, converts blank optional fields to null and validates before submit', () => {
+    expect(app).toContain('const name=businessForm.name.trim()');
+    expect(app).toContain('const industry=businessForm.industry.trim()');
+    expect(app).toContain('const city=businessForm.city.trim()||null');
+    expect(app).toContain('const websiteUrl=businessForm.website_url.trim()||null');
+    expect(app).toContain('Business name must be 2–120 characters.');
+    expect(app).toContain('Industry must be 2–80 characters.');
+    expect(app).toContain('City must be 2–100 characters or left blank.');
+    expect(app).toContain('Website address must be 500 characters or fewer.');
+  });
+});
