@@ -28,6 +28,13 @@ describe('Cloudflare Worker Rate Limiting helper', () => {
     expect(limit).toHaveBeenCalledWith({ key: 'member:owner-1' });
   });
 
+  it('fails closed when a configured limiter returns a malformed response', async () => {
+    const binding = {
+      limit: async () => null,
+    } as unknown as RateLimitBinding;
+    await expect(isRateLimited(binding, 'member:owner-1')).resolves.toBe(true);
+  });
+
   it('fails closed when a configured Cloudflare rate-limit binding throws', async () => {
     const binding: RateLimitBinding = {
       limit: async () => { throw new Error('simulated binding outage'); },
