@@ -177,5 +177,14 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
       new Response('not-json',{status:200,headers:{'content-type':'application/json'}})
     ))).rejects.toThrow('SCOUT_PROVIDER_JSON_INVALID');
+
+    const invalidUtf8 = new Uint8Array([
+      ...new TextEncoder().encode('{"elements":[],"noise":"'),
+      0xff,
+      ...new TextEncoder().encode('"}'),
+    ]);
+    await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(invalidUtf8,{status:200,headers:{'content-type':'application/json'}})
+    ))).rejects.toThrow('SCOUT_PROVIDER_JSON_INVALID');
   });
 });

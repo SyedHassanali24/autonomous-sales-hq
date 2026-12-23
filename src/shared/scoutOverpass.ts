@@ -237,7 +237,12 @@ export async function fetchScoutOverpassCandidates(
     responseBody.set(chunk,responseOffset);
     responseOffset+=chunk.byteLength;
   }
-  const responseText = new TextDecoder().decode(responseBody);
+  let responseText: string;
+  try {
+    responseText = new TextDecoder('utf-8', { fatal: true }).decode(responseBody);
+  } catch {
+    throw new Error('SCOUT_PROVIDER_JSON_INVALID');
+  }
   let responseJson: unknown;
   try {
     responseJson = JSON.parse(responseText);
