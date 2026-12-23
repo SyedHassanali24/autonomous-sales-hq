@@ -187,3 +187,17 @@ This dated refresh supersedes the 16 December aggregate counts above where they 
 Do not quote the draft PKR 45,000 / 10–14 working-day placeholder. Do not publish a service or package until legal/trading identity, applicable tax treatment, scope, exclusions, delivery capacity, price and payment/cancellation/support terms are owner-approved. The 16 source rows are not verified evidence, and no public contact detail establishes permission. The next real-world sales milestone remains a respectful discovery conversation with an owner/authorized manager, followed by accurate CRM recording and separate channel-specific permission only if explicitly granted.
 
 No CRM state, Production data, agent state or outbound setting was changed by this audit.
+
+
+## Live release-gate refresh — read-only verification, 23 December 2026
+
+This refresh supersedes older code/CI references and dated database snapshots above where they differ. It does not approve an offer, database migration, deployment or customer contact.
+
+- Application-code commit `b3db28b54c108247090b7fc90599c89eca714863` passed exact-head CI #1261: **79/79 test files, 581/581 tests**, 0 dependency vulnerabilities, TypeScript/Worker checks and Cloudflare build.
+- The documentation-only PR #30 head `99dd7153cc0726771185455e72488eb7458abc68` passed CI #1263 with **79/79 files and 581/581 tests**. PR #30 remains Draft/open/unmerged. Safety PR #33 is merged; GitHub still reports `main` as unprotected.
+- Fresh read-only D1 verification: Preview has migrations 0001–0010 with matching stored checksums; Production has migrations 0001–0009. SCOUT migration 0011 and its three tables are absent from both environments. All queries reported `rows_written=0`.
+- Preview and Production each still contain ten agent roles, zero enabled, ten paused and zero tasks. `agents_globally_paused=true`, `outbound_globally_paused=true` and `automation_mode=assisted` in both environments.
+- The latest application candidate has not been deployed to integrated Preview. Preview migration 0011, authenticated Owner/non-owner browser checks, responsive/mobile/keyboard/accessibility QA, Production migrations/release, and branch protection remain pending.
+- Five Production businesses and five contacts remain the last recorded CRM baseline; no contact-permission, discovery, conversation, proposal or deal records were verified in the 23 December first-sale audit. All five services remain Draft; the sole Restaurant Digital Starter package remains a draft planning placeholder at PKR 45,000 / 10–14 working days.
+- No offer is ready to quote and no first sale is verified. Do not quote the placeholder or treat public business data as contact permission. No migration, deployment, agent activation, customer contact, outbound message or payment was made during this refresh.
+
