@@ -58,9 +58,10 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
     expect(firstDatabaseRead).toBeGreaterThan(edgeGuard);
   });
 
-  it('marks every Worker rate-limit call as required in deployed environments', () => {
-    const calls = worker.match(/isRateLimited\([^\n]*Boolean\(c\.env\.APP_ENV\)\)/g) || [];
+  it('requires an environment-aware guard on every Worker rate-limit call site', () => {
+    const calls = worker.split('\n').filter((line) => line.includes('isRateLimited('));
     expect(calls).toHaveLength(5);
+    expect(calls.every((line) => line.includes('Boolean(c.env.APP_ENV)'))).toBe(true);
   });
 
   it('returns HTTP 429 with Retry-After when either budget is exhausted', () => {
