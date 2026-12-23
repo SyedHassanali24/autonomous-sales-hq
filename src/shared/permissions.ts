@@ -11,17 +11,43 @@ export type PermissionChannelContact = {
   public_source_url?: string | null;
 };
 
-/** Returns whether a contact has the route required by a channel; this is not consent. */
+function hasUsableEmailRoute(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const email = value.trim();
+  return email.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+}
+
+function hasUsablePhoneRoute(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const phone = value.trim();
+  const digits = phone.replace(/\\D/g, '');
+  return phone.length >= 7 && phone.length <= 40 &&
+    digits.length >= 7 && digits.length <= 15 && /^[+0-9()\\s.-]+$/.test(phone);
+}
+
+function hasUsableWebsiteRoute(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const reference = value.trim();
+  if (!reference || reference.length > 500) return false;
+  try {
+    const url = new URL(reference);
+    return url.protocol === 'https:' && url.hostname.includes('.') && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+/** Checks route data shape only; it is never proof of channel availability or consent. */
 export function contactSupportsPermissionChannel(
   contact: PermissionChannelContact | null | undefined,
   channel: unknown,
 ): channel is PermissionChannel {
   if (!contact) return false;
   switch (channel) {
-    case 'email': return typeof contact.business_email === 'string' && contact.business_email.trim().length > 0;
+    case 'email': return hasUsableEmailRoute(contact.business_email);
     case 'whatsapp':
-    case 'phone': return typeof contact.business_phone === 'string' && contact.business_phone.trim().length > 0;
-    case 'website_chat': return typeof contact.public_source_url === 'string' && contact.public_source_url.trim().length > 0;
+    case 'phone': return hasUsablePhoneRoute(contact.business_phone);
+    case 'website_chat': return hasUsableWebsiteRoute(contact.public_source_url);
     default: return false;
   }
 }

@@ -33,7 +33,7 @@ import { validateSourceReview } from '../shared/lens';
 import { inspectLensWebsite, validateLensWebsiteTarget, LensWebsiteInspectionError, type LensWebsiteInspection } from '../shared/lensWebsite';
 import { buildLensReviewBrief } from '../shared/lensBrief';
 import { verifyCloudflareAccessJwt } from '../shared/accessJwt';
-import { hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
+import { contactSupportsPermissionChannel, hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';
 import { getIdentityRateLimitKey, isRateLimited, type RateLimitBinding } from '../shared/rateLimit';
 
 type AccessIdentity = { email?: string; name?: string; user_uuid?: string };
@@ -1676,24 +1676,27 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
     error: 'OWNER_PERMISSION_ATTESTATION_REQUIRED',
     message: 'The owner must confirm that explicit, current permission was independently verified for this exact contact, channel and purpose.',
   }, 400);
-  if (!['email','whatsapp','phone','website_chat'].includes(String(body.channel))) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
+  const permissionChannel = typeof body.channel === 'string' ? body.channel : '';
+  if (!['email','whatsapp','phone','website_chat'].includes(permissionChannel)) return c.json({ error: 'INVALID_PERMISSION_CHANNEL' }, 400);
   if (!validText(body.purpose,3,120) || !validText(body.evidence_ref,8,500)) return c.json({ error: 'PURPOSE_AND_EVIDENCE_REFERENCE_REQUIRED' }, 400);
-  if (body.channel === 'email' && !contact.business_email) return c.json({ error: 'CONTACT_HAS_NO_EMAIL_FOR_THIS_CHANNEL' }, 400);
-  if (['whatsapp','phone'].includes(String(body.channel)) && !contact.business_phone) return c.json({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' }, 400);
-  if (body.channel === 'website_chat' && !contact.public_source_url) return c.json({ error: 'CONTACT_HAS_NO_SOURCE_FOR_THIS_CHANNEL' }, 400);
+  if (!contactSupportsPermissionChannel(contact, permissionChannel)) {
+    if (permissionChannel === 'email') return c.json({ error: 'CONTACT_HAS_NO_EMAIL_FOR_THIS_CHANNEL' }, 400);
+    if (permissionChannel === 'whatsapp' || permissionChannel === 'phone') return c.json({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' }, 400);
+    return c.json({ error: 'CONTACT_HAS_NO_SOURCE_FOR_THIS_CHANNEL' }, 400);
+  }
   const permissionId = crypto.randomUUID();
-  const permissionMetadata = {channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true};
+  const permissionMetadata = {channel:permissionChannel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true};
   // The conditional insert closes the race between duplicate-check requests. changes() gates both audit writes.
   const permissionWrites = await c.env.DB.batch([
     c.env.DB.prepare(
       "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) SELECT ?,?,?,?,?, 'granted',CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))",
-    ).bind(permissionId,contactId,body.channel,body.purpose.trim(),body.evidence_ref.trim(),contactId,body.channel,body.purpose.trim()),
+    ).bind(permissionId,contactId,permissionChannel,body.purpose.trim(),body.evidence_ref.trim(),contactId,permissionChannel,body.purpose.trim()),
     c.env.DB.prepare(
       "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'permission_evidence_recorded',? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,...permissionMetadata})),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
-    ).bind(crypto.randomUUID(),actor.id,'contact_permission_recorded','contact_permission',permissionId,JSON.stringify({channel:body.channel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true})),
+    ).bind(crypto.randomUUID(),actor.id,'contact_permission_recorded','contact_permission',permissionId,JSON.stringify({channel:permissionChannel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true})),
   ]);
   if ((permissionWrites[0]?.meta?.changes ?? 0) === 0) {
     return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED' }, 409);

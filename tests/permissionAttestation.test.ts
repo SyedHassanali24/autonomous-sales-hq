@@ -41,17 +41,38 @@ describe('channel route availability is distinct from permission', () => {
     expect(contactSupportsPermissionChannel(contact, channel)).toBe(expected);
   });
 
-  it('requires a nonblank matching route and never treats route availability as consent', () => {
+  it('requires a valid matching route and never treats route availability as consent', () => {
     expect(contactSupportsPermissionChannel({ ...contact, business_email: '   ' }, 'email')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, business_email: 'not-an-email' }, 'email')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, business_email: 'x'.repeat(250)+'@example.test' }, 'email')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, business_phone: null }, 'whatsapp')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, business_phone: 'abc1234567' }, 'phone')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, business_phone: '123456' }, 'phone')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, business_phone: '1234567890123456' }, 'whatsapp')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, public_source_url: null }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'http://example.test/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://user:pass@example.test/contact' }, 'website_chat')).toBe(false);
     expect(contactSupportsPermissionChannel(undefined, 'email')).toBe(false);
     expect(contactSupportsPermissionChannel(contact, 'email')).toBe(true);
+    expect(contactSupportsPermissionChannel(contact, 'whatsapp')).toBe(true);
+    expect(contactSupportsPermissionChannel(contact, 'phone')).toBe(true);
+    expect(contactSupportsPermissionChannel(contact, 'website_chat')).toBe(true);
     expect(hasOwnerVerifiedPermissionAttestation({ owner_confirmed_explicit_permission: true })).toBe(true);
+  });
+
+  it('revalidates the contact route on the Worker before recording permission', () => {
+    expect(worker).toContain("import { contactSupportsPermissionChannel, hasOwnerVerifiedPermissionAttestation } from '../shared/permissions';");
+    expect(worker).toContain("const permissionChannel = typeof body.channel === 'string' ? body.channel : '';");
+    expect(worker).toContain("if (!contactSupportsPermissionChannel(contact, permissionChannel))");
+  });
+
+  it('clarifies that WhatsApp account availability requires separate human verification', () => {
+    expect(app).toContain('independently verify that the stored number is an active WhatsApp account');
   });
 
   it('disables channels in CRM when the selected contact lacks the matching route', () => {
     const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'email\')}');
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'whatsapp\')}');
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'phone\')}');
