@@ -1,9 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { normalizePhoneRoute } from '../src/shared/phoneRoute';
 import { contactSupportsPermissionChannel, hasOwnerVerifiedPermissionAttestation } from '../src/shared/permissions';
 
 const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
 const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+
+describe('phone route normalization', () => {
+  it('accepts common formatted international numbers and normalizes compatibility digits', () => {
+    expect(normalizePhoneRoute('+92 (300) 123-4567')).toBe('923001234567');
+    expect(normalizePhoneRoute('＋９２ (３００) １２３-４５６７')).toBe('923001234567');
+    expect(normalizePhoneRoute('(300) 123 4567')).toBe('3001234567');
+  });
+
+  it.each(['++923001234567','92+3001234567','92300//1234567','(92300 1234567','92300)1234567','()923001234567','923001234567-'])('rejects malformed phone syntax: %s', value => {
+    expect(normalizePhoneRoute(value)).toBeNull();
+  });
+});
 
 describe('explicit contact permission attestation', () => {
   it('accepts only an explicit boolean owner confirmation', () => {
