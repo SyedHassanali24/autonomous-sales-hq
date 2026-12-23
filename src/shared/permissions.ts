@@ -17,7 +17,20 @@ export type PermissionChannelContact = {
 function hasUsableEmailRoute(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const email = value.trim();
-  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (email.length > 254) return false;
+  const separator = email.lastIndexOf('@');
+  if (separator <= 0 || separator !== email.indexOf('@')) return false;
+  const local = email.slice(0, separator);
+  const domain = email.slice(separator + 1);
+  if (
+    local.length > 64 ||
+    local.startsWith('.') ||
+    local.endsWith('.') ||
+    local.includes('..') ||
+    /\\s/.test(local)
+  ) return false;
+  // A contact address must use a public DNS domain, not localhost, an IP or a special-use suffix.
+  return isPublicHostname(domain);
 }
 
 function hasUsablePhoneRoute(value: unknown): boolean {

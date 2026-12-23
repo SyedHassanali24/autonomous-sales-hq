@@ -40,7 +40,7 @@ describe('explicit contact permission attestation', () => {
 
 describe('channel route availability is distinct from permission', () => {
   const contact = {
-    business_email: 'owner@example.test',
+    business_email: 'owner@example.com',
     business_phone: '+923001234567',
     public_source_url: 'https://example.com/contact',
   };
@@ -60,6 +60,21 @@ describe('channel route availability is distinct from permission', () => {
   it('requires a valid matching route and never treats route availability as consent', () => {
     expect(contactSupportsPermissionChannel({ ...contact, business_email: '   ' }, 'email')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, business_email: 'not-an-email' }, 'email')).toBe(false);
+    for (const email of [
+      'owner@localhost',
+      'owner@127.0.0.1',
+      'owner@10.0.0.1',
+      'owner@service.internal',
+      'owner@business.example.test',
+      'owner@bad_host.example.com',
+      'owner@-bad.example.com',
+      'owner@example..com',
+      '.owner@example.com',
+      'owner.@example.com',
+      'owner..name@example.com',
+    ]) {
+      expect(contactSupportsPermissionChannel({ ...contact, business_email: email }, 'email')).toBe(false);
+    }
     expect(contactSupportsPermissionChannel({ ...contact, business_email: 'x'.repeat(250)+'@example.test' }, 'email')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, business_phone: null }, 'whatsapp')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, business_phone: 'abc1234567' }, 'phone')).toBe(false);
