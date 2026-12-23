@@ -3,6 +3,8 @@ export function hasOwnerVerifiedPermissionAttestation(value: unknown): boolean {
   return (value as Record<string, unknown>).owner_confirmed_explicit_permission === true;
 }
 
+import { normalizePhoneRoute } from './phoneRoute';
+
 export type PermissionChannel = 'email' | 'whatsapp' | 'phone' | 'website_chat';
 
 export type PermissionChannelContact = {
@@ -18,11 +20,7 @@ function hasUsableEmailRoute(value: unknown): boolean {
 }
 
 function hasUsablePhoneRoute(value: unknown): boolean {
-  if (typeof value !== 'string') return false;
-  const phone = value.trim();
-  const digits = phone.replace(/\D/g, '');
-  return phone.length >= 7 && phone.length <= 40 &&
-    digits.length >= 7 && digits.length <= 15 && /^[+0-9()\s.-]+$/.test(phone);
+  return normalizePhoneRoute(value) !== null;
 }
 
 function hasUsableWebsiteRoute(value: unknown): boolean {
