@@ -12,6 +12,15 @@ The application fails closed:
 
 Cloudflare Access protects the Worker at the edge. Protect the entire Worker (production and preview), not only a UI path. Cloudflare Zero Trust Free currently allows up to 50 users; verify the plan limit before adding a larger team.
 
+## Request rate limiting
+
+The Worker has separate Cloudflare Rate Limiting bindings for edge/IP traffic and authenticated workspace identities, with distinct Preview and Production namespaces. Cloudflare's per-location counters are approximate and are not a global quota or a replacement for WAF controls.
+
+- A missing binding is tolerated only for local/test environments where no limiter is configured.
+- If a configured limiter reports an exhausted budget, the request is blocked with HTTP 429.
+- If a configured limiter throws or rejects, that request is also blocked (fail-closed); investigate the binding/service health rather than silently bypassing the guard.
+- The application does not treat this limiter as a substitute for authentication, role checks, explicit permission records or Owner approvals.
+
 ## First owner setup
 
 1. Deploy the Worker foundation.
