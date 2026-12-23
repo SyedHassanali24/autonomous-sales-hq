@@ -104,7 +104,7 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow.indexOf('Read-only verify Production D1')).toBeLessThan(
       deployWorkflow.indexOf('Validate deployment (dry run)'),
     );
-    expect(deployWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(6);
+    expect(deployWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(7);
     expect(deployWorkflow).toContain('ledger_sql="SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id"');
     expect(deployWorkflow).toContain('column_sql="SELECT name, type,');
     expect(deployWorkflow).not.toMatch(/(?:INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+TABLE)/i);
