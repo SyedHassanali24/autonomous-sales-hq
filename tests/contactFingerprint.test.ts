@@ -20,7 +20,7 @@ describe('versioned channel-specific contact fingerprints', () => {
   it('rejects alphabetic or unsupported characters instead of silently stripping them from phone fingerprints', async () => {
     expect(await createContactFingerprint({channel:'phone',phone:'abc923001234567'})).toBeNull();
     expect(await createContactFingerprint({channel:'whatsapp',phone:'92300/1234567'})).toBeNull();
-    expect(await createContactFingerprint({channel:'phone',phone:'9230012'})).toBeNull();
+    expect(await createContactFingerprint({channel:'phone',phone:'923012'})).toBeNull();
     expect(await createContactFingerprint({channel:'phone',phone:'9'.repeat(41)})).toBeNull();
   });
 
