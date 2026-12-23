@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasOwnerVerifiedPermissionAttestation } from '../src/shared/permissions';
+import { contactSupportsPermissionChannel, hasOwnerVerifiedPermissionAttestation } from '../src/shared/permissions';
 
 describe('explicit contact permission attestation', () => {
   it('accepts only an explicit boolean owner confirmation', () => {
@@ -18,5 +18,43 @@ describe('explicit contact permission attestation', () => {
     { owner_confirmed_explicit_permission: 1 },
   ])('rejects missing, false or malformed attestations', (value) => {
     expect(hasOwnerVerifiedPermissionAttestation(value)).toBe(false);
+  });
+});
+
+describe('channel route availability is distinct from permission', () => {
+  const contact = {
+    business_email: 'owner@example.test',
+    business_phone: '+923001234567',
+    public_source_url: 'https://example.test/contact',
+  };
+
+  it.each([
+    ['email', true],
+    ['whatsapp', true],
+    ['phone', true],
+    ['website_chat', true],
+    ['sms', false],
+    ['', false],
+    [null, false],
+  ])('recognizes the route required for %s', (channel, expected) => {
+    expect(contactSupportsPermissionChannel(contact, channel)).toBe(expected);
+  });
+
+  it('requires a nonblank matching route and never treats route availability as consent', () => {
+    expect(contactSupportsPermissionChannel({ ...contact, business_email: '   ' }, 'email')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, business_phone: null }, 'whatsapp')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: null }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel(undefined, 'email')).toBe(false);
+    expect(contactSupportsPermissionChannel(contact, 'email')).toBe(true);
+    expect(hasOwnerVerifiedPermissionAttestation({ owner_confirmed_explicit_permission: true })).toBe(true);
+  });
+
+  it('disables channels in CRM when the selected contact lacks the matching route', () => {
+    const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'email\')}');
+    expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'whatsapp\')}');
+    expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'phone\')}');
+    expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'website_chat\')}');
+    expect(app).toContain('A phone number or public website does not itself grant permission.');
   });
 });
