@@ -2,7 +2,7 @@
 
 > **Current verified release state — 23 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged** at documentation head `171cc93d3951801b14d808616dd452f85467b67a`. Its latest application-code parent `6108d78cc5da42969563c05923650352e46df214` passed exact-head CI #1320: **80/80 test files, 643/643 tests, 0 npm vulnerabilities**, TypeScript/Worker checks, Cloudflare build and D1 integration tests.
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged** at candidate head `ec5e05536e16947526b356f13e99fceb16020f36`. Exact-head CI [#1322](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51315526053) passed: **80/80 test files, 643/643 tests, 0 npm vulnerabilities**, TypeScript/Worker checks, Cloudflare build and D1 integration tests.
 > - Safety prerequisite PR [#33](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/33) merged on 21 December 2026 at `5d014e24a9d9b1546c289ebb5bdaf7358ff73c42`. Production deployment on `main` is manual-only; the push trigger was removed. Classic branch protection / required PR checks remain unverified.
 > - **Native Cloudflare Preview exists:** Preview `harbour-table-demo`, ID `c2125407bcb34ffc87372dca4f1154bc`, stable URL `https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`. Latest deployment #7 is `9e9ae101-d8e3-4e72-a88d-032299d6291f`, source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a` / tag `0371d6a`, created 22 December. This is an older candidate; PR #30's current source is **not deployed**. This is a native Preview on existing Worker script `autonomous-sales-hq`, not a separate script named `autonomous-sales-hq-preview`.
 > - Deployment #7 uses `APP_ENV=preview`, Preview D1 UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`, a Preview-specific Access audience and rate-limit namespaces `91812001` / `91812003`. The separate Access application targets `preview_worker` with one Owner-only Allow policy. Real Owner sign-in and non-owner denial remain **NOT RUN**.
@@ -18,7 +18,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Native Preview `harbour-table-demo` (ID `c2125407bcb34ffc87372dca4f1154bc`) on Worker `autonomous-sales-hq`; D1 `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`) | Preview exists; latest deployment #7 source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a` is older than current PR #30 head. D1 schema is 0001–0010; Owner browser QA is pending. |
-| Integrated candidate | PR #30 live branch head — `ce3de7ce5b881778a3b3ffa47d1837777f65de1c` at this verification | Exact-head CI #1313 passed (80 files / 643 tests; zero dependency vulnerabilities). PR #30 remains Draft/open/unmerged and is not deployed to an integrated Preview Worker. Re-fetch exact SHA and CI before release. |
+| Current candidate | PR #30 branch head — `ec5e05536e16947526b356f13e99fceb16020f36` | Exact-head CI #1322 passed (80 files / 643 tests; zero dependency vulnerabilities). PR #30 remains Draft/open/unmerged; current candidate is not deployed to native Preview #7. Migration 0011 and the separate Preview deployment approval remain release gates. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
