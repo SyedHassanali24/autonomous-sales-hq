@@ -42,15 +42,17 @@ Do not copy production users, sessions, contacts, prospects, messages, proposals
 
 ## Provisioning and verification order
 
+> **Historical provisioning checklist.** Steps 1–6 describe resource creation and are retained for audit; the resources already exist. Earlier versions of steps 7–9 are superseded by the verified current status above. Do not replay ledger reconciliation or migration 0010. Current Preview D1 contains migrations 0001–0010 with exact Git blob checksums; only migration 0011 remains unapplied.
+
 1. Confirm the owner approved creation of the preview Worker, D1 database and Access application.
 2. Create the preview D1 database and record its UUID.
 3. Create the preview Worker with a distinct name and hostname.
 4. Create the preview Access application and owner-only policy for that exact hostname.
 5. Set the preview-only issuer and audience bindings from the preview Access application. Do not modify production bindings.
 6. Bind the preview Worker to the preview D1 database and its own static assets.
-7. Reconcile the Preview application migration ledger only after explicit owner approval. The current Preview is missing the 0002_migration_tracking row and has literal pending checksums for migrations 0003–0009, even though the expected schema objects are present. Insert 0002 with the verified migration file hash and update 0003–0009 only after checking their exact current Git blob SHAs. Verify all eight rows. This ledger reconciliation is separate from schema migration.
-8. After a separate explicit owner approval, apply only the reviewed 0010 tax_evidence_ref column change and its exact ledger row. Never use a blanket migrations command or target production D1.
-9. Deploy the integrated Preview only through the manual owner-gated workflow after the ledger reconciliation and migration 0010 have both been independently verified. The workflow requires dispatch on main, the owner account, a release reference, and the three boolean inputs preview_ledger_reconciled, preview_migration_0010_applied, preview_deploy_approved. It does not execute migrations.
+7. **Already completed — do not repeat:** the Preview migration ledger contains migrations 0001–0010, and all ten stored checksums match their current migration-file Git blob SHAs. No ledger reconciliation is authorized or needed now.
+8. **Already completed — do not repeat:** migration 0010 added `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''` and its exact ledger checksum. Never replay its ALTER statement.
+9. The remaining database step is migration 0011 only. It requires a separate explicit Owner approval for Preview D1 UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`, an immediate read-only preflight, and independent verification of the exact migration artifact and resulting schema. Use `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md`; the workflow does not apply migrations. After migration 0011 is verified, the candidate-branch workflow requires all four attestations and a separate Preview deployment approval. In GitHub Actions select branch `integration/sales-hq-owner-review-candidate`, not `main` (which has the older three-attestation workflow).
 10. Verify the preview URL redirects unauthenticated users to Access and allows only the approved owner identity.
 11. Verify preview JWTs are accepted by preview and rejected by production; production JWTs are rejected by preview.
 12. Verify the preview Worker is bound to the preview D1 UUID and that no production database binding is present.
