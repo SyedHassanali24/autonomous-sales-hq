@@ -8,6 +8,7 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
   it('uses separate Preview and Production namespaces for edge ingress and members', () => {
     expect(config).toContain('EDGE_RATE_LIMITER: bindings.rateLimit({');
     expect(config).toContain('MEMBER_RATE_LIMITER: bindings.rateLimit({');
+    expect(config).toContain("APP_ENV: bindings.text(isPreview ? 'preview' : 'production')");
     expect(config).toContain("namespace: isPreview ? '91812001' : '91812002'");
     expect(config).toContain("namespace: isPreview ? '91812003' : '91812004'");
     expect(config).toContain('simple: { limit: 120, period: 60 }');
