@@ -12,6 +12,12 @@ describe('Proposal desk form boundaries', () => {
     expect(app).toContain('if(!validated)');
   });
 
+  it('provides direct navigation from each proposal blocker without changing approval state', () => {
+    expect(app).toContain("onClick={()=>setSection('Settings')}>Open agency profile settings");
+    expect(app).toContain("onClick={()=>setSection('Leads & CRM')}>Open Leads &amp; CRM");
+    expect(app).toContain("onClick={()=>setSection('Services')}>Open Services");
+  });
+
   it('sets date input minimum to the current Karachi date', () => {
     expect(app).toContain('Valid until (optional)<input type="date" min={karachiToday()}');
   });
