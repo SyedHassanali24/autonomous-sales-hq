@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { verifyCloudflareAccessJwt } from '../src/shared/accessJwt';
+
+const encoder = new TextEncoder();
+function base64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_');
+}
+function encodeJson(value: unknown): string {
+  return base64Url(encoder.encode(JSON.stringify(value)));
+}
+async function signedToken(
+  issuer: string,
+  audience: string | string[],
+  pair: CryptoKeyPair,
+  overrides: Record<string, unknown> = {},
+  algorithm = 'RS256',
+): Promise<string> {
+  const header = encodeJson({ alg: algorithm, kid: 'shared-kid' });
+  const payload = encodeJson({
+    iss: issuer, aud: audience, exp: Math.floor(Date.now() / 1000) + 300,
+    email: 'owner@example.com', ...overrides,
+  });
+  const data = encoder.encode(header + '.' + payload);
+  const signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, data));
+  return header + '.' + payload + '.' + base64Url(signature);
+}
+async function keyPair(): Promise<CryptoKeyPair> {
+  return crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true, ['sign', 'verify'],
+  ) as Promise<CryptoKeyPair>;
+}
+function jwksFetcher(pair: CryptoKeyPair) {
+  return async () => new Response(JSON.stringify({ keys: [{ ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'shared-kid', alg: 'RS256' }] }), {
+    status: 200, headers: { 'content-type': 'application/json' },
+  });
+}
+
+describe('Cloudflare Access JWT verification', () => {
+  it('accepts a valid token with the configured issuer and audience', async () => {
+    const issuer = 'https://preview.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, ['other-app', 'preview-app'], pair);
+    await expect(verifyCloudflareAccessJwt(token, { issuer: issuer + '/', audience: 'preview-app' }, jwksFetcher(pair)))
+      .resolves.toEqual({ email: 'owner@example.com', name: undefined, user_uuid: undefined });
+  });
+
+  it('rejects malformed tokens and unsupported signing algorithms', async () => {
+    const issuer = 'https://preview.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const unsupported = await signedToken(issuer, 'preview-app', pair, {}, 'HS256');
+    const config = { issuer, audience: 'preview-app' };
+    await expect(verifyCloudflareAccessJwt('not.a.jwt', config, jwksFetcher(pair))).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt('only.two', config, jwksFetcher(pair))).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(unsupported, config, jwksFetcher(pair))).resolves.toBeNull();
+  });
+
+  it('rejects issuer and audience mismatches before fetching signing keys', async () => {
+    const issuer = 'https://preview.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const token = await signedToken(issuer, 'production-app', pair);
+    let fetchCount = 0;
+    const fetcher = async () => { fetchCount += 1; return new Response(JSON.stringify({ keys: [] })); };
+    await expect(verifyCloudflareAccessJwt(token, { issuer: 'https://production.example.cloudflareaccess.com', audience: 'production-app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'preview-app' }, fetcher)).resolves.toBeNull();
+    expect(fetchCount).toBe(0);
+  });
+
+  it('rejects expired and not-yet-valid tokens', async () => {
+    const issuer = 'https://time-check.example.cloudflareaccess.com';
+    const pair = await keyPair();
+    const fetcher = jwksFetcher(pair);
+    const expired = await signedToken(issuer, 'app', pair, { exp: Math.floor(Date.now() / 1000) - 1 });
+    const future = await signedToken(issuer, 'app', pair, { nbf: Math.floor(Date.now() / 1000) + 60 });
+    const malformedNbfString = await signedToken(issuer, 'app', pair, { nbf: 'not-a-number' });
+    const malformedNbfNull = await signedToken(issuer, 'app', pair, { nbf: null });
+    await expect(verifyCloudflareAccessJwt(expired, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(future, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(malformedNbfString, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+    await expect(verifyCloudflareAccessJwt(malformedNbfNull, { issuer, audience: 'app' }, fetcher)).resolves.toBeNull();
+  });
+
+  it('rejects a token whose signature does not match the issuer signing key', async () => {
+    const issuer = 'https://signature-check.example.cloudflareaccess.com';
+    const signingPair = await keyPair();
+    const unrelatedPair = await keyPair();
+    const token = await signedToken(issuer, 'app', signingPair);
+    await expect(verifyCloudflareAccessJwt(token, { issuer, audience: 'app' }, jwksFetcher(unrelatedPair))).resolves.toBeNull();
+  });
+
+  it('does not reuse cached signing keys across Access issuers', async () => {
+    const issuerA = 'https://org-a.example.cloudflareaccess.com';
+    const issuerB = 'https://org-b.example.cloudflareaccess.com';
+    const pairA = await keyPair();
+    const pairB = await keyPair();
+    const tokenA = await signedToken(issuerA, 'app-a', pairA);
+    const tokenB = await signedToken(issuerB, 'app-b', pairB);
+    await expect(verifyCloudflareAccessJwt(tokenA, { issuer: issuerA, audience: 'app-a' }, jwksFetcher(pairA))).resolves.not.toBeNull();
+    await expect(verifyCloudflareAccessJwt(tokenB, { issuer: issuerB, audience: 'app-b' }, jwksFetcher(pairB))).resolves.not.toBeNull();
+  });
+});
