@@ -1,6 +1,6 @@
 # Preview D1 — migration 0011 SCOUT owner-approval runbook
 
-**Status — prepared only, 22 December 2026. NOT approved, NOT executed, NOT verified on Preview.**
+**Status — prepared only, 23 December 2026. NOT approved, NOT executed, NOT verified on Preview. Fresh live read-only checks confirm migrations 0001–0010 are present with exact Git blob checksums; migration 0011 and its schema objects are absent.**
 
 Applies only to isolated Preview D1:
 - Name: \`autonomous-sales-hq-preview\`
@@ -30,7 +30,7 @@ Before any write, obtain separate and explicit Owner approvals for:
 
 Also re-fetch the migration file from the exact Owner-approved source commit immediately before execution and confirm its Git blob SHA is exactly \`1a174c660442a9e1d306ff9499dc38cce0fc45c5\`. If the blob differs, stop and regenerate this runbook against the exact approved artifact. If any schema object or ledger row already exists, stop and inspect; do not blindly replay ALTER or CREATE statements.
 
-Existing Preview ledger reconciliation for 0002–0009 and migration 0010 are separate prerequisite approvals. This runbook does not authorize or repeat either operation.
+Fresh live read-only verification on 23 December 2026 confirms Preview migrations 0001–0010 are present exactly once and all ten stored checksums match the current Git blob SHAs of their migration files. The 0002–0009 ledger reconciliation and migration 0010 were completed previously. Do not repeat or alter those rows, do not replay migration 0010, and do not include them in this operation. Repeat the read-only ledger preflight immediately before migration 0011; if any row or checksum differs, stop and investigate rather than silently reconciling it.
 
 ## Reviewed migration content
 
@@ -82,13 +82,13 @@ If a statement fails or its result is uncertain, stop and inspect the live schem
 
 ## Deployment workflow gate
 
-The integrated Preview workflow now requires four explicit booleans, all defaulting to false:
+The candidate-branch integrated Preview workflow requires four explicit booleans, all defaulting to false:
 - \`preview_ledger_reconciled\`
 - \`preview_migration_0010_applied\`
 - \`preview_migration_0011_applied\`
 - \`preview_deploy_approved\`
 
-It also performs read-only preflight of the ledger, proposal tax column, SCOUT source columns, all 42 column definitions, six foreign keys, four index definitions and nine ordered index columns (including the DESC review timestamp), six CHECK constraints and the candidate UNIQUE(source_id,provider_id) key. Each D1 query must report zero rows written. It does not execute migration SQL. Dispatch is still restricted to the Owner account from \`main\`, uses the exact current PR #30 head and requires a separate Preview deployment approval.
+GitHub requires this workflow path to exist on the default branch for the Actions `workflow_dispatch` button to appear; it does exist on `main`. For this revised four-gate workflow, select branch `integration/sales-hq-owner-review-candidate` in the Actions Branch dropdown because the candidate version's job guard requires that exact ref. Selecting `main` runs the older three-attestation workflow and does not verify migration 0011. The run still requires the Owner account, exact current PR #30 head, truthful schema attestations and separate Preview deployment approval. See https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch.
 
 Do not merge PR #30 or dispatch the workflow as part of this runbook. Browser/mobile/accessibility QA, owner sign-in and non-owner denial remain independent release checks.
 
