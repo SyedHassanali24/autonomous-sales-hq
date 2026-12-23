@@ -19,7 +19,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | Last verified D1 schema is 0001–0010. Preview deployment #12 serves older PR source `0371d6a`; not the latest candidate. |
-| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Exact verified head `df20dcd3` passed CI #51244647272 (79 files / 576 tests, 0 audit vulnerabilities). Draft/open/unmerged; not deployed to Preview. |
+| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Exact-head CI #51249730552 passed on `971322f24136dffa62f76a86c865511fb5ac12e3` (79 files / 579 tests, 0 audit vulnerabilities). Draft/open/unmerged; not deployed to Preview. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
