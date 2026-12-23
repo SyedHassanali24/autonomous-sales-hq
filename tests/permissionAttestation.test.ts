@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contactSupportsPermissionChannel, hasOwnerVerifiedPermissionAttestation } from '../src/shared/permissions';
 
