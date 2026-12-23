@@ -30,6 +30,8 @@ describe('contact permission evidence audit atomicity', () => {
     expect(grantRoute).toContain('FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1');
     expect(grantRoute).toContain('CONTACT_CHANNEL_SUPPRESSED');
     expect(grantRoute.indexOf('CONTACT_CHANNEL_SUPPRESSED')).toBeLessThan(grantRoute.indexOf('DB.batch(['));
+    expect(grantRoute).toContain('AND NOT EXISTS (SELECT 1 FROM suppression_list WHERE contact_fingerprint=? AND channel=?)');
+    expect(grantRoute).toContain('suppressionAfterConflict');
   });
 
   it('commits a permission grant, lead event and audit row in one D1 batch', () => {

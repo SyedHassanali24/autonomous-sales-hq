@@ -1707,8 +1707,8 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
   // The conditional insert closes the race between duplicate-check requests. changes() gates both audit writes.
   const permissionWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) SELECT ?,?,?,?,?, 'granted',CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))",
-    ).bind(permissionId,contactId,permissionChannel,body.purpose.trim(),body.evidence_ref.trim(),contactId,permissionChannel,body.purpose.trim()),
+      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,captured_at) SELECT ?,?,?,?,?, 'granted',CURRENT_TIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)) AND NOT EXISTS (SELECT 1 FROM suppression_list WHERE contact_fingerprint=? AND channel=?)",
+    ).bind(permissionId,contactId,permissionChannel,body.purpose.trim(),body.evidence_ref.trim(),contactId,permissionChannel,body.purpose.trim(),contactFingerprint,permissionChannel),
     c.env.DB.prepare(
       "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'permission_evidence_recorded',? WHERE changes() > 0",
     ).bind(crypto.randomUUID(),contact.business_id,actor.id,JSON.stringify({contact_id:contactId,...permissionMetadata})),
@@ -1717,6 +1717,14 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
     ).bind(crypto.randomUUID(),actor.id,'contact_permission_recorded','contact_permission',permissionId,JSON.stringify({channel:permissionChannel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true})),
   ]);
   if ((permissionWrites[0]?.meta?.changes ?? 0) === 0) {
+    const suppressionAfterConflict = await c.env.DB.prepare(
+      'SELECT id FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1',
+    ).bind(contactFingerprint,permissionChannel).first<{id:string}>();
+    if (suppressionAfterConflict) return c.json({
+      error: 'CONTACT_CHANNEL_SUPPRESSED',
+      channel: permissionChannel,
+      message: 'This channel is suppressed. Remove the suppression only after verified re-consent with evidence before recording a new permission.',
+    }, 409);
     return c.json({ error: 'CURRENT_PERMISSION_ALREADY_RECORDED' }, 409);
   }
   return c.json({id:permissionId,status:'granted'},201);
