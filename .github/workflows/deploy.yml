@@ -236,6 +236,113 @@ jobs:
             }
           ' <<< "$scout_columns_response" > /dev/null
 
+          scout_semantics_sql="WITH
+            expected_columns(table_name,cid,name,column_type,not_null,default_value,pk) AS (VALUES
+              ('scout_adapter_runs',0,'id','TEXT',0,NULL,1),
+              ('scout_adapter_runs',1,'source_id','TEXT',1,NULL,0),
+              ('scout_adapter_runs',2,'adapter_id','TEXT',1,NULL,0),
+              ('scout_adapter_runs',3,'started_by_member_id','TEXT',1,NULL,0),
+              ('scout_adapter_runs',4,'requested_at','TEXT',1,NULL,0),
+              ('scout_adapter_runs',5,'finished_at','TEXT',0,NULL,0),
+              ('scout_adapter_runs',6,'status','TEXT',1,NULL,0),
+              ('scout_adapter_runs',7,'http_status','INTEGER',0,NULL,0),
+              ('scout_adapter_runs',8,'response_bytes','INTEGER',1,'0',0),
+              ('scout_adapter_runs',9,'candidate_count','INTEGER',1,'0',0),
+              ('scout_adapter_runs',10,'rejected_count','INTEGER',1,'0',0),
+              ('scout_adapter_runs',11,'error_code','TEXT',0,NULL,0),
+              ('scout_adapter_runs',12,'created_at','TEXT',1,'CURRENT_TIMESTAMP',0),
+              ('scout_candidates',0,'id','TEXT',0,NULL,1),
+              ('scout_candidates',1,'source_id','TEXT',1,NULL,0),
+              ('scout_candidates',2,'adapter_id','TEXT',1,NULL,0),
+              ('scout_candidates',3,'provider_id','TEXT',1,NULL,0),
+              ('scout_candidates',4,'provider_type','TEXT',1,NULL,0),
+              ('scout_candidates',5,'name','TEXT',1,NULL,0),
+              ('scout_candidates',6,'amenity','TEXT',1,NULL,0),
+              ('scout_candidates',7,'cuisine','TEXT',0,NULL,0),
+              ('scout_candidates',8,'street','TEXT',0,NULL,0),
+              ('scout_candidates',9,'suburb','TEXT',0,NULL,0),
+              ('scout_candidates',10,'postcode','TEXT',0,NULL,0),
+              ('scout_candidates',11,'website_url','TEXT',0,NULL,0),
+              ('scout_candidates',12,'latitude','REAL',1,NULL,0),
+              ('scout_candidates',13,'longitude','REAL',1,NULL,0),
+              ('scout_candidates',14,'source_url','TEXT',1,NULL,0),
+              ('scout_candidates',15,'attribution_url','TEXT',1,NULL,0),
+              ('scout_candidates',16,'first_seen_at','TEXT',1,NULL,0),
+              ('scout_candidates',17,'last_seen_at','TEXT',1,NULL,0),
+              ('scout_candidates',18,'review_status','TEXT',1,char(39)||'unverified'||char(39),0),
+              ('scout_candidates',19,'reviewed_by_member_id','TEXT',0,NULL,0),
+              ('scout_candidates',20,'reviewed_at','TEXT',0,NULL,0),
+              ('scout_candidates',21,'imported_business_id','TEXT',0,NULL,0),
+              ('scout_candidates',22,'created_at','TEXT',1,'CURRENT_TIMESTAMP',0),
+              ('scout_candidates',23,'updated_at','TEXT',1,'CURRENT_TIMESTAMP',0),
+              ('scout_source_daily_usage',0,'source_id','TEXT',1,NULL,1),
+              ('scout_source_daily_usage',1,'usage_date','TEXT',1,NULL,2),
+              ('scout_source_daily_usage',2,'request_count','INTEGER',1,'0',0),
+              ('scout_source_daily_usage',3,'last_requested_at','TEXT',0,NULL,0),
+              ('scout_source_daily_usage',4,'updated_at','TEXT',1,'CURRENT_TIMESTAMP',0)
+            ),
+            actual_columns AS (
+              SELECT 'scout_adapter_runs' AS table_name,cid,name,type AS column_type,"notnull" AS not_null,dflt_value AS default_value,pk
+                FROM pragma_table_info('scout_adapter_runs')
+              UNION ALL
+              SELECT 'scout_candidates',cid,name,type,"notnull",dflt_value,pk
+                FROM pragma_table_info('scout_candidates')
+              UNION ALL
+              SELECT 'scout_source_daily_usage',cid,name,type,"notnull",dflt_value,pk
+                FROM pragma_table_info('scout_source_daily_usage')
+            ),
+            expected_foreign_keys(table_name,referenced_table,from_column,to_column,on_update,on_delete,match_mode) AS (VALUES
+              ('scout_adapter_runs','source_registry','source_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_adapter_runs','members','started_by_member_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_candidates','source_registry','source_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_candidates','members','reviewed_by_member_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_candidates','businesses','imported_business_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_source_daily_usage','source_registry','source_id','id','NO ACTION','NO ACTION','NONE')
+            ),
+            actual_foreign_keys AS (
+              SELECT 'scout_adapter_runs' AS table_name,"table" AS referenced_table,"from" AS from_column,"to" AS to_column,on_update,on_delete,"match" AS match_mode
+                FROM pragma_foreign_key_list('scout_adapter_runs')
+              UNION ALL
+              SELECT 'scout_candidates',"table","from","to",on_update,on_delete,"match"
+                FROM pragma_foreign_key_list('scout_candidates')
+              UNION ALL
+              SELECT 'scout_source_daily_usage',"table","from","to",on_update,on_delete,"match"
+                FROM pragma_foreign_key_list('scout_source_daily_usage')
+            )
+            SELECT
+              (SELECT COUNT(*) FROM expected_columns) AS expected_columns,
+              (SELECT COUNT(*) FROM actual_columns) AS actual_columns,
+              (SELECT COUNT(*) FROM expected_columns e WHERE NOT EXISTS (
+                SELECT 1 FROM actual_columns a
+                 WHERE a.table_name=e.table_name AND a.cid=e.cid AND a.name=e.name
+                   AND a.column_type=e.column_type AND a.not_null=e.not_null
+                   AND a.default_value IS e.default_value AND a.pk=e.pk
+              )) AS column_mismatches,
+              (SELECT COUNT(*) FROM expected_foreign_keys) AS expected_foreign_keys,
+              (SELECT COUNT(*) FROM actual_foreign_keys) AS actual_foreign_keys,
+              (SELECT COUNT(*) FROM expected_foreign_keys e WHERE NOT EXISTS (
+                SELECT 1 FROM actual_foreign_keys a
+                 WHERE a.table_name=e.table_name AND a.referenced_table=e.referenced_table
+                   AND a.from_column=e.from_column AND a.to_column=e.to_column
+                   AND a.on_update=e.on_update AND a.on_delete=e.on_delete
+                   AND a.match_mode=e.match_mode
+              )) AS foreign_key_mismatches"
+          scout_semantics_response="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary "$(jq -n --arg sql "$scout_semantics_sql" '{sql:$sql}')" \
+            "$api")"
+          jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            (.result[0].results | length == 1) and
+            .result[0].results[0] == {
+              expected_columns:42,actual_columns:42,column_mismatches:0,
+              expected_foreign_keys:6,actual_foreign_keys:6,foreign_key_mismatches:0
+            }
+          ' <<< "$scout_semantics_response" > /dev/null
+
           scout_indexes_sql="SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_source_registry_adapter','idx_scout_adapter_runs_quota','idx_scout_candidates_review','idx_scout_candidates_business') ORDER BY name"
           scout_indexes_response="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
@@ -249,7 +356,7 @@ jobs:
             ([.result[0].results[]?.name] | sort) == ["idx_scout_adapter_runs_quota","idx_scout_candidates_business","idx_scout_candidates_review","idx_source_registry_adapter"]
           ' <<< "$scout_indexes_response" > /dev/null
 
-          echo "Production D1 ledger 0001–0011, tax evidence, SCOUT adapter columns, tables, all 42 required SCOUT table columns and indexes verified read-only; no SQL writes performed."
+          echo "Production D1 ledger 0001–0011, tax and adapter columns, exact SCOUT column definitions, six foreign-key targets, table inventory and named indexes verified read-only; no SQL writes performed."
 
       - name: Verify Production rate-limit configuration before deploy
         run: |
