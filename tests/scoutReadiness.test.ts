@@ -47,6 +47,21 @@ describe('SCOUT read-only source readiness',()=>{
     expect(report.items[0].state).toBe('approved_manual_only');
   });
 
+  it('keeps sources with invalid discovery quotas in manual-only readiness', () => {
+    for (const overrides of [
+      { rate_limit_per_minute: 0 },
+      { rate_limit_per_minute: 61 },
+      { daily_limit: 0 },
+      { daily_limit: 1001 },
+      { daily_limit: 1.5 },
+    ]) {
+      const report = buildScoutSourceReadiness([makeSource(overrides)], '2026-12-16T10:00:00.000Z');
+      expect(report.approved_automation_ready).toBe(0);
+      expect(report.approved_manual_only).toBe(1);
+      expect(report.items[0].automation_allowed).toBe(false);
+    }
+  });
+
   it('does not promote incomplete API approvals to automation-ready',()=>{
     const report=buildScoutSourceReadiness([makeSource({terms_url:null,reviewed_at:null,approved_by_member_id:null,review_notes:''})],'2026-12-16T10:00:00.000Z');
     expect(report.approved_automation_ready).toBe(0);
