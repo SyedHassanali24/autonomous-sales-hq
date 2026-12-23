@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildScoutSourceReadiness, type ScoutSourceRecord } from '../src/shared/scout';
+
+const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 
 const makeSource=(overrides:Partial<ScoutSourceRecord> = {}):ScoutSourceRecord=>({
   id:'source-1',
@@ -83,5 +86,16 @@ describe('SCOUT read-only source readiness',()=>{
     const report=buildScoutSourceReadiness([makeSource()],'2026-12-16T10:00:00.000Z');
     expect(report.notes.join(' ')).toContain('does not fetch source websites or APIs');
     expect(report.notes.join(' ')).toContain('No lead is discovered or added');
+  });
+});
+
+
+describe('SCOUT daily quota calendar boundary', () => {
+  it('uses the configured Karachi calendar date, not the UTC date, for daily usage buckets', () => {
+    const routeStart = worker.indexOf("api.post('/agents/scout/sources/:id/run'");
+    const routeEnd = worker.indexOf("api.patch('/compliance/sources/:id/scout-adapter'", routeStart);
+    const route = worker.slice(routeStart, routeEnd);
+    expect(route).toContain('const usageDate=karachiDateOnly(now);');
+    expect(route).not.toContain('nowIso.slice(0,10)');
   });
 });
