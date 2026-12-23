@@ -62,9 +62,13 @@ ALTER TABLE source_registry ADD COLUMN adapter_enabled INTEGER NOT NULL DEFAULT 
 4. Perform read-only schema checks. Confirm:
    - \`adapter_id\`: TEXT, nullable, no default;
    - \`adapter_enabled\`: INTEGER, not-null, default 0;
-   - all three SCOUT tables exist with every column and constraint from the approved migration;
-   - all four named indexes exist;
+   - all three SCOUT tables match all 42 expected column definitions, including ordinal position, type, NOT NULL, default and primary-key position;
+   - all six foreign keys match their source/target columns and update/delete/match rules;
+   - all four named indexes have the expected table, uniqueness/partial flags and exact key-column order, collation and ASC/DESC direction;
+   - all six migration CHECK constraints are present, and the candidate table retains its UNIQUE(source_id,provider_id) constraint;
    - no unrelated table/column was changed.
+
+The current Preview workflow repeats these checks with SELECT/PRAGMA-only D1 queries before deploy. It requires zero rows written for every preflight query and does not execute migration SQL. A passing code-level CI or local SQLite fixture is not evidence that the live Preview database has been migrated.
 
 5. Only after DDL is independently confirmed, insert the exact migration ledger row:
 \`\`\`sql
@@ -84,7 +88,7 @@ The integrated Preview workflow now requires four explicit booleans, all default
 - \`preview_migration_0011_applied\`
 - \`preview_deploy_approved\`
 
-It also performs read-only preflight of the ledger, proposal tax column, SCOUT source columns, tables and indexes. It does not execute migration SQL. Dispatch is still restricted to the Owner account from \`main\`, uses the exact current PR #30 head and requires a separate Preview deployment approval.
+It also performs read-only preflight of the ledger, proposal tax column, SCOUT source columns, all 42 column definitions, six foreign keys, four index definitions and nine ordered index columns (including the DESC review timestamp), six CHECK constraints and the candidate UNIQUE(source_id,provider_id) key. Each D1 query must report zero rows written. It does not execute migration SQL. Dispatch is still restricted to the Owner account from \`main\`, uses the exact current PR #30 head and requires a separate Preview deployment approval.
 
 Do not merge PR #30 or dispatch the workflow as part of this runbook. Browser/mobile/accessibility QA, owner sign-in and non-owner denial remain independent release checks.
 
