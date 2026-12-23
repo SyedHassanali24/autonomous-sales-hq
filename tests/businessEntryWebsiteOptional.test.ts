@@ -76,6 +76,11 @@ describe('CRM empty and no-match states', () => {
     expect(app).toContain('Add first business');
   });
 
+  it('does not tell read-only Viewers to add a business they cannot create', () => {
+    expect(app).toContain("myRole==='viewer'?'No business records are available yet. Ask an Owner/Admin to add the first prospect.'");
+    expect(app).toContain("businesses.length===0&&myRole!=='viewer'&&<button className=\"primary-button\"");
+  });
+
   it('provides a one-tap search reset when records exist but the filter has no matches', () => {
     expect(app).toContain('No business records match your current search. Try another name, industry or city.');
     expect(app).toContain("businesses.length>0&&<button className=\"text-button\" onClick={()=>setSearch('')}>Clear search</button>");
