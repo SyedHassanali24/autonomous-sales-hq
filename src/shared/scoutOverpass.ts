@@ -68,9 +68,9 @@ function safeWebsite(value: string | null): string | null {
 
 export function buildScoutOverpassQuery(): string {
   return [
-    '[out:json][timeout:20];',
+    '[out:csv(::type,::id,::lat,::lon,name,amenity,cuisine,"addr:street","addr:suburb","addr:postcode",website;false;"\\t")][timeout:20];',
     'nwr["amenity"~"^(restaurant|cafe)$"]["name"](' + KARACHI_BBOX + ');',
-    'out center tags ' + SCOUT_OVERPASS_MAX_RESULTS + ';',
+    'out center ' + SCOUT_OVERPASS_MAX_RESULTS + ';',
   ].join('\n');
 }
 
@@ -92,14 +92,22 @@ export function isScoutOverpassSource(source: ScoutOverpassSource): boolean {
     source.daily_limit >= 1;
 }
 
-export function parseScoutOverpassResponse(value: unknown): {
+function boundedCsvField(value: string, max = 160): string | null {
+  const normalized = value.trim().replace(/\s+/g, ' ');
+  return normalized && normalized.length <= max ? normalized : null;
+}
+
+export function parseScoutOverpassCsvResponse(value: unknown): {
   candidates: ScoutOverpassCandidate[];
   rejected_count: number;
 } {
-  if (!isRecord(value) || !Array.isArray(value.elements)) {
-    throw new Error('SCOUT_PROVIDER_SCHEMA_INVALID');
-  }
-  if (value.elements.length > SCOUT_OVERPASS_MAX_RESULTS) {
+  if (typeof value !== 'string') throw new Error('SCOUT_PROVIDER_CSV_INVALID');
+  const normalized = value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (!normalized.trim()) return { candidates: [], rejected_count: 0 };
+
+  const rows = normalized.split('\n');
+  if (rows[rows.length - 1] === '') rows.pop();
+  if (rows.length > SCOUT_OVERPASS_MAX_RESULTS) {
     throw new Error('SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED');
   }
 
@@ -107,36 +115,39 @@ export function parseScoutOverpassResponse(value: unknown): {
   const seen = new Set<string>();
   let rejected_count = 0;
 
-  for (const raw of value.elements) {
-    if (!isRecord(raw) || !['node', 'way', 'relation'].includes(String(raw.type)) ||
-        typeof raw.id !== 'number' || !Number.isSafeInteger(raw.id) || raw.id <= 0 || !isRecord(raw.tags)) {
+  for (const row of rows) {
+    // TSV is requested with a fixed, explicit field list. Reject rows containing
+    // unexpected tabs/newlines rather than shifting fields into the wrong column.
+    const columns = row.split('\t');
+    if (columns.length !== 11) {
       rejected_count++;
       continue;
     }
 
-    const tags = raw.tags;
-    const amenity = tags.amenity;
-    const name = boundedTag(tags, 'name', 120);
-    if ((amenity !== 'restaurant' && amenity !== 'cafe') || !name) {
+    const [rawType, rawId, rawLatitude, rawLongitude, rawName, rawAmenity,
+      rawCuisine, rawStreet, rawSuburb, rawPostcode, rawWebsite] = columns;
+    if (!['node', 'way', 'relation'].includes(rawType) ||
+        !/^[1-9]\d*$/.test(rawId)) {
       rejected_count++;
       continue;
     }
 
-    const coordinates = raw.type === 'node'
-      ? { lat: raw.lat, lon: raw.lon }
-      : isRecord(raw.center) ? { lat: raw.center.lat, lon: raw.center.lon } : null;
-    if (!coordinates || typeof coordinates.lat !== 'number' || !Number.isFinite(coordinates.lat) ||
-        typeof coordinates.lon !== 'number' || !Number.isFinite(coordinates.lon) ||
-        coordinates.lat < -90 || coordinates.lat > 90 ||
-        coordinates.lon < -180 || coordinates.lon > 180 ||
-        coordinates.lat < KARACHI_BOUNDS.south || coordinates.lat > KARACHI_BOUNDS.north ||
-        coordinates.lon < KARACHI_BOUNDS.west || coordinates.lon > KARACHI_BOUNDS.east) {
+    const numericId = Number(rawId);
+    const latitude = Number(rawLatitude);
+    const longitude = Number(rawLongitude);
+    const name = boundedCsvField(rawName, 120);
+    const amenity = rawAmenity.trim();
+    if (!Number.isSafeInteger(numericId) ||
+        !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        latitude < KARACHI_BOUNDS.south || latitude > KARACHI_BOUNDS.north ||
+        longitude < KARACHI_BOUNDS.west || longitude > KARACHI_BOUNDS.east ||
+        !name || (amenity !== 'restaurant' && amenity !== 'cafe')) {
       rejected_count++;
       continue;
     }
 
-    const providerType = raw.type as ScoutOverpassCandidate['provider_type'];
-    const providerId = providerType + '/' + String(raw.id);
+    const providerType = rawType as ScoutOverpassCandidate['provider_type'];
+    const providerId = providerType + '/' + rawId;
     if (seen.has(providerId)) {
       rejected_count++;
       continue;
@@ -148,17 +159,20 @@ export function parseScoutOverpassResponse(value: unknown): {
       provider_type: providerType,
       name,
       amenity,
-      cuisine: boundedTag(tags, 'cuisine'),
-      street: boundedTag(tags, 'addr:street'),
-      suburb: boundedTag(tags, 'addr:suburb'),
-      postcode: boundedTag(tags, 'addr:postcode', 24),
-      website_url: safeWebsite(boundedTag(tags, 'website', 500)),
-      latitude: coordinates.lat,
-      longitude: coordinates.lon,
-      source_url: 'https://www.openstreetmap.org/' + providerType + '/' + String(raw.id),
+      cuisine: boundedCsvField(rawCuisine),
+      street: boundedCsvField(rawStreet),
+      suburb: boundedCsvField(rawSuburb),
+      postcode: boundedCsvField(rawPostcode, 24),
+      website_url: safeWebsite(boundedCsvField(rawWebsite, 500)),
+      latitude,
+      longitude,
+      source_url: 'https://www.openstreetmap.org/' + providerType + '/' + rawId,
     });
   }
 
+  if (candidates.length === 0 && rejected_count > 0) {
+    throw new Error('SCOUT_PROVIDER_CSV_INVALID');
+  }
   return { candidates, rejected_count };
 }
 
@@ -179,8 +193,8 @@ export async function fetchScoutOverpassCandidates(
   });
 
   if (!response.ok) throw new Error(response.status === 429 ? 'SCOUT_PROVIDER_RATE_LIMITED' : 'SCOUT_PROVIDER_HTTP_ERROR');
-  const contentType = response.headers.get('content-type') || '';
-  if (!contentType.toLowerCase().includes('application/json')) {
+  const contentType = (response.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase();
+  if (!['text/csv', 'text/plain', 'application/csv'].includes(contentType)) {
     throw new Error('SCOUT_PROVIDER_CONTENT_TYPE_INVALID');
   }
 
@@ -217,9 +231,5 @@ export async function fetchScoutOverpassCandidates(
   }
   const responseText=new TextDecoder().decode(responseBody);
 
-  let payload: unknown;
-  try { payload = JSON.parse(responseText); }
-  catch { throw new Error('SCOUT_PROVIDER_JSON_INVALID'); }
-
-  return { ...parseScoutOverpassResponse(payload), response_bytes: responseBytes };
+  return { ...parseScoutOverpassCsvResponse(responseText), response_bytes: responseBytes };
 }
