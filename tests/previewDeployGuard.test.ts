@@ -124,7 +124,7 @@ describe('integrated Preview deployment workflow safety', () => {
 
   it('compares SCOUT column types, nullability, defaults, primary keys and foreign-key targets', () => {
     expect(previewWorkflow).toContain('expected_columns(table_name,cid,name,column_type,not_null,default_value,pk)');
-    expect(previewWorkflow).toContain('pragma_foreign_key_list(\\'scout_candidates\\')');
+    expect(previewWorkflow).toContain("pragma_foreign_key_list('scout_candidates')");
     expect(previewWorkflow).toContain('expected_foreign_keys:6,actual_foreign_keys:6,foreign_key_mismatches:0');
     expect(previewWorkflow).toContain('a.default_value IS e.default_value');
     expect(previewWorkflow).toContain('column_mismatches:0');
