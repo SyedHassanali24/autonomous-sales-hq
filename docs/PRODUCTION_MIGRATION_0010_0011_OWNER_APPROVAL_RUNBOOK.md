@@ -10,7 +10,7 @@ This is a controlled plan for Production D1 only. It does not authorise any writ
 - Migration 0010: database/migrations/0010_proposal_tax_evidence.sql
 - Migration 0010 Git blob SHA: 6c66ece7007e3283ccb6b5cadc6769c74d69cc67
 - Migration 0011: database/migrations/0011_scout_overpass_adapter.sql
-- Migration 0011 Git blob SHA: 1a174c660442a9e1d306ff9499dc38cce0fc45c5
+- Migration 0011 Git blob SHA: aa4a0def8bf5429b94327e02a11f07ac54cb2b7e
 
 ## Verified starting boundary
 
@@ -42,7 +42,7 @@ Only after the separate Owner approvals and a fresh read-only preflight:
 2. Apply only the reviewed migration 0010 change from its exact artifact. It adds proposals.tax_evidence_ref as a non-null TEXT column with an empty-string default.
 3. Independently read back the column shape. Only then record migration row 0010_proposal_tax_evidence with exact checksum 6c66ece7007e3283ccb6b5cadc6769c74d69cc67. Re-read the row and column; do not repeat an uncertain ALTER.
 4. Obtain the separate Owner approval for migration 0011. Re-fetch and verify the exact migration artifact. Apply only its reviewed DDL: source_registry.adapter_id, source_registry.adapter_enabled, three SCOUT tables and four named indexes. Do not copy the source migration's placeholder ledger checksum pending.
-5. Independently verify all 42 SCOUT column definitions (ordinal position, type, nullability, default and primary-key position), six foreign keys, the four named indexes (table, uniqueness/partial flags, exact nine key columns/order/collation/direction), all six CHECK constraints, UNIQUE(source_id,provider_id), both source_registry columns and exact row 0011_scout_overpass_adapter with checksum 1a174c660442a9e1d306ff9499dc38cce0fc45c5. Use SELECT/PRAGMA-only checks and require zero rows written.
+5. Independently verify all 42 SCOUT column definitions (ordinal position, type, nullability, default and primary-key position), six foreign keys, the four named indexes (table, uniqueness/partial flags, exact nine key columns/order/collation/direction), all six CHECK constraints, UNIQUE(source_id,provider_id), both source_registry columns and exact row 0011_scout_overpass_adapter with checksum aa4a0def8bf5429b94327e02a11f07ac54cb2b7e. Use SELECT/PRAGMA-only checks and require zero rows written.
 6. Re-read the complete Production ledger and require migrations 0001–0011 exactly once, with each checksum matching the approved migration artifacts. All verification queries must be SELECT/PRAGMA only and report zero rows written.
 7. Keep the Production release attestations false until the Owner has independently checked all evidence. The candidate deployment workflow additionally requires separate production_migration_0010_applied=true, production_migration_0011_applied=true, production_schema_verified=true and owner_approved=true. It deploys no D1 migrations.
 8. Only after PR review/merge, an exact merged commit and a separate Production release approval may the Owner consider dispatching the manual Production workflow from main.

@@ -6,7 +6,7 @@ Applies only to isolated Preview D1:
 - Name: `autonomous-sales-hq-preview`
 - UUID: `5498bec6-1d49-4ce7-89c5-f61761670ad2`
 - Migration: `database/migrations/0011_scout_overpass_adapter.sql`
-- Current PR #30 candidate Git blob SHA: `1a174c660442a9e1d306ff9499dc38cce0fc45c5`
+- Current PR #30 candidate Git blob SHA: `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`
 
 Never apply this runbook to Production. This runbook is not an approval. A future database write requires a separate explicit Owner approval for this exact Preview D1 and migration.
 
@@ -28,7 +28,7 @@ Before any write, obtain separate and explicit Owner approvals for:
 2. Any required recovery/recreation plan for this isolated test database.
 3. A fresh read-only preflight showing the target database name and UUID, the current schema ledger 0001–0010, both new source_registry columns absent, the three SCOUT tables absent, and the four indexes absent.
 
-Also re-fetch the migration file from the exact Owner-approved source commit immediately before execution and confirm its Git blob SHA is exactly `1a174c660442a9e1d306ff9499dc38cce0fc45c5`. If the blob differs, stop and regenerate this runbook against the exact approved artifact. If any schema object or ledger row already exists, stop and inspect; do not blindly replay ALTER or CREATE statements.
+Also re-fetch the migration file from the exact Owner-approved source commit immediately before execution and confirm its Git blob SHA is exactly `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`. If the blob differs, stop and regenerate this runbook against the exact approved artifact. If any schema object or ledger row already exists, stop and inspect; do not blindly replay ALTER or CREATE statements.
 
 Fresh live read-only verification on 23 December 2026 confirms Preview migrations 0001–0010 are present exactly once and all ten stored checksums match the current Git blob SHAs of their migration files. The 0002–0009 ledger reconciliation and migration 0010 were completed previously. Do not repeat or alter those rows, do not replay migration 0010, and do not include them in this operation. Repeat the read-only ledger preflight immediately before migration 0011; if any row or checksum differs, stop and investigate rather than silently reconciling it.
 
@@ -84,7 +84,7 @@ The current Preview workflow repeats these checks with SELECT/PRAGMA-only D1 que
 5. Only after DDL is independently confirmed, insert the exact migration ledger row:
 ```sql
 INSERT INTO schema_migrations(migration_id, checksum)
-VALUES ('0011_scout_overpass_adapter', '1a174c660442a9e1d306ff9499dc38cce0fc45c5');
+VALUES ('0011_scout_overpass_adapter', 'aa4a0def8bf5429b94327e02a11f07ac54cb2b7e');
 ```
 
 6. Re-read the entire ledger and require migrations 0001–0011 to appear exactly once with checksums matching the approved artifacts. Independently query `pragma_table_info('source_registry')`, the three table names and four index names. All read-only checks must report `rows_written=0`.

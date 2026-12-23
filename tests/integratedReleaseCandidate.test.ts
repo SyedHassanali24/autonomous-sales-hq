@@ -139,8 +139,28 @@ describe('integrated owner-reviewed release candidate', () => {
       expect(runbook).toContain(`\u0060${index}\u0060`);
     }
 
-    expect(runbook).toContain('1a174c660442a9e1d306ff9499dc38cce0fc45c5');
+    expect(runbook).toContain('aa4a0def8bf5429b94327e02a11f07ac54cb2b7e');
     expect(runbook).toContain('Do not copy that placeholder into Preview');
     expect(runbook).toContain('Never repeat an ALTER TABLE statement on an uncertain result.');
   });
+  it('keeps the SCOUT migration ledger placeholder after every required table and index DDL statement', () => {
+    const migration = read('../database/migrations/0011_scout_overpass_adapter.sql');
+    const ledgerInsert = migration.indexOf('INSERT OR IGNORE INTO schema_migrations');
+    expect(ledgerInsert).toBeGreaterThan(-1);
+
+    for (const table of ['scout_adapter_runs', 'scout_candidates', 'scout_source_daily_usage']) {
+      const position = migration.indexOf('CREATE TABLE IF NOT EXISTS ' + table);
+      expect(position).toBeGreaterThan(-1);
+      expect(position).toBeLessThan(ledgerInsert);
+    }
+    for (const index of ['idx_source_registry_adapter', 'idx_scout_adapter_runs_quota', 'idx_scout_candidates_review', 'idx_scout_candidates_business']) {
+      const position = migration.indexOf('CREATE INDEX IF NOT EXISTS ' + index);
+      expect(position).toBeGreaterThan(-1);
+      expect(position).toBeLessThan(ledgerInsert);
+    }
+
+    const trimmed = migration.trimEnd();
+    expect(trimmed.endsWith("VALUES ('0011_scout_overpass_adapter','pending');")).toBe(true);
+  });
+
 });

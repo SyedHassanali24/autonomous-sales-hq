@@ -99,7 +99,7 @@ Manual browser/accessibility/network QA remains outstanding. Preview readiness d
 
 The integrated PR #30 candidate now includes migration 0011, `0011_scout_overpass_adapter`, for SCOUT adapter metadata, candidate/run history and daily quota storage. The previously verified Preview database state only covered migrations 0001–0010. The successful Preview deployment #12 used PR source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`; it does **not** prove migration 0011 or the current branch head is deployed.
 
-- Migration 0011 Git blob SHA at the current candidate: `1a174c660442a9e1d306ff9499dc38cce0fc45c5`.
+- Migration 0011 Git blob SHA at the current candidate: `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`.
 - Prepared runbook: `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md`.
 - The Preview workflow now requires a separate `preview_migration_0011_applied=true` Owner attestation and read-only verifies the exact 0011 ledger checksum, both `source_registry` adapter columns, all three SCOUT tables and four SCOUT indexes before deploying.
 - The workflow does not execute migrations. The Owner must separately approve and apply Preview-only migration 0011, then verify its exact schema and checksum before the deployment attestation can truthfully be set.
