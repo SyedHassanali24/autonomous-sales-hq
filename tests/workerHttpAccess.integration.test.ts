@@ -1909,7 +1909,7 @@ describe('Worker HTTP Access and sale routes', () => {
       method:'POST',
       token:ownerToken,
       body:{
-        evidence_ref:'https://example.test/official-registration-record',
+        evidence_ref:'https://example.com/official-registration-record',
         legal_name_matches_document:true,
         owner_authorized_to_attest:true,
       },
