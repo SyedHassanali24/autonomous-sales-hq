@@ -4,8 +4,9 @@ export type RateLimitBinding = {
 
 /**
  * Cloudflare's Worker Rate Limiting binding is approximate and local to a
- * Cloudflare location. Treat binding outages as fail-open so an unavailable
- * limiter does not take the workspace offline; edge/WAF controls are separate.
+ * Cloudflare location. A missing binding is allowed only for local/test
+ * environments; if a configured limiter throws, fail closed for that request.
+ * Edge/WAF controls remain separate and should complement this per-location guard.
  */
 export async function isRateLimited(
   binding: RateLimitBinding | undefined,
@@ -16,7 +17,7 @@ export async function isRateLimited(
     const result = await binding.limit({ key });
     return result.success !== true;
   } catch {
-    return false;
+    return true;
   }
 }
 
