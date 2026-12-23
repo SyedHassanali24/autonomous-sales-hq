@@ -194,7 +194,7 @@ export async function fetchScoutOverpassCandidates(
     headers: {
       'accept': 'application/json',
       'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
-      'user-agent': 'Brandwala-SalesHQ/1.0 (+https://github.com/SyedHassanali24/autonomous-sales-hq)',
+      'user-agent': 'Brandwala-SalesHQ/1.0',
     },
     body: 'data=' + encodeURIComponent(query),
     signal: AbortSignal.timeout(25_000),
