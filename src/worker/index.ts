@@ -1684,6 +1684,24 @@ api.post('/crm/contacts/:id/permissions', async (c) => {
     if (permissionChannel === 'whatsapp' || permissionChannel === 'phone') return c.json({ error: 'CONTACT_HAS_NO_PHONE_FOR_THIS_CHANNEL' }, 400);
     return c.json({ error: 'CONTACT_HAS_NO_SOURCE_FOR_THIS_CHANNEL' }, 400);
   }
+  const contactFingerprint = await createContactFingerprint({
+    channel: permissionChannel,
+    email: contact.business_email,
+    phone: contact.business_phone,
+    contact_id: contact.id,
+  });
+  if (!contactFingerprint) return c.json({
+    error: 'CONTACT_FINGERPRINT_UNAVAILABLE',
+    message: 'A safe channel-specific contact fingerprint could not be generated; no permission was recorded.',
+  }, 409);
+  const activeSuppression = await c.env.DB.prepare(
+    'SELECT id FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1',
+  ).bind(contactFingerprint, permissionChannel).first<{id:string}>();
+  if (activeSuppression) return c.json({
+    error: 'CONTACT_CHANNEL_SUPPRESSED',
+    channel: permissionChannel,
+    message: 'This channel is suppressed. Remove the suppression only after verified re-consent with evidence before recording a new permission.',
+  }, 409);
   const permissionId = crypto.randomUUID();
   const permissionMetadata = {channel:permissionChannel,purpose:body.purpose.trim(),owner_attested_explicit_permission:true};
   // The conditional insert closes the race between duplicate-check requests. changes() gates both audit writes.

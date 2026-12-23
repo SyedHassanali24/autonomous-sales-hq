@@ -25,6 +25,13 @@ describe('contact permission evidence audit atomicity', () => {
     expect(grantRoute).toContain('if (!hasOwnerVerifiedPermissionAttestation(body))');
   });
 
+  it('does not allow a new permission record to bypass an active exact-channel suppression', () => {
+    expect(grantRoute).toContain('createContactFingerprint({');
+    expect(grantRoute).toContain('FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1');
+    expect(grantRoute).toContain('CONTACT_CHANNEL_SUPPRESSED');
+    expect(grantRoute.indexOf('CONTACT_CHANNEL_SUPPRESSED')).toBeLessThan(grantRoute.indexOf('DB.batch(['));
+  });
+
   it('commits a permission grant, lead event and audit row in one D1 batch', () => {
     expect(grantRoute).toMatch(
       /DB\.batch\(\[[\s\S]*INSERT INTO contact_permissions[\s\S]*WHERE NOT EXISTS[\s\S]*INSERT INTO lead_events[\s\S]*WHERE changes\(\) > 0[\s\S]*INSERT INTO audit_log[\s\S]*WHERE changes\(\) > 0/,
