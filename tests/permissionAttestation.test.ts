@@ -57,5 +57,9 @@ describe('channel route availability is distinct from permission', () => {
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'phone\')}');
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'website_chat\')}');
     expect(app).toContain('A phone number or public website does not itself grant permission.');
+    expect(app).toContain("const channel=contactSupportsPermissionChannel(contact,permissionForm.channel)?permissionForm.channel:");
+    expect(app).toContain("||'';setPermissionForm({...permissionForm,contact_id:e.target.value,channel,owner_confirmed_explicit_permission:false});");
+    expect(app).toContain('<option value="">Select an available channel</option>');
+    expect(app).toContain('<label>Channel<select required value={permissionForm.channel}');
   });
 });
