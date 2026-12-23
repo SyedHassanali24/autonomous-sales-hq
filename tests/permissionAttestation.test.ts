@@ -67,6 +67,9 @@ describe('channel route availability is distinct from permission', () => {
     expect(contactSupportsPermissionChannel({ ...contact, business_phone: '1234567890123456' }, 'whatsapp')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, public_source_url: null }, 'website_chat')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'http://example.com/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://example.com:8443/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://example.com:8080/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://example.com:443/contact' }, 'website_chat')).toBe(true);
     expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://user:pass@example.com/contact' }, 'website_chat')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://127.0.0.1/contact' }, 'website_chat')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://2130706433/contact' }, 'website_chat')).toBe(false);

@@ -30,7 +30,7 @@ function hasUsableWebsiteRoute(value: unknown): boolean {
   if (!reference || reference.length > 500) return false;
   try {
     const url = new URL(reference);
-    return url.protocol === 'https:' && isPublicHostname(url.hostname) && !url.username && !url.password;
+    return url.protocol === 'https:' && !url.port && isPublicHostname(url.hostname) && !url.username && !url.password;
   } catch {
     return false;
   }
