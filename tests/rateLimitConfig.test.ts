@@ -17,7 +17,7 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
   it('does not apply shared-IP throttling before validating Access identity', () => {
     const middlewareStart = worker.indexOf("api.use('*', async (c, next) => {");
     const accessVerification = worker.indexOf('const access = (c.executionCtx', middlewareStart);
-    const firstIpGuard = worker.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)", middlewareStart);
+    const firstIpGuard = worker.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp, Boolean(c.env.APP_ENV))", middlewareStart);
     expect(middlewareStart).toBeGreaterThan(-1);
     expect(accessVerification).toBeGreaterThan(middlewareStart);
     expect(firstIpGuard).toBeGreaterThan(accessVerification);
@@ -27,7 +27,7 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
     const middlewareStart = worker.indexOf("api.use('*', async (c, next) => {");
     const middlewareEnd = worker.indexOf("api.get('/auth/state'", middlewareStart);
     const middleware = worker.slice(middlewareStart, middlewareEnd);
-    const ipGuards = [...middleware.matchAll(/isRateLimited\(c\.env\.EDGE_RATE_LIMITER, 'edge:' \+ clientIp\)/g)]
+    const ipGuards = [...middleware.matchAll(/isRateLimited\(c\.env\.EDGE_RATE_LIMITER, 'edge:' \+ clientIp, Boolean\(c\.env\.APP_ENV\)\)/g)]
       .map((match) => match.index ?? -1);
     const unavailable = middleware.indexOf("return c.json({ error: 'ACCESS_IDENTITY_UNAVAILABLE' }");
     const notConfigured = middleware.indexOf("return c.json({ error: 'ACCESS_NOT_CONFIGURED'");
@@ -43,7 +43,7 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
   it('applies the member budget only after validating the signed Access identity', () => {
     const middlewareStart = worker.indexOf("api.use('*', async (c, next) => {");
     const validEmail = worker.indexOf("if (!validEmail(email))", middlewareStart);
-    const memberGuard = worker.indexOf("isRateLimited(c.env.MEMBER_RATE_LIMITER, identityKey)", middlewareStart);
+    const memberGuard = worker.indexOf("isRateLimited(c.env.MEMBER_RATE_LIMITER, identityKey, Boolean(c.env.APP_ENV))", middlewareStart);
     const authStateBootstrapBypass = worker.indexOf("if (c.req.path === '/auth/state' || c.req.path === '/auth/bootstrap')", middlewareStart);
     expect(validEmail).toBeGreaterThan(middlewareStart);
     expect(memberGuard).toBeGreaterThan(validEmail);
@@ -53,9 +53,14 @@ describe('Cloudflare Worker request rate-limit configuration', () => {
   it('protects the public health endpoint with the edge budget before its D1 readiness reads', () => {
     const healthStart = worker.indexOf("api.get('/health'");
     const firstDatabaseRead = worker.indexOf("c.env.DB.prepare('SELECT 1 AS ready')", healthStart);
-    const edgeGuard = worker.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp)", healthStart);
+    const edgeGuard = worker.indexOf("isRateLimited(c.env.EDGE_RATE_LIMITER, 'edge:' + clientIp, Boolean(c.env.APP_ENV))", healthStart);
     expect(edgeGuard).toBeGreaterThan(healthStart);
     expect(firstDatabaseRead).toBeGreaterThan(edgeGuard);
+  });
+
+  it('marks every Worker rate-limit call as required in deployed environments', () => {
+    const calls = worker.match(/isRateLimited\([^\n]*Boolean\(c\.env\.APP_ENV\)\)/g) || [];
+    expect(calls).toHaveLength(5);
   });
 
   it('returns HTTP 429 with Retry-After when either budget is exhausted', () => {
