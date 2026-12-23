@@ -47,6 +47,17 @@ describe('PULSE scheduled follow-up digest stays internal and read-only', () => 
     expect(reviewRoute).not.toMatch(/contact_permissions|sendMessage|sendEmail|fetch\s*\(/i);
   });
 
+  it('links internal follow-up reminders to the CRM profile without changing review or contact state', () => {
+    const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+    const followUps = app.slice(app.indexOf("{section==='Follow-ups'"), app.indexOf("{section==='Analytics'"));
+    expect(followUps).toContain("['owner','admin','operator'].includes(myRole)");
+    expect(followUps).toContain("onClick={()=>void openBusiness(item.business_id)}");
+    expect(followUps).toContain('Open business profile');
+    expect(followUps).toContain("onClick={()=>void reviewPulseReminder(item.discovery_record_id)}");
+    expect(followUps).not.toContain('customer_contacted:true');
+    expect(followUps).not.toContain('outbound_sent:true');
+  });
+
   it('allows PULSE task execution only through the follow_up role mapping', () => {
     expect(taskHandler).toContain("task.task_type==='pulse_digest'");
     expect(worker).toContain("t.task_type='pulse_digest' AND a.role='follow_up'");
