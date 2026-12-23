@@ -291,7 +291,7 @@ jobs:
               SELECT 'scout_source_daily_usage',cid,name,type,"notnull",dflt_value,pk
                 FROM pragma_table_info('scout_source_daily_usage')
             ),
-            expected_foreign_keys(table_name,referenced_table,from_column,to_column,on_update,on_delete,match_mode) AS (VALUES
+            expected_foreign_keys(table_name,referenced_table,from_column,to_column,fk_update_action,fk_delete_action,match_mode) AS (VALUES
               ('scout_adapter_runs','source_registry','source_id','id','NO ACTION','NO ACTION','NONE'),
               ('scout_adapter_runs','members','started_by_member_id','id','NO ACTION','NO ACTION','NONE'),
               ('scout_candidates','source_registry','source_id','id','NO ACTION','NO ACTION','NONE'),
@@ -300,7 +300,7 @@ jobs:
               ('scout_source_daily_usage','source_registry','source_id','id','NO ACTION','NO ACTION','NONE')
             ),
             actual_foreign_keys AS (
-              SELECT 'scout_adapter_runs' AS table_name,"table" AS referenced_table,"from" AS from_column,"to" AS to_column,on_update,on_delete,"match" AS match_mode
+              SELECT 'scout_adapter_runs' AS table_name,"table" AS referenced_table,"from" AS from_column,"to" AS to_column,"on_update" AS fk_update_action,"on_delete" AS fk_delete_action,"match" AS match_mode
                 FROM pragma_foreign_key_list('scout_adapter_runs')
               UNION ALL
               SELECT 'scout_candidates',"table","from","to",on_update,on_delete,"match"
@@ -324,7 +324,7 @@ jobs:
                 SELECT 1 FROM actual_foreign_keys a
                  WHERE a.table_name=e.table_name AND a.referenced_table=e.referenced_table
                    AND a.from_column=e.from_column AND a.to_column=e.to_column
-                   AND a.on_update=e.on_update AND a.on_delete=e.on_delete
+                   AND a.fk_update_action=e.fk_update_action AND a.fk_delete_action=e.fk_delete_action
                    AND a.match_mode=e.match_mode
               )) AS foreign_key_mismatches"
           scout_semantics_response="$(curl --fail --silent --show-error \
