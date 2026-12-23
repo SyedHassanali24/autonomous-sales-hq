@@ -57,6 +57,12 @@ describe('manual ECHO draft eligibility', () => {
     expect(manualDraftRoute).toContain('CONTACT_FINGERPRINT_UNAVAILABLE');
   });
 
+  it('revalidates the exact channel route before preparing a manual draft', () => {
+    expect(manualDraftRoute).toContain('contactSupportsPermissionChannel({');
+    expect(manualDraftRoute).toContain('CONTACT_CHANNEL_ROUTE_INVALID');
+    expect(manualDraftRoute).toContain('public_source_url:message.public_source_url');
+  });
+
   it('keeps manual draft preparation read-only and never sends or queues a message', () => {
     expect(manualDraftRoute).toContain('draft });');
     expect(manualDraftRoute).not.toMatch(/\.run\s*\(|\.batch\s*\(/);
