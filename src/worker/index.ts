@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { validateSourceApproval } from '../shared/sources';
-import { isSaleVerificationComplete } from '../shared/saleVerification';
+import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete } from '../shared/saleVerification';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateProposalApprovalNote, validateProposalInput } from '../shared/proposals';
 import { getDailyScheduleState, isValidTimeZone, retryDelayMinutes } from '../shared/scheduler';
@@ -1189,66 +1189,131 @@ api.get('/crm/businesses/:id/deals', async (c) => {
   return c.json({deals:result.results||[]});
 });
 
+
 api.post('/crm/businesses/:id/deals', async (c) => {
-  const actor=c.get('member');
-  if(!permits(actor,['owner','admin'])) return c.json({error:'FORBIDDEN'},403);
-  const businessId=c.req.param('id');
-  const business=await c.env.DB.prepare('SELECT id,pipeline_stage FROM businesses WHERE id=?').bind(businessId).first<{id:string;pipeline_stage:string}>();
-  if(!business) return c.json({error:'BUSINESS_NOT_FOUND'},404);
-  if(business.pipeline_stage==='won') return c.json({error:'BUSINESS_ALREADY_WON'},409);
-  const body=await readJsonObject(c.req.raw);
-  if(!body || typeof body.value_minor!=='number' || !Number.isInteger(body.value_minor) || body.value_minor<=0) {
-    return c.json({error:'POSITIVE_DEAL_VALUE_REQUIRED'},400);
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
+  const businessId = c.req.param('id');
+  const business = await c.env.DB.prepare('SELECT id,pipeline_stage FROM businesses WHERE id=?').bind(businessId).first<{id:string;pipeline_stage:string}>();
+  if (!business) return c.json({ error:'BUSINESS_NOT_FOUND' },404);
+  if (business.pipeline_stage === 'won') return c.json({ error:'BUSINESS_ALREADY_WON' },409);
+
+  const body = await readJsonObject(c.req.raw);
+  if (!body) return c.json({ error:'INVALID_JSON' },400);
+  if (!hasOwnerVerifiedSaleAttestation(body,'owner_confirmed_written_acceptance')) return c.json({
+    error:'OWNER_WRITTEN_ACCEPTANCE_ATTESTATION_REQUIRED',
+    message:'The owner must confirm that the customer explicitly accepted the exact written scope and terms for this approved proposal.',
+  },400);
+  if (!validText(body.customer_acceptance_ref,8,500)) return c.json({ error:'CUSTOMER_ACCEPTANCE_REFERENCE_REQUIRED' },400);
+  if (typeof body.proposal_id !== 'string' || !validText(body.proposal_id,8,100)) return c.json({ error:'APPROVED_PROPOSAL_REQUIRED' },400);
+
+  const proposal = await c.env.DB.prepare(
+    'SELECT id,status,total_minor,currency,valid_until FROM proposals WHERE id=? AND business_id=?',
+  ).bind(body.proposal_id,businessId).first<{id:string;status:string;total_minor:number;currency:string;valid_until:string|null}>();
+  if (!proposal) return c.json({ error:'PROPOSAL_NOT_FOUND' },404);
+  if (proposal.status !== 'approved') return c.json({ error:'PROPOSAL_NOT_OWNER_APPROVED' },409);
+  if (proposal.valid_until && proposal.valid_until < new Date().toISOString().slice(0,10)) return c.json({ error:'PROPOSAL_EXPIRED' },409);
+  if (!Number.isInteger(proposal.total_minor) || proposal.total_minor <= 0 || !['PKR','USD'].includes(proposal.currency)) {
+    return c.json({ error:'APPROVED_PROPOSAL_VALUE_INVALID' },409);
   }
-  if(!validText(body.customer_acceptance_ref,8,500)) return c.json({error:'CUSTOMER_ACCEPTANCE_REFERENCE_REQUIRED'},400);
-  const currency=body.currency==='USD'?'USD':'PKR';
-  let proposalId:string|null=null;
-  if(body.proposal_id!==undefined && body.proposal_id!==null && body.proposal_id!=='') {
-    if(typeof body.proposal_id!=='string') return c.json({error:'INVALID_PROPOSAL_ID'},400);
-    const proposal=await c.env.DB.prepare("SELECT id,status FROM proposals WHERE id=? AND business_id=?").bind(body.proposal_id,businessId).first<{id:string;status:string}>();
-    if(!proposal) return c.json({error:'PROPOSAL_NOT_FOUND'},404);
-    if(proposal.status!=='approved') return c.json({error:'PROPOSAL_NOT_OWNER_APPROVED'},409);
-    proposalId=body.proposal_id;
+
+  const id = crypto.randomUUID();
+  const acceptanceMetadata = {
+    deal_id:id,
+    proposal_id:proposal.id,
+    value_minor:proposal.total_minor,
+    currency:proposal.currency,
+    owner_confirmed_written_acceptance:true,
+  };
+  // The insert re-checks approval/expiry and duplicate state in the transaction.
+  // The deal value and currency are read from the approved proposal, never the client request.
+  const acceptanceWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) SELECT ?,p.business_id,p.id,'pending_payment',p.total_minor,p.currency,?,'unverified',CURRENT_TIMESTAMP FROM proposals p JOIN businesses b ON b.id=p.business_id WHERE p.id=? AND p.business_id=? AND p.status='approved' AND (p.valid_until IS NULL OR p.valid_until >= date('now')) AND b.pipeline_stage!='won' AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id AND d.status IN ('pending_payment','won'))",
+    ).bind(id,body.customer_acceptance_ref.trim(),proposal.id,businessId),
+    c.env.DB.prepare(
+      "UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0",
+    ).bind(businessId),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'customer_acceptance_recorded',? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify(acceptanceMetadata)),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,'deal_acceptance_recorded','deal',id,JSON.stringify({
+      business_id:businessId,
+      proposal_id:proposal.id,
+      value_minor:proposal.total_minor,
+      currency:proposal.currency,
+      owner_confirmed_written_acceptance:true,
+    })),
+  ]);
+  if ((acceptanceWrites[0]?.meta?.changes ?? 0) === 0) {
+    return c.json({ error:'PROPOSAL_NOT_AVAILABLE_FOR_ACCEPTANCE', message:'The approved proposal may have expired, changed state, already have a pending/paid deal, or the business may no longer be eligible.' },409);
   }
-  const id=crypto.randomUUID();
-  await c.env.DB.prepare(
-    "INSERT INTO deals(id,business_id,proposal_id,status,value_minor,currency,customer_acceptance_ref,verification_status,created_at) VALUES(?,?,?,'pending_payment',?,?,?,'unverified',CURRENT_TIMESTAMP)",
-  ).bind(id,businessId,proposalId,body.value_minor,currency,body.customer_acceptance_ref.trim()).run();
-  await c.env.DB.prepare("UPDATE businesses SET pipeline_stage='proposal',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(businessId).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'customer_acceptance_recorded',?)",
-  ).bind(crypto.randomUUID(),businessId,actor.id,JSON.stringify({deal_id:id,value_minor:body.value_minor,currency})).run();
-  await audit(c.env.DB,actor,'deal_acceptance_recorded','deal',id,{business_id:businessId,value_minor:body.value_minor,currency});
-  return c.json({id,status:'pending_payment',verification_status:'unverified'},201);
+  return c.json({ id,status:'pending_payment',verification_status:'unverified',value_minor:proposal.total_minor,currency:proposal.currency },201);
 });
 
 api.post('/crm/deals/:id/verify-payment', async (c) => {
-  const actor=c.get('member');
-  if(actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
-  const dealId=c.req.param('id');
-  const deal=await c.env.DB.prepare(
-    'SELECT id,business_id,status,value_minor,currency,customer_acceptance_ref FROM deals WHERE id=?',
-  ).bind(dealId).first<{id:string;business_id:string;status:string;value_minor:number;currency:string;customer_acceptance_ref:string|null}>();
-  if(!deal) return c.json({error:'DEAL_NOT_FOUND'},404);
-  if(deal.status==='won') return c.json({error:'DEAL_ALREADY_VERIFIED'},409);
-  const body=await readJsonObject(c.req.raw);
-  if(!body || typeof body.payment_evidence_ref!=='string') return c.json({error:'PAYMENT_EVIDENCE_REQUIRED'},400);
-  const paidAt=typeof body.paid_at==='string' && body.paid_at.trim()?body.paid_at:new Date().toISOString();
-  const complete=isSaleVerificationComplete({
-    acceptanceReference:deal.customer_acceptance_ref||'',
+  const actor = c.get('member');
+  if (actor.role !== 'owner') return c.json({ error:'OWNER_REQUIRED' },403);
+  const dealId = c.req.param('id');
+  const deal = await c.env.DB.prepare(
+    'SELECT id,business_id,status,verification_status,value_minor,currency,customer_acceptance_ref FROM deals WHERE id=?',
+  ).bind(dealId).first<{id:string;business_id:string;status:string;verification_status:string;value_minor:number;currency:string;customer_acceptance_ref:string|null}>();
+  if (!deal) return c.json({ error:'DEAL_NOT_FOUND' },404);
+  if (deal.status === 'won' || deal.verification_status === 'verified') return c.json({ error:'DEAL_ALREADY_VERIFIED' },409);
+
+  const body = await readJsonObject(c.req.raw);
+  if (!body || typeof body.payment_evidence_ref !== 'string') return c.json({ error:'PAYMENT_EVIDENCE_REQUIRED' },400);
+  if (!hasOwnerVerifiedSaleAttestation(body,'owner_confirmed_payment_cleared')) return c.json({
+    error:'OWNER_CLEARED_PAYMENT_ATTESTATION_REQUIRED',
+    message:'The owner must independently verify that cleared funds were received in the business account before marking this deal Won.',
+  },400);
+  const paidAt = typeof body.paid_at === 'string' && body.paid_at.trim() ? body.paid_at : new Date().toISOString();
+  const complete = isSaleVerificationComplete({
+    acceptanceReference:deal.customer_acceptance_ref || '',
     paymentEvidenceReference:body.payment_evidence_ref,
     paidAt,
   });
-  if(!complete) return c.json({error:'SALE_VERIFICATION_INCOMPLETE',message:'A valid customer acceptance reference, payment evidence reference and non-future payment date are required.'},400);
-  await c.env.DB.prepare(
-    "UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP WHERE id=?",
-  ).bind(new Date(paidAt).toISOString(),body.payment_evidence_ref.trim(),actor.id,dealId).run();
-  await c.env.DB.prepare("UPDATE businesses SET pipeline_stage='won',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(deal.business_id).run();
-  await c.env.DB.prepare(
-    "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) VALUES(?,?,'member',?,'sale_payment_verified',?)",
-  ).bind(crypto.randomUUID(),deal.business_id,actor.id,JSON.stringify({deal_id:dealId,value_minor:deal.value_minor,currency:deal.currency,paid_at:new Date(paidAt).toISOString()})).run();
-  await audit(c.env.DB,actor,'sale_payment_verified','deal',dealId,{business_id:deal.business_id,value_minor:deal.value_minor,currency:deal.currency,payment_evidence_ref:body.payment_evidence_ref.trim()});
-  return c.json({success:true,status:'won',verification_status:'verified',value_minor:deal.value_minor,currency:deal.currency,paid_at:new Date(paidAt).toISOString()});
+  if (!complete) return c.json({
+    error:'SALE_VERIFICATION_INCOMPLETE',
+    message:'A valid customer acceptance reference, payment evidence reference and non-future payment date are required.',
+  },400);
+
+  const paidAtIso = new Date(paidAt).toISOString();
+  const evidenceRef = body.payment_evidence_ref.trim();
+  const paymentMetadata = {
+    deal_id:dealId,
+    value_minor:deal.value_minor,
+    currency:deal.currency,
+    paid_at:paidAtIso,
+    payment_evidence_ref:evidenceRef,
+    owner_confirmed_payment_cleared:true,
+  };
+  // A conditional state change plus changes()-guarded audit writes makes concurrent retries idempotent.
+  const paymentWrites = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_payment' AND verification_status='unverified' AND customer_acceptance_ref IS NOT NULL AND length(trim(customer_acceptance_ref))>=8",
+    ).bind(paidAtIso,evidenceRef,actor.id,dealId),
+    c.env.DB.prepare(
+      "UPDATE businesses SET pipeline_stage='won',updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes()>0",
+    ).bind(deal.business_id),
+    c.env.DB.prepare(
+      "INSERT INTO lead_events(id,business_id,actor_type,actor_id,event_type,payload_json) SELECT ?,?,'member',?,'sale_payment_verified',? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),deal.business_id,actor.id,JSON.stringify(paymentMetadata)),
+    c.env.DB.prepare(
+      "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()>0",
+    ).bind(crypto.randomUUID(),actor.id,'sale_payment_verified','deal',dealId,JSON.stringify({
+      business_id:deal.business_id,
+      value_minor:deal.value_minor,
+      currency:deal.currency,
+      payment_evidence_ref:evidenceRef,
+      owner_confirmed_payment_cleared:true,
+      paid_at:paidAtIso,
+    })),
+  ]);
+  if ((paymentWrites[0]?.meta?.changes ?? 0) === 0) return c.json({ error:'DEAL_ALREADY_VERIFIED_OR_NOT_PENDING' },409);
+  return c.json({success:true,status:'won',verification_status:'verified',value_minor:deal.value_minor,currency:deal.currency,paid_at:paidAtIso});
 });
 
 
