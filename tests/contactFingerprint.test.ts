@@ -17,6 +17,19 @@ describe('versioned channel-specific contact fingerprints', () => {
     expect(phoneChannel).not.toBe(formatted);
   });
 
+  it('rejects alphabetic or unsupported characters instead of silently stripping them from phone fingerprints', async () => {
+    expect(await createContactFingerprint({channel:'phone',phone:'abc923001234567'})).toBeNull();
+    expect(await createContactFingerprint({channel:'whatsapp',phone:'92300/1234567'})).toBeNull();
+    expect(await createContactFingerprint({channel:'phone',phone:'9230012'})).toBeNull();
+    expect(await createContactFingerprint({channel:'phone',phone:'9'.repeat(41)})).toBeNull();
+  });
+
+  it('normalizes compatibility digits before validating and fingerprinting phone routes', async () => {
+    const ascii=await createContactFingerprint({channel:'whatsapp',phone:'+92 (300) 123-4567'});
+    const compatibility=await createContactFingerprint({channel:'whatsapp',phone:'+９２ (３００) １２３-４５６７'});
+    expect(compatibility).toBe(ascii);
+  });
+
   it('uses a stable contact identifier for website chat and keeps it channel-specific', async () => {
     const first=await createContactFingerprint({channel:'website_chat',contact_id:'contact-123'});
     const same=await createContactFingerprint({channel:'website_chat',contact_id:'contact-123'});
