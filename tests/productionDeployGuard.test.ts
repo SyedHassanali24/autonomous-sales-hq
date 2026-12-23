@@ -99,7 +99,7 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain('run_columns:13,run_required:13');
     expect(deployWorkflow).toContain('candidate_columns:24,candidate_required:24');
     expect(deployWorkflow).toContain('usage_columns:5,usage_required:5');
-    expect(deployWorkflow).toContain('all 42 required SCOUT table columns');
+    expect(deployWorkflow).toContain('exact SCOUT column definitions, six foreign-key targets');
     expect(deployWorkflow).toContain("default_value == \"''\"");
     expect(deployWorkflow.indexOf('Read-only verify Production D1')).toBeLessThan(
       deployWorkflow.indexOf('Validate deployment (dry run)'),
