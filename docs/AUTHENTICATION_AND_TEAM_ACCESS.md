@@ -18,7 +18,7 @@ The Worker has separate Cloudflare Rate Limiting bindings for edge/IP traffic an
 
 - A missing binding is tolerated only for local/test environments where no limiter is configured.
 - If a configured limiter reports an exhausted budget, the request is blocked with HTTP 429.
-- If a configured limiter throws or rejects, that request is also blocked (fail-closed); investigate the binding/service health rather than silently bypassing the guard.
+- If a configured limiter throws or rejects, or an authenticated identity cannot be converted to a limiter key, that request is also blocked (fail-closed); investigate the binding/service health rather than silently bypassing the guard.
 - The application does not treat this limiter as a substitute for authentication, role checks, explicit permission records or Owner approvals.
 
 ## First owner setup
