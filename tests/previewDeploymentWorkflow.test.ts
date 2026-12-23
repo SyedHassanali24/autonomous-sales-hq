@@ -77,7 +77,7 @@ describe('integrated Preview deployment workflow safety', () => {
   it('checks the live Preview D1 ledger, tax evidence and SCOUT schema read-only before deploying', () => {
     expect(previewWorkflow).toContain('Read-only verify Preview D1 migration ledger and required column');
     expect(previewWorkflow).toContain('/d1/database/$PREVIEW_DATABASE_ID/query');
-    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(6);
+    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(7);
     expect(previewWorkflow).toContain('SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id');
     for (const migration of [
       '0001_initial',
