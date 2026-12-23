@@ -299,8 +299,8 @@ describe('Worker scheduled() role-aware task execution integration', () => {
       db.prepare("INSERT INTO agency_profile(id,display_name,legal_name,identity_verified) VALUES (1,'Test Sales Studio','Test Sales Studio LLC',1) ON CONFLICT(id) DO UPDATE SET display_name='Test Sales Studio',legal_name='Test Sales Studio LLC',identity_verified=1"),
       db.prepare("INSERT INTO businesses(id,name,normalized_name,industry) VALUES ('echo-suppressed-business','Suppressed Business','suppressed business','services')"),
       db.prepare("INSERT INTO businesses(id,name,normalized_name,industry) VALUES ('echo-allowed-business','Allowed Business','allowed business','services')"),
-      db.prepare("INSERT INTO contacts(id,business_id,display_name,business_email) VALUES ('echo-suppressed-contact','echo-suppressed-business','Opted Out Contact','opted-out@example.test')"),
-      db.prepare("INSERT INTO contacts(id,business_id,display_name,business_email) VALUES ('echo-allowed-contact','echo-allowed-business','Allowed Contact','allowed@example.test')"),
+      db.prepare("INSERT INTO contacts(id,business_id,display_name,business_email) VALUES ('echo-suppressed-contact','echo-suppressed-business','Opted Out Contact','opted-out@example.com')"),
+      db.prepare("INSERT INTO contacts(id,business_id,display_name,business_email) VALUES ('echo-allowed-contact','echo-allowed-business','Allowed Contact','allowed@example.com')"),
       db.prepare("INSERT INTO conversations(id,business_id,contact_id,channel,status,language) VALUES ('echo-suppressed-conversation','echo-suppressed-business','echo-suppressed-contact','email','open','en')"),
       db.prepare("INSERT INTO conversations(id,business_id,contact_id,channel,status,language) VALUES ('echo-allowed-conversation','echo-allowed-business','echo-allowed-contact','email','open','en')"),
       db.prepare("INSERT INTO messages(id,conversation_id,direction,body,approval_status) VALUES ('echo-suppressed-message','echo-suppressed-conversation','inbound','Please send the outline by email.','not_applicable')"),
@@ -308,7 +308,7 @@ describe('Worker scheduled() role-aware task execution integration', () => {
       db.prepare("INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('echo-suppressed-permission','echo-suppressed-contact','email','customer_requested_service_response','owner-verified-opt-out-test-reference','granted')"),
       db.prepare("INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('echo-allowed-permission','echo-allowed-contact','email','customer_requested_service_response','owner-verified-allowed-test-reference','granted')"),
     ]);
-    const suppressedFingerprint=await createContactFingerprint({channel:'email',email:'opted-out@example.test'});
+    const suppressedFingerprint=await createContactFingerprint({channel:'email',email:'opted-out@example.com'});
     expect(suppressedFingerprint).toMatch(/^[0-9a-f]{64}$/);
     await db.prepare(
       "INSERT INTO suppression_list(id,contact_fingerprint,channel,reason) VALUES ('echo-suppressed-entry',?,'email','customer_opt_out')",

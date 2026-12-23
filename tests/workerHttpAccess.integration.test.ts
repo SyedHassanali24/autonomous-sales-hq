@@ -89,7 +89,7 @@ async function seedDatabase(): Promise<D1Database> {
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('viewer-http','viewer-http@test.invalid','HTTP Viewer','viewer','active')"),
     env.DB.prepare("INSERT INTO members(id,email,display_name,role,status) VALUES ('disabled-http','disabled-http@test.invalid','Disabled Member','operator','disabled')"),
     env.DB.prepare("INSERT INTO businesses(id,name,normalized_name,industry,pipeline_stage) VALUES ('business-http','HTTP Test Business','http test business','services','new')"),
-    env.DB.prepare("INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES ('contact-http','business-http','Test Decision Maker','Owner','decision-maker@example.test',NULL,'https://business.example.test/contact')"),
+    env.DB.prepare("INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES ('contact-http','business-http','Test Decision Maker','Owner','decision-maker@example.com',NULL,'https://business.example.com/contact')"),
     env.DB.prepare("INSERT INTO proposals(id,business_id,status,currency,total_minor) VALUES ('proposal-http','business-http','approved','PKR',4500000)"),
     env.DB.prepare("INSERT INTO agency_profile(id,legal_name,identity_verified) VALUES (1,'Sales HQ Test Agency',1)"),
     env.DB.prepare("INSERT INTO services(id,name,slug,category,status,description,currency) VALUES ('service-http','Restaurant Website','restaurant-website','web','active','Test service for the proposal API','PKR')"),
@@ -2660,7 +2660,7 @@ describe('Worker HTTP Access and sale routes', () => {
       manual_review_required: true,
     });
     expect(previewText).not.toContain(privateBody);
-    expect(previewText).not.toContain('decision-maker@example.test');
+    expect(previewText).not.toContain('decision-maker@example.com');
     expect(previewText).not.toContain('private-evidence-reference-for-preview');
     expect(result.notes.join(' ')).toContain('Dry-run only');
     expect(result.notes.join(' ')).toContain('retention review');
@@ -3409,7 +3409,7 @@ describe('Worker HTTP Access and sale routes', () => {
     const operatorToken=await accessToken('operator-http@test.invalid');
     const createPath='/crm/contacts/contact-http/suppression';
     const invalidEvidence=await apiRequest(createPath,{
-      method:'POST',token:ownerToken,body:{channel:'email',reason:'customer_opt_out',evidence_ref:'decision-maker@example.test'},
+      method:'POST',token:ownerToken,body:{channel:'email',reason:'customer_opt_out',evidence_ref:'decision-maker@example.com'},
     });
     expect(invalidEvidence.status).toBe(400);
     expect(await invalidEvidence.json()).toMatchObject({error:'SAFE_SUPPRESSION_EVIDENCE_REFERENCE_REQUIRED'});
@@ -3440,7 +3440,7 @@ describe('Worker HTTP Access and sale routes', () => {
     const listBody=await adminList.json() as {suppressions:Array<Record<string,unknown>>};
     const row=listBody.suppressions.find(item=>item.id===createdBody.id);
     expect(row).toMatchObject({id:createdBody.id,channel:'email',reason:'customer_opt_out'});
-    expect(JSON.stringify(row)).not.toContain('decision-maker@example.test');
+    expect(JSON.stringify(row)).not.toContain('decision-maker@example.com');
     const auditAdded=await testDatabase.prepare(
       "SELECT COUNT(*) AS total FROM audit_log WHERE action='contact_suppression_added' AND entity_id=?",
     ).bind(createdBody.id).first<{total:number}>();
@@ -3474,7 +3474,7 @@ describe('Worker HTTP Access and sale routes', () => {
   it('serializes concurrent suppression adds and removals into one audited state change', async () => {
     const contactId='contact-suppression-race-http';
     await testDatabase.prepare(
-      "INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES (?, 'business-http', 'Suppression Race Contact', 'Owner', 'suppression-race@example.test', NULL, 'https://business.example.test/contact')",
+      "INSERT INTO contacts(id,business_id,display_name,role_title,business_email,business_phone,public_source_url) VALUES (?, 'business-http', 'Suppression Race Contact', 'Owner', 'suppression-race@example.test', NULL, 'https://business.example.com/contact')",
     ).bind(contactId).run();
 
     const ownerToken=await accessToken('owner-http@test.invalid');
@@ -3564,7 +3564,7 @@ describe('Worker HTTP Access and sale routes', () => {
       "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status) VALUES ('echo-permission-http','contact-http','email','customer_requested_service_response','owner-reviewed-customer-email-consent-reference','granted')",
     ).run();
 
-    const suppressionFingerprint=await createContactFingerprint({channel:'email',email:'decision-maker@example.test'});
+    const suppressionFingerprint=await createContactFingerprint({channel:'email',email:'decision-maker@example.com'});
     expect(suppressionFingerprint).toMatch(/^[0-9a-f]{64}$/);
     await db.prepare(
       "INSERT INTO suppression_list(id,contact_fingerprint,channel,reason) VALUES ('echo-suppression-http',?,'email','Customer opted out of email responses')",
