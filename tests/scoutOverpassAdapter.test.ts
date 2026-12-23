@@ -3,7 +3,7 @@ import {
   buildScoutOverpassQuery,
   fetchScoutOverpassCandidates,
   isScoutOverpassSource,
-  parseScoutOverpassResponse,
+  parseScoutOverpassCsvResponse,
   SCOUT_OSM_ATTRIBUTION_URL,
   SCOUT_OVERPASS_ADAPTER_ID,
   SCOUT_OVERPASS_ENDPOINT,
@@ -27,27 +27,30 @@ const makeSource=(overrides:Partial<ScoutOverpassSource> = {}):ScoutOverpassSour
   daily_limit:10,
   approved_by_member_id:'owner-1',
   reviewed_at:'2026-12-22T10:00:00.000Z',
-  review_notes:'Owner reviewed the provider Terms, commercial use, usage limits, privacy and attribution.',
+  review_notes:'Owner reviewed provider Terms, commercial use, usage limits, privacy and attribution.',
   ...overrides,
 });
 
-const fixture={
-  elements:[
-    {type:'node',id:101,lat:24.86,lon:67.01,tags:{name:'Karachi   Cafe',amenity:'cafe',cuisine:'coffee_shop','addr:suburb':'Clifton',website:'https://cafe.example.test'}},
-    {type:'way',id:202,center:{lat:24.90,lon:67.05},tags:{name:'Harbour Restaurant',amenity:'restaurant','addr:street':'Sea View Road','addr:postcode':'75500',phone:'+92 300 1234567',email:'hello@example.test'}},
-    {type:'relation',id:303,center:{lat:24.88,lon:67.02},tags:{name:'Unsafe Website Cafe',amenity:'cafe',website:'https://user:secret@unsafe.example.test'}},
-    {type:'node',id:404,lat:24.8,lon:67.0,tags:{amenity:'restaurant'}},
-  ],
-};
+const fixture=[
+  'node\t101\t24.86\t67.01\tKarachi Cafe\tcafe\tcoffee_shop\t\tClifton\t\thttps://cafe.example.test',
+  'way\t202\t24.90\t67.05\tHarbour Restaurant\trestaurant\t\tSea View Road\t\t75500\t',
+  'relation\t303\t24.88\t67.02\tUnsafe Website Cafe\tcafe\t\t\t\t\thttps://user:secret@unsafe.example.test',
+  'node\t404\t24.80\t67.00\t\trestaurant\t\t\t\t\t',
+].join('\n')+'\n';
 
 describe('SCOUT OpenStreetMap Overpass adapter',()=>{
-  it('uses one fixed low-scope Karachi query with only named cafes and restaurants',()=>{
+  it('requests only allowlisted business fields and centre coordinates, never the full OSM tag set',()=>{
     const query=buildScoutOverpassQuery();
-    expect(query).toContain('[out:json][timeout:20]');
+    expect(query).toContain('[out:csv(');
+    expect(query).toContain('::type,::id,::lat,::lon,name,amenity,cuisine');
+    expect(query).toContain('"addr:street","addr:suburb","addr:postcode",website');
+    expect(query).toContain('false;"\\t"');
     expect(query).toContain('nwr["amenity"~"^(restaurant|cafe)$"]["name"]');
-    expect(query).toContain('out center tags 50');
-    expect(query).not.toContain('email');
-    expect(query).not.toContain('phone');
+    expect(query).toContain('out center 50');
+    expect(query).not.toContain('out center tags');
+    for(const privateField of ['phone','email','contact:','opening_hours','operator']) {
+      expect(query).not.toContain(privateField);
+    }
     expect(SCOUT_OVERPASS_MAX_RESULTS).toBe(50);
   });
 
@@ -72,8 +75,8 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     }
   });
 
-  it('normalizes only business-level tags and excludes phone and email fields',()=>{
-    const parsed=parseScoutOverpassResponse(fixture);
+  it('parses only the requested business-level fields and excludes phone/email/contact fields',()=>{
+    const parsed=parseScoutOverpassCsvResponse(fixture);
     expect(parsed).toMatchObject({rejected_count:1});
     expect(parsed.candidates).toHaveLength(3);
     expect(parsed.candidates[0]).toMatchObject({
@@ -100,22 +103,27 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     expect(parsed.candidates[2].website_url).toBeNull();
   });
 
-  it('rejects malformed payloads, excessive results, invalid coordinates and duplicate provider IDs',()=>{
-    expect(()=>parseScoutOverpassResponse({})).toThrow('SCOUT_PROVIDER_SCHEMA_INVALID');
-    expect(()=>parseScoutOverpassResponse({elements:Array.from({length:51},(_,i)=>({type:'node',id:i+1,lat:24,lon:67,tags:{name:'Cafe '+i,amenity:'cafe'}}))})).toThrow('SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED');
-    const parsed=parseScoutOverpassResponse({elements:[
-      {type:'node',id:1,lat:91,lon:67,tags:{name:'Bad Coordinate',amenity:'cafe'}},
-      {type:'node',id:2,lat:24.86,lon:67.01,tags:{name:'Valid Cafe',amenity:'cafe'}},
-      {type:'node',id:2,lat:24.86,lon:67.01,tags:{name:'Duplicate Cafe',amenity:'cafe'}},
-      {type:'node',id:3,lat:31.5,lon:74.3,tags:{name:'Outside Karachi Window',amenity:'restaurant'}},
-    ]});
+  it('rejects malformed payloads, excessive results, invalid coordinates, duplicates and shifted TSV columns',()=>{
+    expect(()=>parseScoutOverpassCsvResponse({})).toThrow('SCOUT_PROVIDER_CSV_INVALID');
+    expect(()=>parseScoutOverpassCsvResponse(Array.from({length:51},(_,i)=>
+      ['node',String(i+1),'24.86','67.01','Cafe '+i,'cafe','','','','',''].join('\t'),
+    ).join('\n'))).toThrow('SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED');
+
+    const parsed=parseScoutOverpassCsvResponse([
+      'node\t1\t91\t67\tBad Coordinate\tcafe\t\t\t\t\t',
+      'node\t2\t24.86\t67.01\tValid Cafe\tcafe\t\t\t\t\t',
+      'node\t2\t24.86\t67.01\tDuplicate Cafe\tcafe\t\t\t\t\t',
+      'node\t3\t31.5\t74.3\tOutside Karachi Window\trestaurant\t\t\t\t\t',
+      'node\t4\t24.86\t67.01\tCafe\tcafe\textra\tcolumns\tare\tnot\taccepted\textra',
+    ].join('\n'));
     expect(parsed.candidates).toHaveLength(1);
-    expect(parsed.rejected_count).toBe(3);
+    expect(parsed.rejected_count).toBe(4);
+    expect(()=>parseScoutOverpassCsvResponse('not-a-valid-overpass-csv-response')).toThrow('SCOUT_PROVIDER_CSV_INVALID');
   });
 
-  it('sends only a fixed HTTPS POST, forbids redirects and enforces the bounded JSON response',async()=>{
-    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(fixture),{
-      status:200,headers:{'content-type':'application/json','content-length':'400'},
+  it('sends only a fixed HTTPS POST, forbids redirects and enforces the bounded CSV response',async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response(fixture,{
+      status:200,headers:{'content-type':'text/csv; charset=utf-8','content-length':'400'},
     }));
     const result=await fetchScoutOverpassCandidates(fetcher);
     expect(result.candidates).toHaveLength(3);
@@ -126,10 +134,11 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     expect(init).toMatchObject({method:'POST',redirect:'error'});
     expect((init?.headers as Record<string,string>)['user-agent']).toContain('Brandwala-SalesHQ');
     expect(String(init?.body)).toContain('data=');
+    expect(String(init?.body)).not.toMatch(/phone|email|contact:/i);
     expect(SCOUT_OSM_ATTRIBUTION_URL).toBe('https://www.openstreetmap.org/copyright');
   });
 
-  it('fails closed on provider errors, redirects, non-JSON, and oversized responses',async()=>{
+  it('fails closed on provider errors, redirects, JSON/HTML content and oversized responses',async()=>{
     await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
       new Response('nope',{status:429}),
     ))).rejects.toThrow('SCOUT_PROVIDER_RATE_LIMITED');
@@ -137,10 +146,13 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
       new Response('redirect',{status:302,headers:{location:'https://elsewhere.test/'} }),
     ))).rejects.toThrow('SCOUT_PROVIDER_HTTP_ERROR');
     await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
-      new Response('{}',{status:200,headers:{'content-type':'text/html'}}),
+      new Response('{}',{status:200,headers:{'content-type':'application/json'}}),
     ))).rejects.toThrow('SCOUT_PROVIDER_CONTENT_TYPE_INVALID');
     await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
-      new Response('x'.repeat(100),{status:200,headers:{'content-type':'application/json','content-length':'1000001'}}),
+      new Response('<html/>',{status:200,headers:{'content-type':'text/html'}}),
+    ))).rejects.toThrow('SCOUT_PROVIDER_CONTENT_TYPE_INVALID');
+    await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('x'.repeat(100),{status:200,headers:{'content-type':'text/csv','content-length':'1000001'}}),
     ))).rejects.toThrow('SCOUT_PROVIDER_RESPONSE_TOO_LARGE');
 
     let cancelled=false;
@@ -151,7 +163,7 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
       cancel() { cancelled=true; },
     });
     await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(oversizedStream,{status:200,headers:{'content-type':'application/json'}}),
+      new Response(oversizedStream,{status:200,headers:{'content-type':'text/csv'}}),
     ))).rejects.toThrow('SCOUT_PROVIDER_RESPONSE_TOO_LARGE');
     expect(cancelled).toBe(true);
   });
