@@ -8,9 +8,9 @@
 
 A free-first, human-supervised sales operations platform for a small digital agency. It is designed to discover opportunities through permitted sources, research business needs, qualify leads, prepare transparent outreach, manage conversations and follow-ups, build scoped proposals, and track the first verified paid sale.
 
-> **Verified release status — 23 December 2026:** The live Cloudflare Production Worker remains on the earlier 18 December deployment/version `b35eb0f9-bf8f-4d49-8292-704e770ee878`, not the current integrated candidate. PR #30 is still Draft, open and unmerged. The most recently completed code/test baseline `b5422f715da876b6b1f0a92660f27b418c849ab5` passed exact-head CI [#1273](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51267562029): **79/79 test files and 582/582 tests**, zero dependency vulnerabilities, TypeScript/Worker checks and Cloudflare build all passed. Later documentation-only release-status syncs are tracked on the live PR; always re-fetch its exact head and latest CI before any release action. CI validates source only; it does not deploy, migrate a database or verify the live Cloudflare token. The integrated candidate has not been deployed to Preview.
+> **Verified release status — 23 December 2026:** PR #30 remains Draft, open and unmerged. Latest exact-head CI [#1274](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51269081324) passed on commit `6854b8cb94fa92fcbb28294d7b8f0f2d7eefef78`: **79/79 test files and 582/582 tests**, zero dependency vulnerabilities, TypeScript/Worker checks and Cloudflare build all passed. This commit refreshes release documentation only. CI does not deploy, migrate a database or verify the live Cloudflare token. The integrated candidate has not been deployed to Preview; the live PR is the source of current release SHA and mergeability.
 
-Preview D1's latest verified read-only ledger is 0001–0010; Production is 0001–0009. Migration 0011 and its SCOUT tables are absent from both. The 10 seeded roles remain disabled/paused, task rows are zero, global agent and outbound pauses are true, and automation mode is assisted. There is no verified first sale.
+> Production Worker remains on the earlier 18 December release, not the current integrated candidate. Latest read-only database audit on 23 December: Preview D1 has migrations 0001–0010; Production D1 has 0001–0009. Migration 0011 and the SCOUT tables are absent from both. Ten role handlers are paused/disabled, task rows are zero, both global pauses are true and automation remains assisted. No first sale is verified.
 
 ## Locked decisions
 - Completely separate from AFSANA. No AFSANA repository, Worker or database is modified.
@@ -35,10 +35,11 @@ Preview D1's latest verified read-only ledger is 0001–0010; Production is 0001
 
 ## Database and status
 - Dedicated D1 database: autonomous-sales-hq, APAC.
-- Migrations 0001–0010 are in the repository. As of 22 December 2026, Preview D1 has all ten migrations and the verified `0010_proposal_tax_evidence` checksum; Production D1 has migrations 0001–0009 only. Migration 0010 has **not** been applied to Production.
-- Production D1 read-only audit on 22 December: five businesses and five contacts; zero contact-permission records, discovery records, conversations, proposals or deals. There is no verified first sale.
+- Migrations 0001–0011 are in the repository. The latest 23 December read-only audit found Preview D1 at 0001–0010 and Production D1 at 0001–0009. Migration 0011 is **not applied** in either environment; Preview migration 0011 requires separate explicit Owner approval. Production migration 0010/0011 require separate Production approvals.
+- Preview D1 `proposals.tax_evidence_ref` is verified as `TEXT NOT NULL DEFAULT ''`; its migration 0010 checksum matches the repository artifact. Do not replay migrations 0002–0010.
+- Production D1 read-only baseline on 23 December: five businesses and five contacts; zero contact-permission records, discovery records, conversations, proposals or deals. There is no verified first sale.
 - All ten roles are seeded and paused; zero are enabled, there are zero task rows, global agent/outbound pauses are true and automation mode is assisted.
-- Read-only Preview D1 verification on 22 December confirmed all ten migrations, ten roles, zero non-paused enabled roles, both global pauses true, assisted mode and zero task rows. This is only a D1 state check; the integrated PR #30 Worker has not yet been deployed to isolated Preview.
+- Read-only Preview D1 verification on 23 December confirmed ledger 0001–0010, ten roles, zero enabled roles, both global pauses true, assisted mode and zero task rows. This is only a D1 state check; the integrated PR #30 Worker has not yet been deployed to isolated Preview.
 - The currently existing Harbour Table Preview is an older demo build, not this candidate. Production and Preview Worker code should not be considered the same release.
 - Customer discovery and channel-specific permission must be real and recorded. Public contact details are not consent.
 - No customer payment evidence should be counted unless independently verified.
