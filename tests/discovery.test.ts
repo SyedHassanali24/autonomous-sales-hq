@@ -18,6 +18,23 @@ const validInput = {
   follow_up_on: '2026-12-18',
 };
 
+describe('customer discovery and field visit remain distinct records', () => {
+  const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+
+  it('labels the discovery form for completed customer conversations only', () => {
+    expect(app).toContain('Record a completed customer conversation');
+    expect(app).not.toContain('Record a completed conversation or visit');
+    expect(app).toContain('A visit attempt, an unavailable owner or a request to return belongs in Field visit history and is not customer discovery.');
+  });
+
+  it('keeps completed-visit logging separate from discovery capture', () => {
+    expect(app).toContain('Log a real visit attempt or its outcome.');
+    expect(app).toContain('A completed conversation is not automatically a customer discovery record.');
+    expect(app).toContain('This saves only a visit outcome and audit record.');
+    expect(app).toContain('Record customer-confirmed needs in Customer discovery');
+  });
+});
+
 describe('customer discovery validation', () => {
   it('accepts a complete, factual discovery record', () => {
     expect(validateDiscoveryInput(validInput)).toEqual(validInput);

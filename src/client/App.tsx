@@ -1907,7 +1907,7 @@ export default function App() {
         </div>}
         <div className="detail-section discovery-section">
           <div className="detail-section-heading"><h3>Customer discovery</h3><span>{businessDetail.discoveries.length} meeting records</span></div>
-          <p className="form-hint">Record what a real owner, manager or authorized representative actually confirmed. Do not turn directory assumptions into customer facts.</p>
+          <p className="form-hint">Use this form only after a real conversation with an owner, manager or authorized representative. A visit attempt, an unavailable owner or a request to return belongs in Field visit history and is not customer discovery. Record only what the representative actually confirmed; do not turn directory assumptions into customer facts.</p>
           {businessDetail.discoveries.length===0?<p className="muted">No customer discovery meeting has been recorded yet.</p>:<div className="discovery-list">{businessDetail.discoveries.map(record=><article className="discovery-card" key={record.id}>
             <div className="discovery-card-head"><b>{record.interaction_date} · {record.interaction_type.replaceAll('_',' ')}</b><span className={'status-chip '+(record.interest_level==='high'?'active':'draft')}>{record.interest_level.replaceAll('_',' ')}</span></div>
             <div className="discovery-tags"><span>Decision-maker: {record.decision_maker_status.replaceAll('_',' ')}</span><span>{record.proposal_requested?'Proposal requested':'No proposal request recorded'}</span>{record.follow_up_on&&<span>Follow-up: {record.follow_up_on}</span>}</div>
@@ -1920,7 +1920,7 @@ export default function App() {
             <div className="discovery-copy"><b>Next step</b><p>{record.next_step}</p></div>
           </article>)}</div>}
           {['owner','admin','operator'].includes(member?.role||'')&&<form className="detail-form discovery-form" onSubmit={saveDiscovery}>
-            <b>Record a completed conversation or visit</b>
+            <b>Record a completed customer conversation</b>
             <div className="form-row">
               <label>Interaction date<input type="date" required max={discoveryToday} value={discoveryForm.interaction_date} onChange={e=>setDiscoveryForm({...discoveryForm,interaction_date:e.target.value,follow_up_on:e.target.value&&discoveryForm.follow_up_on<e.target.value?'':discoveryForm.follow_up_on})}/></label>
               <label>Interaction type<select value={discoveryForm.interaction_type} onChange={e=>setDiscoveryForm({...discoveryForm,interaction_type:e.target.value})}><option value="in_person">In-person meeting</option><option value="inbound">Inbound enquiry</option><option value="referral">Referral introduction</option><option value="video_meeting">Video meeting</option><option value="phone_call">Phone conversation</option></select></label>
