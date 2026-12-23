@@ -68,7 +68,7 @@ function safeWebsite(value: string | null): string | null {
 
 export function buildScoutOverpassQuery(): string {
   return [
-    '[out:csv(::type,::id,::lat,::lon,name,amenity,cuisine,"addr:street","addr:suburb","addr:postcode",website;false;"\\t")][timeout:20];',
+    '[out:csv(::type,::id,::lat,::lon,name,amenity,cuisine,"addr:street","addr:suburb","addr:postcode",website;true;"\\t")][timeout:20];',
     'nwr["amenity"~"^(restaurant|cafe)$"]["name"](' + KARACHI_BBOX + ');',
     'out center ' + SCOUT_OVERPASS_MAX_RESULTS + ';',
   ].join('\n');
@@ -97,17 +97,22 @@ function boundedCsvField(value: string, max = 160): string | null {
   return normalized && normalized.length <= max ? normalized : null;
 }
 
+const SCOUT_CSV_HEADER = '@type\t@id\t@lat\t@lon\tname\tamenity\tcuisine\taddr:street\taddr:suburb\taddr:postcode\twebsite';
+
 export function parseScoutOverpassCsvResponse(value: unknown): {
   candidates: ScoutOverpassCandidate[];
   rejected_count: number;
 } {
   if (typeof value !== 'string') throw new Error('SCOUT_PROVIDER_CSV_INVALID');
   const normalized = value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  if (!normalized.trim()) return { candidates: [], rejected_count: 0 };
+  if (!normalized.trim()) throw new Error('SCOUT_PROVIDER_CSV_INVALID');
 
   const rows = normalized.split('\n');
   if (rows[rows.length - 1] === '') rows.pop();
-  if (rows.length > SCOUT_OVERPASS_MAX_RESULTS) {
+  if (rows[0] !== SCOUT_CSV_HEADER) throw new Error('SCOUT_PROVIDER_CSV_INVALID');
+
+  const dataRows = rows.slice(1);
+  if (dataRows.length > SCOUT_OVERPASS_MAX_RESULTS) {
     throw new Error('SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED');
   }
 
@@ -115,7 +120,7 @@ export function parseScoutOverpassCsvResponse(value: unknown): {
   const seen = new Set<string>();
   let rejected_count = 0;
 
-  for (const row of rows) {
+  for (const row of dataRows) {
     // TSV is requested with a fixed, explicit field list. Reject rows containing
     // unexpected tabs/newlines rather than shifting fields into the wrong column.
     const columns = row.split('\t');
