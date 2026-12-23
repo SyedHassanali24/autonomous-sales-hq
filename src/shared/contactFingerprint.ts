@@ -19,7 +19,10 @@ export async function createContactFingerprint(input: ContactFingerprintInput): 
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
     canonicalRecipient = email;
   } else if (input.channel === 'whatsapp' || input.channel === 'phone') {
-    const digits = (input.phone || '').replace(/\D/g, '');
+    if (typeof input.phone !== 'string') return null;
+    const phone = input.phone.normalize('NFKC').trim();
+    if (phone.length < 7 || phone.length > 40 || !/^[+0-9()\s.-]+$/.test(phone)) return null;
+    const digits = phone.replace(/\D/g, '');
     if (digits.length < 7 || digits.length > 15) return null;
     canonicalRecipient = digits;
   } else {
