@@ -55,9 +55,20 @@ ALTER TABLE source_registry ADD COLUMN adapter_enabled INTEGER NOT NULL DEFAULT 
   CHECK (adapter_enabled IN (0,1));
 \`\`\`
 
-2. Create the four indexes exactly as defined in \`database/migrations/0011_scout_overpass_adapter.sql\`.
+2. Create all three tables exactly as defined in \`database/migrations/0011_scout_overpass_adapter.sql\`, preserving every CHECK, UNIQUE, DEFAULT and FOREIGN KEY clause:
+   - \`scout_adapter_runs\`;
+   - \`scout_candidates\`;
+   - \`scout_source_daily_usage\`.
 
-3. Create the three tables exactly as defined in that same migration file, preserving all constraints and foreign keys. Re-fetch the exact file before execution; do not reconstruct or simplify the DDL from this summary.
+   Re-fetch the exact migration file before execution; do not reconstruct or simplify the DDL from this summary. The tables must exist before their dependent indexes are created.
+
+3. After the three tables exist, create all four indexes exactly as defined in the same migration file:
+   - \`idx_source_registry_adapter\` on \`source_registry\`;
+   - \`idx_scout_adapter_runs_quota\` on \`scout_adapter_runs\`;
+   - \`idx_scout_candidates_review\` on \`scout_candidates\`;
+   - \`idx_scout_candidates_business\` on \`scout_candidates\`.
+
+   Do not attempt to create an index before its target table exists.
 
 4. Perform read-only schema checks. Confirm:
    - \`adapter_id\`: TEXT, nullable, no default;
@@ -77,7 +88,6 @@ VALUES ('0011_scout_overpass_adapter', '1a174c660442a9e1d306ff9499dc38cce0fc45c5
 \`\`\`
 
 6. Re-read the entire ledger and require migrations 0001–0011 to appear exactly once with checksums matching the approved artifacts. Independently query \`pragma_table_info('source_registry')\`, the three table names and four index names. All read-only checks must report \`rows_written=0\`.
-
 If a statement fails or its result is uncertain, stop and inspect the live schema before proceeding. Never repeat an ALTER TABLE statement on an uncertain result. Do not set the deployment attestation until the exact ledger and schema checks have been independently verified.
 
 ## Deployment workflow gate
