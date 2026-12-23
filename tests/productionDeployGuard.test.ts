@@ -89,7 +89,7 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain('scout_tables_sql');
     expect(deployWorkflow).toContain('scout_columns_sql');
     expect(deployWorkflow).toContain('expected_columns(table_name,cid,name,column_type,not_null,default_value,pk)');
-    expect(deployWorkflow).toContain('pragma_foreign_key_list(\\'scout_candidates\\')');
+    expect(deployWorkflow).toContain("pragma_foreign_key_list('scout_candidates')");
     expect(deployWorkflow).toContain('expected_foreign_keys:6,actual_foreign_keys:6,foreign_key_mismatches:0');
     expect(deployWorkflow).toContain('a.default_value IS e.default_value');
     expect(deployWorkflow).toContain('column_mismatches:0');
