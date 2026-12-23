@@ -6,6 +6,10 @@ describe('Cloudflare Worker Rate Limiting helper', () => {
     await expect(isRateLimited(undefined, 'edge:127.0.0.1')).resolves.toBe(false);
   });
 
+  it('fails closed when a deployed environment requires a binding that is missing', async () => {
+    await expect(isRateLimited(undefined, 'edge:127.0.0.1', true)).resolves.toBe(true);
+  });
+
   it('fails closed when a configured limiter receives an empty identity key', async () => {
     const limit = vi.fn(async () => ({ success: true }));
     await expect(isRateLimited({ limit }, '')).resolves.toBe(true);
