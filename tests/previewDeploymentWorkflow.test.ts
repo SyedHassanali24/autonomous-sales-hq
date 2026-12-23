@@ -77,7 +77,7 @@ describe('integrated Preview deployment workflow safety', () => {
   it('checks the live Preview D1 ledger, tax evidence and SCOUT schema read-only before deploying', () => {
     expect(previewWorkflow).toContain('Read-only verify Preview D1 migration ledger and required column');
     expect(previewWorkflow).toContain('/d1/database/$PREVIEW_DATABASE_ID/query');
-    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(7);
+    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(8);
     expect(previewWorkflow).toContain('SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id');
     for (const migration of [
       '0001_initial',
@@ -121,6 +121,15 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('Preview D1 ledger 0001–0011');
     expect(previewWorkflow).toContain('exact SCOUT column definitions, six foreign-key targets');
     expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
+  });
+
+
+  it('checks SCOUT index column order/direction, CHECK constraints and candidate uniqueness', () => {
+    expect(previewWorkflow).toContain('scout_index_constraints_sql');
+    expect(previewWorkflow).toContain('pragma_index_xinfo');
+    expect(previewWorkflow).toContain('expected_index_columns:9,actual_index_columns:9,index_column_mismatches:0');
+    expect(previewWorkflow).toContain('expected_checks:6,matched_checks:6,check_mismatches:0');
+    expect(previewWorkflow).toContain('matched_candidate_unique_constraints:1');
   });
 
 });
