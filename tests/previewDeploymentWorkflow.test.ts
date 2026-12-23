@@ -119,7 +119,7 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain("--arg expected_default \"''\"");
     expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
     expect(previewWorkflow).toContain('Preview D1 ledger 0001–0011');
-    expect(previewWorkflow).toContain('all 42 required SCOUT table columns');
+    expect(previewWorkflow).toContain('exact SCOUT column definitions, six foreign-key targets');
     expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
   });
 
