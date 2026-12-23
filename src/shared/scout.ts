@@ -25,6 +25,8 @@ export function buildScoutSourceReadiness(records:ScoutSourceRecord[],generatedA
     const automationReady=source.status==='approved' &&
       source.automation_allowed===1 &&
       source.access_method==='documented_api' &&
+      Number.isInteger(source.rate_limit_per_minute) && source.rate_limit_per_minute >= 1 && source.rate_limit_per_minute <= 60 &&
+      Number.isInteger(source.daily_limit) && source.daily_limit >= 1 && source.daily_limit <= 1000 &&
       baseUrlReviewed &&
       termsReviewed &&
       !!source.reviewed_at &&
