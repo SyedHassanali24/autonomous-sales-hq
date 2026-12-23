@@ -3,7 +3,7 @@
 > **Current verified release state — 23 December 2026**
 >
 > - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged**. The current integration branch has been synced with the latest `main` Preview safety fixes using a branch merge commit; this is not a PR merge. GitHub's mergeability result must be rechecked before any future release decision.
-> - Latest exact-head candidate `971322f24136dffa62f76a86c865511fb5ac12e3` passed CI [#51249730552](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51249730552): **79/79 test files and 579/579 tests**, dependency audit **0 vulnerabilities**, TypeScript/Worker type generation and Cloudflare build all passed.
+> - Latest code-and-test candidate `971322f24136dffa62f76a86c865511fb5ac12e3` passed CI [#51249730552](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51249730552): **79/79 test files and 579/579 tests**, dependency audit **0 vulnerabilities**, TypeScript/Worker type generation and Cloudflare build all passed. Subsequent candidate-branch commits in this release note were documentation-only; no application code changed after that verified test run.
 > - Current candidate contains migration `0011_scout_overpass_adapter`, Git blob SHA `1a174c660442a9e1d306ff9499dc38cce0fc45c5`. Preview D1's last verified read-only ledger stops at 0010. Migration 0011 is **not verified or applied on Preview**.
 > - The candidate-branch Preview workflow requires four false-by-default attestations: ledger reconciled, migration 0010 verified, migration 0011 verified, and Preview deployment approved. It performs read-only SCOUT schema checks. `main` still contains the older three-attestation workflow; use the candidate branch in the Actions Branch dropdown to select the updated four-gate workflow without merging PR #30.
 > - The successful integrated Preview deployment #12 used PR source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`, not the current candidate. Stable Preview URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev. Unique deployment URL: https://9e9ae101-autonomous-sales-hq.eastwala12.workers.dev.
@@ -19,7 +19,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | Last verified D1 schema is 0001–0010. Preview deployment #12 serves older PR source `0371d6a`; not the latest candidate. |
-| Integrated candidate | PR #30 head on `integration/sales-hq-owner-review-candidate` | Exact-head CI #51249730552 passed on `971322f24136dffa62f76a86c865511fb5ac12e3` (79 files / 579 tests, 0 audit vulnerabilities). Draft/open/unmerged; not deployed to Preview. |
+| Integrated candidate | PR #30 on `integration/sales-hq-owner-review-candidate` | Latest code/test baseline `971322f24136dffa62f76a86c865511fb5ac12e3` passed CI #51249730552 (79 files / 579 tests, 0 audit vulnerabilities); subsequent commits updated documentation only. Draft/open/unmerged; not deployed to Preview. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
