@@ -2,7 +2,7 @@
 
 ## Status
 
-Code status — 22 December 2026: one provider-specific adapter is implemented in the PR candidate and remains disabled by default. No live provider request has been made by this change. Migration `0011_scout_overpass_adapter` adds explicit adapter enablement, quota reservations, run audit and a separate unverified-candidate store. Production/Preview data has not been changed.
+Code status — 23 December 2026: one provider-specific adapter is implemented in the PR candidate and remains disabled by default. No live provider request has been made by this change. Migration `0011_scout_overpass_adapter` adds explicit adapter enablement, quota reservations, run audit and a separate unverified-candidate store. Production/Preview data has not been changed.
 
 ## Implemented first adapter candidate — OpenStreetMap via Private.coffee Overpass
 

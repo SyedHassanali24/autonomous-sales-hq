@@ -2,9 +2,9 @@
 
 > **Current verified release state — 23 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged** at exact head `b3db28b54c108247090b7fc90599c89eca714863`; GitHub reports it mergeable and zero commits behind `main`.
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged** at current branch head `d6538b0c5ac73dd50e0619e18c2dfef75f53b231`; GitHub reports it mergeable and zero commits behind `main`.
 > - Safety prerequisite PR [#33](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/33) was **merged on 21 December 2026** at merge commit `5d014e24a9d9b1546c289ebb5bdaf7358ff73c42`. The `main` Production workflow is now manual-only; the old push-triggered Production deployment was removed. `main` remains unprotected, so required CI/PR branch rules are still outstanding.
-> - Latest exact-head candidate `b3db28b54c108247090b7fc90599c89eca714863` passed CI [#1261](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51258920057): **79/79 test files and 581/581 tests**, dependency audit **0 vulnerabilities**, TypeScript/Worker type generation and Cloudflare build all passed. SCOUT uses an Overpass `convert scout_candidate` response with a fixed server-side JSON allowlist and strict malformed-UTF-8 rejection.
+> - Latest application-code commit `b3db28b54c108247090b7fc90599c89eca714863` passed exact-head CI [#1261](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51258920057): **79/79 test files and 581/581 tests**, dependency audit **0 vulnerabilities**, TypeScript/Worker type generation and Cloudflare build all passed. Branch head `d6538b0c5ac73dd50e0619e18c2dfef75f53b231` contains documentation-only updates and is undergoing its own exact-head CI.
 > - Current candidate contains migration `0011_scout_overpass_adapter`, Git blob SHA `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`. Preview D1's last verified read-only ledger stops at 0010. Migration 0011 is **not verified or applied on Preview**.
 > - The candidate-branch Preview workflow requires four false-by-default attestations: ledger reconciled, migration 0010 verified, migration 0011 verified, and Preview deployment approved. It performs read-only SCOUT schema checks. `main` still contains the older three-attestation workflow; use the candidate branch in the Actions Branch dropdown to select the updated four-gate workflow without merging PR #30.
 > - The successful integrated Preview deployment #12 used PR source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`, not the current candidate. Stable Preview URL: https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev. Unique deployment URL: https://9e9ae101-autonomous-sales-hq.eastwala12.workers.dev.
@@ -20,7 +20,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Preview `harbour-table-demo`; D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` | Last verified D1 schema is 0001–0010. Preview deployment #12 serves older PR source `0371d6a`; not the latest candidate. |
-| Integrated candidate | PR #30 head `b3db28b54c108247090b7fc90599c89eca714863` on `integration/sales-hq-owner-review-candidate` | Exact-head CI #1261 passed (79 files / 581 tests, 0 audit vulnerabilities). Draft/open/unmerged; not deployed to Preview. |
+| Integrated candidate | PR #30 branch head `d6538b0c5ac73dd50e0619e18c2dfef75f53b231` (application-code commit `b3db28b54c108247090b7fc90599c89eca714863`) | Code CI #1261 passed (79 files / 581 tests, 0 audit vulnerabilities); documentation-only head CI is separately running. Draft/open/unmerged; not deployed to Preview. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
