@@ -115,7 +115,7 @@ describe('Preview database release preflight', () => {
     expect(previewWorkflow).toContain('"migration_id":"0010_proposal_tax_evidence"');
     expect(previewWorkflow).toContain('"checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"');
     expect(previewWorkflow).toContain('"migration_id":"0011_scout_overpass_adapter"');
-    expect(previewWorkflow).toContain('"checksum":"1a174c660442a9e1d306ff9499dc38cce0fc45c5"');
+    expect(previewWorkflow).toContain('"checksum":"aa4a0def8bf5429b94327e02a11f07ac54cb2b7e"');
     expect(previewWorkflow).toContain("name = 'tax_evidence_ref'");
     expect(previewWorkflow).toContain('source_columns_sql');
     expect(previewWorkflow).toContain('scout_tables_sql');
