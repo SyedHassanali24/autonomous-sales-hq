@@ -18,11 +18,18 @@ describe('Cloudflare Worker Rate Limiting helper', () => {
     expect(limit).toHaveBeenCalledWith({ key: 'member:owner-1' });
   });
 
-  it('fails open when the optional Cloudflare rate-limit binding throws', async () => {
+  it('fails closed when a configured Cloudflare rate-limit binding throws', async () => {
     const binding: RateLimitBinding = {
       limit: async () => { throw new Error('simulated binding outage'); },
     };
-    await expect(isRateLimited(binding, 'member:owner-1')).resolves.toBe(false);
+    await expect(isRateLimited(binding, 'member:owner-1')).resolves.toBe(true);
+  });
+
+  it('fails closed when a configured Cloudflare rate-limit binding rejects unexpectedly', async () => {
+    const binding: RateLimitBinding = {
+      limit: async () => Promise.reject(new Error('simulated unavailable binding')),
+    };
+    await expect(isRateLimited(binding, 'member:owner-1')).resolves.toBe(true);
   });
 });
 
