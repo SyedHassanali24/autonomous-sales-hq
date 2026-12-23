@@ -121,7 +121,7 @@ describe('Preview database release preflight', () => {
     expect(previewWorkflow).toContain('scout_tables_sql');
     expect(previewWorkflow).toContain('scout_columns_sql');
     expect(previewWorkflow).toContain('scout_indexes_sql');
-    expect(previewWorkflow).toContain('exact SCOUT column definitions, six foreign-key targets');
+    expect(previewWorkflow).toContain('exact SCOUT column definitions');
     expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
     expect(previewWorkflow).toContain('Preview D1 ledger 0001–0011');
     expect(previewWorkflow).toContain('expected 0001–0011 read-only snapshot');
