@@ -1,9 +1,10 @@
+import { isPublicHostname } from './publicHostname';
+import { normalizePhoneRoute } from './phoneRoute';
+
 export function hasOwnerVerifiedPermissionAttestation(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   return (value as Record<string, unknown>).owner_confirmed_explicit_permission === true;
 }
-
-import { normalizePhoneRoute } from './phoneRoute';
 
 export type PermissionChannel = 'email' | 'whatsapp' | 'phone' | 'website_chat';
 
@@ -29,7 +30,7 @@ function hasUsableWebsiteRoute(value: unknown): boolean {
   if (!reference || reference.length > 500) return false;
   try {
     const url = new URL(reference);
-    return url.protocol === 'https:' && url.hostname.includes('.') && !url.username && !url.password;
+    return url.protocol === 'https:' && isPublicHostname(url.hostname) && !url.username && !url.password;
   } catch {
     return false;
   }

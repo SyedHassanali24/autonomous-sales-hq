@@ -1,3 +1,5 @@
+import { isPublicHostname } from './publicHostname';
+
 export type LensWebsiteInspection = {
   fetched_at: string;
   requested_url: string;
@@ -37,26 +39,6 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_PAGE_BYTES = 256 * 1024;
 const MAX_REDIRECTS = 2;
 const REQUEST_TIMEOUT_MS = 7_000;
-const DISALLOWED_SUFFIXES = ['.localhost', '.local', '.internal', '.test', '.invalid', '.example', '.onion', '.arpa', '.alt'];
-
-function isIpLiteral(hostname: string): boolean {
-  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (host.includes(':')) return true;
-  if (/^\d+(?:\.\d+){0,3}$/.test(host)) return true;
-  return false;
-}
-
-function isPublicHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, '');
-  if (!host || !host.includes('.') || isIpLiteral(host)) return false;
-  if (host === 'localhost' || DISALLOWED_SUFFIXES.some((suffix) => host.endsWith(suffix))) return false;
-  const labels = host.split('.');
-  if (host.length > 253 || labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return false;
-  // Public DNS hostnames must end in a named (not numeric-only) top-level label.
-  if (!/[a-z]/.test(labels[labels.length - 1])) return false;
-  return true;
-}
-
 /** Only HTTPS URLs on the exact owner-approved hostname and approved path prefix are eligible. */
 export function validateLensWebsiteTarget(rawUrl: string, approvedBaseUrl: string): URL | null {
   try {

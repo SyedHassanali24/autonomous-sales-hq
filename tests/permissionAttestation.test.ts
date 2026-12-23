@@ -42,7 +42,7 @@ describe('channel route availability is distinct from permission', () => {
   const contact = {
     business_email: 'owner@example.test',
     business_phone: '+923001234567',
-    public_source_url: 'https://example.test/contact',
+    public_source_url: 'https://example.com/contact',
   };
 
   it.each([
@@ -66,8 +66,13 @@ describe('channel route availability is distinct from permission', () => {
     expect(contactSupportsPermissionChannel({ ...contact, business_phone: '123456' }, 'phone')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, business_phone: '1234567890123456' }, 'whatsapp')).toBe(false);
     expect(contactSupportsPermissionChannel({ ...contact, public_source_url: null }, 'website_chat')).toBe(false);
-    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'http://example.test/contact' }, 'website_chat')).toBe(false);
-    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://user:pass@example.test/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'http://example.com/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://user:pass@example.com/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://127.0.0.1/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://2130706433/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://service.internal/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://business.example.test/contact' }, 'website_chat')).toBe(false);
+    expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://bad_host.example.com/contact' }, 'website_chat')).toBe(false);
     expect(contactSupportsPermissionChannel(undefined, 'email')).toBe(false);
     expect(contactSupportsPermissionChannel(contact, 'email')).toBe(true);
     expect(contactSupportsPermissionChannel(contact, 'whatsapp')).toBe(true);
