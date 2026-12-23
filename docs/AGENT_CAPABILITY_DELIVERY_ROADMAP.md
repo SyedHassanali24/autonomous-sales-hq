@@ -1,5 +1,20 @@
 # Agent Capability Delivery Roadmap
 
+## Current verified release snapshot — 23 December 2026
+
+This section supersedes older progress estimates and release-state statements later in this roadmap where they conflict. Older dated sections remain historical records, not current status.
+
+- **Software implementation baseline: 79%.** Do not use the historical 81% estimate in the 22 December Agent Capability update as the current project-wide figure. This estimate measures code implementation only, not deployed autonomous operation or first-sale completion.
+- PR #30 is Draft/open/unmerged. Current branch head at this snapshot: `68aa5e64e9af35078f9319c0c1a9abde13f87f4a`; the live PR is the authority for the exact current head and mergeability. It is zero commits behind `main`. Latest verified application-code commit `b3db28b54c108247090b7fc90599c89eca714863` passed CI #1261: **79/79 test files, 581/581 tests**, 0 dependency vulnerabilities, TypeScript/Worker checks and Cloudflare build. Documentation-only head `99dd7153cc0726771185455e72488eb7458abc68` passed CI #1263 with the same totals. The current documentation refresh at `68aa5e64e9af35078f9319c0c1a9abde13f87f4a` is undergoing exact-head CI #1264.
+- Safety PR #33 merged on 21 December 2026, removing push-triggered Production deployment from `main`. Production deploy is manual-only and owner-gated on main. GitHub still reports `main` as unprotected; required PR/CI branch protection is outstanding.
+- Fresh read-only Cloudflare D1 audit on 23 December: Preview has migrations **0001–0010** with matching checksums; migration 0011 and all three SCOUT tables are absent. Production has migrations **0001–0009**; migrations 0010/0011 and the SCOUT tables are absent. All audit queries reported `rows_written=0`.
+- Preview and Production each have **10 seeded roles, 0 enabled, 10 paused, 0 tasks**; `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode=assisted`. These are deterministic internal workflow handlers/readiness checks, not ten live autonomous AI agents.
+- The integrated Preview deployment #12 is an older source commit, not the latest PR #30 candidate. Latest candidate code has not been deployed to Preview. Preview migration 0011 requires separate explicit Owner approval before any D1 write; Preview deployment requires a separate Owner approval. Authenticated Owner/non-owner checks, CRM end-to-end QA, desktop/mobile/tablet, keyboard/focus/zoom and accessibility review remain pending.
+- Production schema migrations/release require separate Owner approvals. Commercial identity, tax treatment, exact service scope, delivery capacity, final price, payment/cancellation/support terms also remain undecided. Five services are Draft; the PKR 45,000 / 10–14-working-day Restaurant Digital Starter remains a planning placeholder, not an approved quote.
+- No ready-to-quote offer or first sale is verified. No live SCOUT request, agent activation, outbound message, customer contact, payment, Preview/Production migration or deployment was performed by this work. AFSANA remains untouched.
+
+---
+
 Prepared: 15 December 2026
 Repository: SyedHassanali24/autonomous-sales-hq
 Status: implementation plan; it does not enable agents, connect providers, or authorize customer contact.
