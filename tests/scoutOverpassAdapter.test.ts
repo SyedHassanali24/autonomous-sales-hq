@@ -132,6 +132,7 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     const [url,init]=fetcher.mock.calls[0];
     expect(url).toBe(SCOUT_OVERPASS_ENDPOINT);
     expect(init).toMatchObject({method:'POST',redirect:'error'});
+    expect((init?.headers as Record<string,string>)['accept']).toBe('text/csv, text/plain;q=0.9');
     expect((init?.headers as Record<string,string>)['user-agent']).toContain('Brandwala-SalesHQ');
     expect(String(init?.body)).toContain('data=');
     expect(String(init?.body)).not.toMatch(/phone|email|contact:/i);
