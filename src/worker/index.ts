@@ -2005,7 +2005,7 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
   const now=new Date();
   const nowIso=now.toISOString();
   const minuteAgo=new Date(now.getTime()-60_000).toISOString();
-  const usageDate=nowIso.slice(0,10);
+  const usageDate=karachiDateOnly(now);
   const dailyLimit=Math.min(10,sourceRow.daily_limit);
   const existingUsage=await c.env.DB.prepare(
     'SELECT request_count,last_requested_at FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
