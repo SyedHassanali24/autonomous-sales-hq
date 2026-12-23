@@ -33,7 +33,7 @@ export async function getIdentityRateLimitKey(userUuid: unknown, normalizedEmail
     const hex = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
     return 'email:' + hex;
   } catch {
-    // The caller treats an empty key as fail-open if crypto is unavailable.
+    // An empty key is rejected by the configured/deployed limiter guard.
     return '';
   }
 }
