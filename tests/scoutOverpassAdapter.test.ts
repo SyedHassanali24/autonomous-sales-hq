@@ -116,6 +116,7 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     expect(()=>parseScoutOverpassCsvResponse('')).toThrow('SCOUT_PROVIDER_CSV_INVALID');
 
     const parsed=parseScoutOverpassCsvResponse([
+      '@type\t@id\t@lat\t@lon\tname\tamenity\tcuisine\taddr:street\taddr:suburb\taddr:postcode\twebsite',
       'node\t1\t91\t67\tBad Coordinate\tcafe\t\t\t\t\t',
       'node\t2\t24.86\t67.01\tValid Cafe\tcafe\t\t\t\t\t',
       'node\t2\t24.86\t67.01\tDuplicate Cafe\tcafe\t\t\t\t\t',
