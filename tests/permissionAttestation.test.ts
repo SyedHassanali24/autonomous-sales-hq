@@ -72,6 +72,8 @@ describe('channel route availability is distinct from permission', () => {
       '.owner@example.com',
       'owner.@example.com',
       'owner..name@example.com',
+      'owner name@example.com',
+      'owner@exa mple.com',
     ]) {
       expect(contactSupportsPermissionChannel({ ...contact, business_email: email }, 'email')).toBe(false);
     }
