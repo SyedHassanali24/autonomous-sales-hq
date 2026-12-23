@@ -108,4 +108,39 @@ describe('integrated owner-reviewed release candidate', () => {
       .toBeLessThan(previewWorkflow.indexOf('cf previews deploy --preview-name harbour-table-demo'));
   });
 
+
+  it('keeps the Preview SCOUT 0011 runbook in dependency-safe DDL order with the exact ledger checksum', () => {
+    const migration = read('../database/migrations/0011_scout_overpass_adapter.sql');
+    const runbook = read('../docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md');
+
+    const addColumns = runbook.indexOf('1. Add the two source registry columns');
+    const createTables = runbook.indexOf('2. Create all three tables');
+    const createIndexes = runbook.indexOf('3. After the three tables exist, create all four indexes');
+    const verifySchema = runbook.indexOf('4. Perform read-only schema checks');
+    const writeLedger = runbook.indexOf('5. Only after DDL is independently confirmed, insert the exact migration ledger row');
+
+    expect([addColumns, createTables, createIndexes, verifySchema, writeLedger].every((index) => index >= 0)).toBe(true);
+    expect(addColumns).toBeLessThan(createTables);
+    expect(createTables).toBeLessThan(createIndexes);
+    expect(createIndexes).toBeLessThan(verifySchema);
+    expect(verifySchema).toBeLessThan(writeLedger);
+
+    for (const table of ['scout_adapter_runs', 'scout_candidates', 'scout_source_daily_usage']) {
+      expect(migration).toContain(`CREATE TABLE IF NOT EXISTS ${table}`);
+      expect(runbook).toContain(`\u0060${table}\u0060`);
+    }
+    for (const index of [
+      'idx_source_registry_adapter',
+      'idx_scout_adapter_runs_quota',
+      'idx_scout_candidates_review',
+      'idx_scout_candidates_business',
+    ]) {
+      expect(migration).toContain(`CREATE INDEX IF NOT EXISTS ${index}`);
+      expect(runbook).toContain(`\u0060${index}\u0060`);
+    }
+
+    expect(runbook).toContain('1a174c660442a9e1d306ff9499dc38cce0fc45c5');
+    expect(runbook).toContain('Do not copy that placeholder into Preview');
+    expect(runbook).toContain('Never repeat an ALTER TABLE statement on an uncertain result.');
+  });
 });
