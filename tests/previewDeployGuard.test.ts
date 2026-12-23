@@ -146,9 +146,21 @@ describe('integrated Preview deployment workflow safety', () => {
   });
 
   it('keeps every Preview D1 preflight query read-only and does not execute SQL writes', () => {
-    expect(previewWorkflow.match(/\\.result\\[0\\]\\.meta\\.rows_written == 0/g)).toHaveLength(8);
-    expect(previewWorkflow).not.toMatch(/\\b(?:INSERT\\s+INTO|UPDATE\\s+\\w+\\s+SET|DELETE\\s+FROM|ALTER\\s+TABLE|DROP\\s+TABLE|CREATE\\s+TABLE)\\b/i);
-    expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
+    const zeroWriteChecks = previewWorkflow.split('.result[0].meta.rows_written == 0').length - 1;
+    expect(zeroWriteChecks).toBe(8);
+
+    const uppercaseWorkflow = previewWorkflow.toUpperCase();
+    for (const forbiddenSql of [
+      'INSERT INTO ',
+      'UPDATE ',
+      'DELETE FROM ',
+      'ALTER TABLE ',
+      'DROP TABLE ',
+      'CREATE TABLE ',
+    ]) {
+      expect(uppercaseWorkflow).not.toContain(forbiddenSql);
+    }
+    expect(uppercaseWorkflow).not.toContain('D1 MIGRATIONS APPLY');
   });
 
   it('compares SCOUT column types, nullability, defaults, primary keys and foreign-key targets', () => {
