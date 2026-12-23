@@ -1,14 +1,18 @@
-## Current SCOUT migration 0011 release gate — 22 December 2026
+## Current SCOUT migration 0011 release gate — 23 December 2026
 
-This addendum supersedes earlier three-attestation / 0010-only statements in this record.
+This current addendum supersedes the earlier 22 December checksum and stale CI/head statements below. Historical dated notes remain historical.
 
-- Candidate PR #30 now contains migration `0011_scout_overpass_adapter`, exact Git blob SHA `1a174c660442a9e1d306ff9499dc38cce0fc45c5`.
-- The last verified Preview D1 snapshot is still migrations 0001–0010 only. No migration 0011 write has been performed or authorized.
-- The current candidate branch's Preview workflow adds a fourth required boolean, `preview_migration_0011_applied`, default false. It checks the exact ledger checksum, `source_registry.adapter_id` and `adapter_enabled`, tables `scout_adapter_runs`, `scout_candidates`, `scout_source_daily_usage`, and all four supporting indexes using SELECT/PRAGMA only.
-- The new runbook `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md` is prepared-only. Migration 0011 requires its own explicit Owner approval for Preview UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`. The runbook does not execute SQL.
-- Successful Preview run #12 deployed older source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`; it is not the current candidate. Its Access-gated health probe did not replace Owner-authenticated browser QA.
-- The revised workflow is not yet on `main`; the current `main` workflow still has the older three-gate 0010-only design. PR #30 remains Draft/open/unmerged. No PR merge or redeploy was performed.
-- Exact latest candidate `07a2da9` passed CI #51030986004: 79/79 files and 573/573 tests, dependency audit 0 vulnerabilities, TypeScript/Worker checks and Cloudflare build.
+- PR #30 remains Draft/open/unmerged. Most recently completed exact-head code/test baseline `b5422f715da876b6b1f0a92660f27b418c849ab5` passed CI [#1273](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51267562029): 79/79 test files, 582/582 tests, zero dependency vulnerabilities, TypeScript/Worker checks and Cloudflare build.
+- Exact migration 0011 Git blob SHA is `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`. The older SHA `1a174c660442a9e1d306ff9499dc38cce0fc45c5` shown in the historical section below is superseded and must not be used.
+- Last verified Preview D1 ledger is migrations 0001–0010. Migration 0011 and its two `source_registry` columns, three tables and four indexes are absent. No migration 0011 write has been performed or approved.
+- Preview migration 0011 runbook `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md` is prepared-only and targets Preview D1 UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2` only. Its controlled order is columns → three tables → four indexes → read-only schema verification → exact checksum ledger insertion.
+- Candidate Preview workflow requires four distinct false-by-default attestations: ledger reconciled, migration 0010 verified, migration 0011 verified, and Preview deployment approved. It verifies the exact 0001–0011 ledger and SCOUT schema through SELECT/PRAGMA only; it performs no D1 migration writes. Select the candidate branch to run the revised four-gate workflow; `main` still contains the older three-gate version.
+- Preview deployment #12 used older source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`, not the current candidate. Owner-authenticated browser QA and non-owner denial remain unverified, alongside responsive/accessibility checks.
+- Production D1 remains at 0001–0009. Production migrations 0010/0011 and Production deployment require separate approvals and are not authorized by Preview approval.
+- Both environments remain globally paused; all ten roles are disabled/paused; no task rows, live SCOUT request, outbound contact or verified first sale exists.
+
+No merge, migration, deployment, agent activation or prospect contact is authorized by this addendum.
+
 
 ## Current verified status — 21 December 2026
 
