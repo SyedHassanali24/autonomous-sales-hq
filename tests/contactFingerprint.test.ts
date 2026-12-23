@@ -30,6 +30,12 @@ describe('versioned channel-specific contact fingerprints', () => {
     expect(compatibility).toBe(ascii);
   });
 
+  it('rejects malformed formatted phone numbers before fingerprinting', async () => {
+    expect(await createContactFingerprint({channel:'phone',phone:'++923001234567'})).toBeNull();
+    expect(await createContactFingerprint({channel:'whatsapp',phone:'92+3001234567'})).toBeNull();
+    expect(await createContactFingerprint({channel:'phone',phone:'(92300 1234567'})).toBeNull();
+  });
+
   it('uses a stable contact identifier for website chat and keeps it channel-specific', async () => {
     const first=await createContactFingerprint({channel:'website_chat',contact_id:'contact-123'});
     const same=await createContactFingerprint({channel:'website_chat',contact_id:'contact-123'});
