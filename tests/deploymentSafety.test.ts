@@ -136,11 +136,27 @@ describe('Preview database release preflight', () => {
   });
 });
 
+describe('Cloudflare API token verification', () => {
+  it('checks that the Preview token is active and reports expiry before the D1 preflight', () => {
+    const tokenCheck = previewWorkflow.indexOf('Verify Cloudflare token status and expiry');
+    const d1Check = previewWorkflow.indexOf('Read-only verify Preview D1 migration ledger and required column');
+    expect(tokenCheck).toBeGreaterThan(-1);
+    expect(d1Check).toBeGreaterThan(tokenCheck);
+    expect(previewWorkflow).toContain('/user/tokens/verify');
+    expect(previewWorkflow).toContain('.result.status // "unknown"');
+    expect(previewWorkflow).toContain('.result.expires_on // "not set"');
+    expect(previewWorkflow).toContain('Cloudflare API token is not active');
+    expect(previewWorkflow).toContain('Token value was not printed.');
+  });
+});
+
 describe('Preview D1 preflight diagnostics', () => {
   it('preserves Cloudflare HTTP error details and identifies the least-privilege D1 read permission', () => {
     expect(previewWorkflow).toContain('--write-out \'%{http_code}\'');
     expect(previewWorkflow).toContain('Cloudflare D1 read-only preflight failed (HTTP $status)');
-    expect(previewWorkflow).toContain('D1 Read permission');
+    expect(previewWorkflow).toContain('the account-level D1 Read permission for Cloudflare account $ACCOUNT_ID');
+    expect(previewWorkflow).toContain('D1 Read is not a per-database grant');
+    expect(previewWorkflow).toContain('this SELECT-only preflight does not require D1 Write');
     expect(previewWorkflow).toContain('Response: $detail');
     expect(previewWorkflow).toContain('query_preview_d1 "$ledger_sql"');
     expect(previewWorkflow).toContain('query_preview_d1 "$column_sql"');
