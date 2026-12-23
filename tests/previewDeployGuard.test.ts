@@ -19,7 +19,7 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(triggerBlock).toMatch(/preview_deploy_approved:[\s\S]*?required:\s*true[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
   });
 
-  it('allows the deploy job only on main and only when dispatched/re-run by the owner', () => {
+  it('allows the deploy job only on the candidate branch and only when dispatched/re-run by the owner', () => {
     expect(previewWorkflow).toContain("github.ref == 'refs/heads/integration/sales-hq-owner-review-candidate'");
     expect(previewWorkflow).toContain("github.actor == 'SyedHassanali24'");
     expect(previewWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
@@ -120,6 +120,35 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('.preview_urls[0]');
     expect(previewWorkflow).toContain('.deployment_id');
     expect(previewWorkflow).toContain('.deployment_urls[0]');
+  });
+
+  it('pins the Preview migration ledger to exact checksums through SCOUT migration 0011', () => {
+    const expectedMigrations = [
+      { migration_id: '0001_initial', checksum: 'c8c856999032fc260f5920a0860844111a7ad837' },
+      { migration_id: '0002_migration_tracking', checksum: '16f353671f99ab297f7e5408ec08f127ed675b1f' },
+      { migration_id: '0003_access_membership', checksum: 'c63c865268d7323d3e9feb2a82775f43e714fd2a' },
+      { migration_id: '0004_source_registry', checksum: 'f23b6cdaff7c2ec3da1752f2908a521ffb7326c1' },
+      { migration_id: '0005_sale_verification_and_packages', checksum: '30407ebe0d0bbbdd6a9df8cae5fd4cfe894d63c8' },
+      { migration_id: '0006_scheduler_leases_and_retries', checksum: '1fa5fc3dd1b62c0a199471df89172dc6537974a7' },
+      { migration_id: '0007_manual_csv_import_provenance', checksum: 'e090db74e54715653d9caead0debb3eb815ab296' },
+      { migration_id: '0008_discovery_records', checksum: 'dd1793fb9adb16d364cf28aa397d61a4f78d9d1d' },
+      { migration_id: '0009_owner_reviewed_proposals', checksum: '22fce502e012518d87a1954ecf12b08e54a28bad' },
+      { migration_id: '0010_proposal_tax_evidence', checksum: '6c66ece7007e3283ccb6b5cadc6769c74d69cc67' },
+      { migration_id: '0011_scout_overpass_adapter', checksum: '1a174c660442a9e1d306ff9499dc38cce0fc45c5' },
+    ];
+
+    for (const migration of expectedMigrations) {
+      expect(previewWorkflow).toContain(JSON.stringify(migration));
+    }
+    expect(previewWorkflow).toContain('([.result[0].results[]? | {migration_id, checksum}] | sort_by(.migration_id)) == $expected');
+    expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
+    expect(previewWorkflow).toContain('Preview D1 migration-ledger response did not match the expected 0001–0011 read-only snapshot.');
+  });
+
+  it('keeps every Preview D1 preflight query read-only and does not execute SQL writes', () => {
+    expect(previewWorkflow.match(/\\.result\\[0\\]\\.meta\\.rows_written == 0/g)).toHaveLength(8);
+    expect(previewWorkflow).not.toMatch(/\\b(?:INSERT\\s+INTO|UPDATE\\s+\\w+\\s+SET|DELETE\\s+FROM|ALTER\\s+TABLE|DROP\\s+TABLE|CREATE\\s+TABLE)\\b/i);
+    expect(previewWorkflow).not.toMatch(/d1\\s+migrations\\s+apply/i);
   });
 
   it('compares SCOUT column types, nullability, defaults, primary keys and foreign-key targets', () => {
