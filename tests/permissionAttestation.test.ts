@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contactSupportsPermissionChannel, hasOwnerVerifiedPermissionAttestation } from '../src/shared/permissions';
 
+const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+
 describe('explicit contact permission attestation', () => {
   it('accepts only an explicit boolean owner confirmation', () => {
     expect(hasOwnerVerifiedPermissionAttestation({
@@ -71,13 +74,11 @@ describe('channel route availability is distinct from permission', () => {
   });
 
   it('disables channels in CRM when the selected contact lacks the matching route', () => {
-    const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
-const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'email\')}');
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'whatsapp\')}');
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'phone\')}');
     expect(app).toContain('disabled={!contactSupportsPermissionChannel(businessDetail.contacts.find(c=>c.id===permissionForm.contact_id),\'website_chat\')}');
-    expect(app).toContain('A phone number or public website does not itself grant permission.');
+    expect(app).toContain('A phone number or public website alone does not grant permission.');
     expect(app).toContain("const channel=contactSupportsPermissionChannel(contact,permissionForm.channel)?permissionForm.channel:");
     expect(app).toContain("||'';setPermissionForm({...permissionForm,contact_id:e.target.value,channel,owner_confirmed_explicit_permission:false});");
     expect(app).toContain('<option value="">Select an available channel</option>');

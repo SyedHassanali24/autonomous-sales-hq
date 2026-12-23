@@ -14,15 +14,15 @@ export type PermissionChannelContact = {
 function hasUsableEmailRoute(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const email = value.trim();
-  return email.length <= 254 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 function hasUsablePhoneRoute(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const phone = value.trim();
-  const digits = phone.replace(/\\D/g, '');
+  const digits = phone.replace(/\D/g, '');
   return phone.length >= 7 && phone.length <= 40 &&
-    digits.length >= 7 && digits.length <= 15 && /^[+0-9()\\s.-]+$/.test(phone);
+    digits.length >= 7 && digits.length <= 15 && /^[+0-9()\s.-]+$/.test(phone);
 }
 
 function hasUsableWebsiteRoute(value: unknown): boolean {
