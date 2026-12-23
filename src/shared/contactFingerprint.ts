@@ -1,3 +1,5 @@
+import { normalizePhoneRoute } from './phoneRoute';
+
 export type ContactFingerprintChannel = 'email' | 'whatsapp' | 'phone' | 'website_chat';
 
 export type ContactFingerprintInput = {
@@ -19,11 +21,8 @@ export async function createContactFingerprint(input: ContactFingerprintInput): 
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
     canonicalRecipient = email;
   } else if (input.channel === 'whatsapp' || input.channel === 'phone') {
-    if (typeof input.phone !== 'string') return null;
-    const phone = input.phone.normalize('NFKC').trim();
-    if (phone.length < 7 || phone.length > 40 || !/^[+0-9()\s.-]+$/.test(phone)) return null;
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length < 7 || digits.length > 15) return null;
+    const digits = normalizePhoneRoute(input.phone);
+    if (!digits) return null;
     canonicalRecipient = digits;
   } else {
     const contactId = (input.contact_id || '').trim();
