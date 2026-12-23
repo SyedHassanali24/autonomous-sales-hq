@@ -32,6 +32,7 @@ const makeSource=(overrides:Partial<ScoutOverpassSource> = {}):ScoutOverpassSour
 });
 
 const fixture=[
+  '@type\t@id\t@lat\t@lon\tname\tamenity\tcuisine\taddr:street\taddr:suburb\taddr:postcode\twebsite',
   'node\t101\t24.86\t67.01\tKarachi Cafe\tcafe\tcoffee_shop\t\tClifton\t\thttps://cafe.example.test',
   'way\t202\t24.90\t67.05\tHarbour Restaurant\trestaurant\t\tSea View Road\t\t75500\t',
   'relation\t303\t24.88\t67.02\tUnsafe Website Cafe\tcafe\t\t\t\t\thttps://user:secret@unsafe.example.test',
@@ -44,7 +45,7 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     expect(query).toContain('[out:csv(');
     expect(query).toContain('::type,::id,::lat,::lon,name,amenity,cuisine');
     expect(query).toContain('"addr:street","addr:suburb","addr:postcode",website');
-    expect(query).toContain('false;"\\t"');
+    expect(query).toContain('true;"\\t"');
     expect(query).toContain('nwr["amenity"~"^(restaurant|cafe)$"]["name"]');
     expect(query).toContain('out center 50');
     expect(query).not.toContain('out center tags');
@@ -105,9 +106,14 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
 
   it('rejects malformed payloads, excessive results, invalid coordinates, duplicates and shifted TSV columns',()=>{
     expect(()=>parseScoutOverpassCsvResponse({})).toThrow('SCOUT_PROVIDER_CSV_INVALID');
-    expect(()=>parseScoutOverpassCsvResponse(Array.from({length:51},(_,i)=>
-      ['node',String(i+1),'24.86','67.01','Cafe '+i,'cafe','','','','',''].join('\t'),
-    ).join('\n'))).toThrow('SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED');
+    expect(()=>parseScoutOverpassCsvResponse([
+      '@type\t@id\t@lat\t@lon\tname\tamenity\tcuisine\taddr:street\taddr:suburb\taddr:postcode\twebsite',
+      ...Array.from({length:51},(_,i)=>
+        ['node',String(i+1),'24.86','67.01','Cafe '+i,'cafe','','','','',''].join('\t'),
+      ),
+    ].join('\n'))).toThrow('SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED');
+    expect(parseScoutOverpassCsvResponse('@type\t@id\t@lat\t@lon\tname\tamenity\tcuisine\taddr:street\taddr:suburb\taddr:postcode\twebsite')).toMatchObject({candidates:[],rejected_count:0});
+    expect(()=>parseScoutOverpassCsvResponse('')).toThrow('SCOUT_PROVIDER_CSV_INVALID');
 
     const parsed=parseScoutOverpassCsvResponse([
       'node\t1\t91\t67\tBad Coordinate\tcafe\t\t\t\t\t',
