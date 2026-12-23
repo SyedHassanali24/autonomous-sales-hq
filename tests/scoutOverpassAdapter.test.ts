@@ -142,7 +142,10 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     expect(url).toBe(SCOUT_OVERPASS_ENDPOINT);
     expect(init).toMatchObject({method:'POST',redirect:'error'});
     expect((init?.headers as Record<string,string>)['accept']).toBe('application/json');
-    expect((init?.headers as Record<string,string>)['user-agent']).toContain('Brandwala-SalesHQ');
+    const userAgent=(init?.headers as Record<string,string>)['user-agent'];
+    expect(userAgent).toBe('Brandwala-SalesHQ/1.0');
+    expect(userAgent).not.toContain('github.com');
+    expect(userAgent).not.toContain('@');
     expect(String(init?.body)).toContain('data=');
     expect(String(init?.body)).not.toMatch(/phone|email|contact:/i);
     expect(SCOUT_OSM_ATTRIBUTION_URL).toBe('https://www.openstreetmap.org/copyright');
