@@ -916,8 +916,16 @@ api.get('/crm/messages/:messageId/echo-draft', async (c) => {
   if (!['email','whatsapp','phone','website_chat'].includes(permissionChannel)) {
     return c.json({ error: 'CHANNEL_NOT_SUPPORTED_FOR_DRAFT', message: 'ECHO drafts are limited to email, WhatsApp, phone and website chat.' }, 409);
   }
-  if ((permissionChannel === 'email' && !message.business_email) || (['whatsapp','phone'].includes(permissionChannel) && !message.business_phone) || (permissionChannel === 'website_chat' && !message.public_source_url)) {
-    return c.json({ error: 'CONTACT_CHANNEL_DETAILS_MISSING' }, 409);
+  if (!contactSupportsPermissionChannel({
+    business_email:message.business_email,
+    business_phone:message.business_phone,
+    public_source_url:message.public_source_url,
+  },permissionChannel)) {
+    return c.json({
+      error:'CONTACT_CHANNEL_ROUTE_INVALID',
+      channel:permissionChannel,
+      message:'The linked CRM contact does not have a valid route for this channel; ECHO did not prepare a draft.',
+    },409);
   }
   const permission = await c.env.DB.prepare(
     "SELECT id,evidence_ref FROM contact_permissions WHERE contact_id=? AND channel=? AND purpose=? AND status='granted' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) ORDER BY captured_at DESC LIMIT 1",
@@ -2778,7 +2786,7 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
         AND NOT EXISTS (SELECT 1 FROM messages out WHERE out.conversation_id=c.id AND out.direction='outbound')
     )
     SELECT li.message_id,li.conversation_id,li.body,li.business_name,li.contact_name,
-      li.permission_channel,li.contact_id,li.business_email,li.business_phone,
+      li.permission_channel,li.contact_id,li.business_email,li.business_phone,li.public_source_url,
       ap.id AS permission_id,ap.evidence_ref
     FROM latest_inbound li
     JOIN active_permission ap ON ap.contact_id=li.contact_id
@@ -2789,26 +2797,34 @@ async function loadEchoDraftDigest(db:D1Database, generatedAt:Date) {
   ).bind(ECHO_PERMISSION_PURPOSE).all<{
     message_id:string;conversation_id:string;body:string;business_name:string;
     contact_name:string|null;permission_channel:'email'|'whatsapp'|'phone'|'website_chat';
-    contact_id:string;business_email:string|null;business_phone:string|null;
+    contact_id:string;business_email:string|null;business_phone:string|null;public_source_url:string|null;
     permission_id:string;evidence_ref:string;
   }>();
   const candidates=eligible.results||[];
-  const fingerprinted=await Promise.all(candidates.map(async message=>({
-    message,
-    fingerprint:await createContactFingerprint({
-      channel:message.permission_channel,
-      email:message.business_email,
-      phone:message.business_phone,
-      contact_id:message.contact_id,
-    }),
-  })));
+  const fingerprinted=await Promise.all(candidates.map(async message=>{
+    const routeAvailable=contactSupportsPermissionChannel({
+      business_email:message.business_email,
+      business_phone:message.business_phone,
+      public_source_url:message.public_source_url,
+    },message.permission_channel);
+    return {
+      message,
+      routeAvailable,
+      fingerprint:routeAvailable?await createContactFingerprint({
+        channel:message.permission_channel,
+        email:message.business_email,
+        phone:message.business_phone,
+        contact_id:message.contact_id,
+      }):null,
+    };
+  }));
   // The digest is capped at ten candidates; probe the indexed unique channel/fingerprint
   // key per candidate rather than loading the entire workspace suppression table.
   const suppressionMatches=await Promise.all(fingerprinted.map(({message,fingerprint})=>fingerprint
     ? db.prepare('SELECT id FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1')
         .bind(fingerprint,message.permission_channel).first<{id:string}>()
     : Promise.resolve(null)));
-  const allowed=fingerprinted.filter((item,index)=>item.fingerprint && !suppressionMatches[index]);
+  const allowed=fingerprinted.filter((item,index)=>item.routeAvailable && item.fingerprint && !suppressionMatches[index]);
   const suppressedCount=candidates.length-allowed.length;
   const drafts=allowed.map(({message})=>({
     message_id:message.message_id,
