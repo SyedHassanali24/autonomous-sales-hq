@@ -73,6 +73,14 @@ describe('proposal tax evidence review', () => {
     expect(validateProposalTaxEvidenceRef('http://example.com/tax.pdf')).toBeNull();
     expect(validateProposalTaxEvidenceRef('javascript:alert(1)')).toBeNull();
     expect(validateProposalTaxEvidenceRef('https://user:password@example.com/tax.pdf')).toBeNull();
+    for (const reference of [
+      'https://localhost/tax.pdf',
+      'https://127.0.0.1/tax.pdf',
+      'https://2130706433/tax.pdf',
+      'https://service.internal/tax.pdf',
+      'https://example.com:8443/tax.pdf',
+      'https://example.com:8080/tax.pdf',
+    ]) expect(validateProposalTaxEvidenceRef(reference)).toBeNull();
     expect(validateProposalTaxEvidenceRef('')).toBeNull();
     expect(validateProposalTaxEvidenceRef('x'.repeat(1001))).toBeNull();
   });

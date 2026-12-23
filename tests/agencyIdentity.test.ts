@@ -19,6 +19,14 @@ describe('agency identity owner attestation', () => {
   it('rejects HTTP, credential-bearing, empty and oversized references', () => {
     expect(validateAgencyIdentityAttestation({ ...valid, evidence_ref: 'http://example.com/doc' })).toBeNull();
     expect(validateAgencyIdentityAttestation({ ...valid, evidence_ref: 'https://user:secret@example.com/doc' })).toBeNull();
+    for (const evidence_ref of [
+      'https://localhost/doc',
+      'https://127.0.0.1/doc',
+      'https://2130706433/doc',
+      'https://service.internal/doc',
+      'https://example.com:8443/doc',
+      'https://example.com:8080/doc',
+    ]) expect(validateAgencyIdentityAttestation({ ...valid, evidence_ref })).toBeNull();
     expect(validateAgencyIdentityAttestation({ ...valid, evidence_ref: '' })).toBeNull();
     expect(validateAgencyIdentityAttestation({ ...valid, evidence_ref: 'https://example.com/' + 'x'.repeat(1000) })).toBeNull();
   });

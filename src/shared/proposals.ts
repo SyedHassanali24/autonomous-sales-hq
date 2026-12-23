@@ -1,3 +1,5 @@
+import { isPublicHostname } from './publicHostname';
+
 export type ProposalInput = {
   discovery_record_id: string;
   service_package_id: string;
@@ -83,7 +85,7 @@ export function validateProposalTaxEvidenceRef(value: unknown): string | null {
 
   try {
     const url = new URL(reference);
-    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
+    if (url.protocol !== 'https:' || !url.hostname || url.port || url.username || url.password || !isPublicHostname(url.hostname)) return null;
     return url.toString();
   } catch {
     return null;

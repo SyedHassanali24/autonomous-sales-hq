@@ -1,3 +1,5 @@
+import { isPublicHostname } from './publicHostname';
+
 export type AgencyIdentityAttestation = {
   evidence_ref: string;
   legal_name_matches_document: true;
@@ -15,7 +17,7 @@ export function validateAgencyIdentityAttestation(body: Record<string, unknown>)
   if (!reference || reference.length > 1000) return null;
   try {
     const url = new URL(reference);
-    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return null;
+    if (url.protocol !== 'https:' || !url.hostname || url.port || url.username || url.password || !isPublicHostname(url.hostname)) return null;
     return {
       evidence_ref: url.toString(),
       legal_name_matches_document: true,
