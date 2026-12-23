@@ -27,6 +27,14 @@ describe('ECHO permission-gated internal draft digest', () => {
     expect(loader).toContain("NOT EXISTS (SELECT 1 FROM messages out WHERE out.conversation_id=c.id AND out.direction='outbound')");
   });
 
+  it('revalidates the matching CRM route before scheduled draft generation', () => {
+    expect(loader).toContain('li.public_source_url');
+    expect(loader).toContain('public_source_url:string|null');
+    expect(loader).toContain('contactSupportsPermissionChannel({');
+    expect(loader).toContain('routeAvailable');
+    expect(loader).toContain('item.routeAvailable && item.fingerprint');
+  });
+
   it('checks the workspace suppression list and withholds suppressed or un-fingerprintable candidates', () => {
     expect(loader).toContain('createContactFingerprint(');
     expect(loader).toContain('SELECT id FROM suppression_list WHERE contact_fingerprint=? AND channel=? LIMIT 1');
