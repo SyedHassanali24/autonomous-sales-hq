@@ -68,3 +68,16 @@ describe('CRM Add Business form follows API field limits', () => {
     expect(app).toContain('Website address must be 500 characters or fewer.');
   });
 });
+describe('CRM empty and no-match states', () => {
+  it('distinguishes an empty workspace and provides a direct first-business action', () => {
+    expect(app).toContain("{businesses.length===0?'No businesses added yet':'No matching businesses'}");
+    expect(app).toContain("Add your first prospect manually${canManage?' or import a CSV':''}. Agents remain paused.");
+    expect(app).toContain("businesses.length===0&&myRole!=='viewer'&&<button className=\"primary-button\" onClick={()=>setShowBusiness(true)}");
+    expect(app).toContain('Add first business');
+  });
+
+  it('provides a one-tap search reset when records exist but the filter has no matches', () => {
+    expect(app).toContain('No business records match your current search. Try another name, industry or city.');
+    expect(app).toContain("businesses.length>0&&<button className=\"text-button\" onClick={()=>setSearch('')}>Clear search</button>");
+  });
+});
