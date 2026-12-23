@@ -14,6 +14,8 @@ export type PermissionChannelContact = {
   public_source_url?: string | null;
 };
 
+const DOT_ATOM_LOCAL_PART = /^[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+\/=?^_`{|}~-]+)*$/;
+
 function hasUsableEmailRoute(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const email = value.trim();
@@ -27,7 +29,7 @@ function hasUsableEmailRoute(value: unknown): boolean {
     local.startsWith('.') ||
     local.endsWith('.') ||
     local.includes('..') ||
-    /\s/.test(local)
+    !DOT_ATOM_LOCAL_PART.test(local)
   ) return false;
   // A contact address must use a public DNS domain, not localhost, an IP or a special-use suffix.
   return isPublicHostname(domain);

@@ -74,6 +74,11 @@ describe('channel route availability is distinct from permission', () => {
       'owner..name@example.com',
       'owner name@example.com',
       'owner@exa mple.com',
+      'owner()@example.com',
+      'owner,@example.com',
+      'owner;tag@example.com',
+      'owner<>@example.com',
+      'owner[tag]@example.com',
     ]) {
       expect(contactSupportsPermissionChannel({ ...contact, business_email: email }, 'email')).toBe(false);
     }
@@ -95,6 +100,9 @@ describe('channel route availability is distinct from permission', () => {
     expect(contactSupportsPermissionChannel({ ...contact, public_source_url: 'https://bad_host.example.com/contact' }, 'website_chat')).toBe(false);
     expect(contactSupportsPermissionChannel(undefined, 'email')).toBe(false);
     expect(contactSupportsPermissionChannel(contact, 'email')).toBe(true);
+    for (const email of ['owner+tag@example.com', "o'connor@example.com", 'owner/name@example.com']) {
+      expect(contactSupportsPermissionChannel({ ...contact, business_email: email }, 'email')).toBe(true);
+    }
     expect(contactSupportsPermissionChannel(contact, 'whatsapp')).toBe(true);
     expect(contactSupportsPermissionChannel(contact, 'phone')).toBe(true);
     expect(contactSupportsPermissionChannel(contact, 'website_chat')).toBe(true);
