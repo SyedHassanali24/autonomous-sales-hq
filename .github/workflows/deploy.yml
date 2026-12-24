@@ -529,19 +529,68 @@ jobs:
         run: npx cf deploy --prebuilt --dry-run
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - name: Recheck approved commit is still current main before upload
+      - name: Recheck independent approval and exact merged commit immediately before upload
         env:
+          RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
           SOURCE_COMMIT: ${{ inputs.source_commit }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Re-read the merged PR after tests, D1 preflight and dry-run so an approval
+          # withdrawn or superseded during those steps cannot authorize this upload.
+          pr_json="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$RELEASE_PR_NUMBER")"
+          jq -e --arg commit "$SOURCE_COMMIT" --arg repository "$GITHUB_REPOSITORY" '
+            .state == "closed" and
+            .merged == true and
+            .base.ref == "main" and
+            .merge_commit_sha == $commit and
+            .base.repo.full_name == $repository and
+            .head.repo.full_name == $repository
+          ' <<< "$pr_json" > /dev/null
+          pr_author="$(jq -er '.user.login' <<< "$pr_json")"
+          pr_head_sha="$(jq -er '.head.sha' <<< "$pr_json")"
+
+          reviews_file="$RUNNER_TEMP/pr-reviews-final.ndjson"
+          : > "$reviews_file"
+          page=1
+          while :; do
+            reviews_page="$(curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$RELEASE_PR_NUMBER/reviews?per_page=100&page=$page")"
+            if ! jq -e 'type == "array"' <<< "$reviews_page" > /dev/null; then
+              echo "::error::GitHub returned an invalid final pull-request reviews response."
+              exit 1
+            fi
+            review_count="$(jq 'length' <<< "$reviews_page")"
+            jq -c '.[]' <<< "$reviews_page" >> "$reviews_file"
+            if [ "$review_count" -lt 100 ]; then
+              break
+            fi
+            page=$((page + 1))
+          done
+
+          reviews_json="$RUNNER_TEMP/pr-reviews-final.json"
+          jq -s '.' "$reviews_file" > "$reviews_json"
+          if ! node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$pr_head_sha"; then
+            echo "::error::The latest independent human approval is no longer valid for the current merged PR head; Production upload is blocked."
+            exit 1
+          fi
+
+          # Last GitHub check immediately before upload: main must still point at
+          # the exact merge commit just reviewed above.
           main_ref="$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git/ref/heads/main")"
           jq -e --arg commit "$SOURCE_COMMIT" '.object.sha == $commit' <<< "$main_ref" > /dev/null
-          echo "Current main still matches the approved release; proceeding with the Production upload."
+          echo "Fresh independent approval, merged PR and exact current main commit verified; proceeding with the Production upload."
 
       - name: Deploy Worker
         run: npx cf deploy --prebuilt
