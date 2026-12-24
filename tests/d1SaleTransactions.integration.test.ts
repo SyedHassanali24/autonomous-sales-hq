@@ -23,7 +23,7 @@ AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id)`;
 const PAYMENT_UPDATE = `UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,
 verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP
 WHERE id=? AND status='pending_payment' AND verification_status='unverified'
-AND customer_acceptance_ref IS NOT NULL AND length(trim(customer_acceptance_ref))>=8`;
+AND customer_acceptance_ref IS NOT NULL AND length(trim(customer_acceptance_ref))>=8 AND value_minor=? AND currency=?`;
 
 async function seed(db: D1Database) {
   await db.prepare(
@@ -73,7 +73,7 @@ async function paymentBatch(db: D1Database, dealId: string, suffix: string) {
     owner_confirmed_payment_cleared: true,
   });
   return db.batch([
-    db.prepare(PAYMENT_UPDATE).bind(paidAt, evidence, 'owner-test', dealId),
+    db.prepare(PAYMENT_UPDATE).bind(paidAt, evidence, 'owner-test', dealId, 4500000, 'PKR'),
     db.prepare(
       "UPDATE businesses SET pipeline_stage='won',updated_at=CURRENT_TIMESTAMP WHERE id='business-test' AND changes()>0",
     ),
