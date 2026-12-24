@@ -1901,12 +1901,15 @@ api.patch('/compliance/sources/:id', async (c) => {
   const automationAllowed=body.automation_allowed===undefined?Number(current.automation_allowed)===1:body.automation_allowed===true;
   const rateLimit=body.rate_limit_per_minute===undefined?Number(current.rate_limit_per_minute):Number(body.rate_limit_per_minute);
   const dailyLimit=body.daily_limit===undefined?Number(current.daily_limit):Number(body.daily_limit);
-  if(!Number.isInteger(rateLimit)||rateLimit<1||rateLimit>60||
-     !Number.isInteger(dailyLimit)||dailyLimit<0||dailyLimit>1000) {
+  const baseUrl=typeof current.base_url==='string'?current.base_url:null;
+  const scoutOverpassQuota=baseUrl===SCOUT_OVERPASS_ENDPOINT;
+  const maximumRateLimit=scoutOverpassQuota?1:60;
+  const maximumDailyLimit=scoutOverpassQuota?10:1000;
+  if(!Number.isInteger(rateLimit)||rateLimit<1||rateLimit>maximumRateLimit||
+     !Number.isInteger(dailyLimit)||dailyLimit<0||dailyLimit>maximumDailyLimit) {
     return c.json({error:'INVALID_SOURCE_QUOTA'},400);
   }
 
-  const baseUrl=typeof current.base_url==='string'?current.base_url:null;
   const termsUrl=typeof current.terms_url==='string'?current.terms_url:null;
   const accessMethod=String(current.access_method) as 'manual_research'|'documented_api'|'owner_provided'|'manual_import';
   let notes=typeof current.review_notes==='string'?current.review_notes:null;
