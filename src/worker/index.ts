@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { normalizeCredentialFreeHttpsUrl, validateSourceApproval } from '../shared/sources';
 import { hasOwnerVerifiedSaleAttestation, isSaleVerificationComplete, isValidPaymentEvidenceReference } from '../shared/saleVerification';
 import { karachiDateOnly } from '../shared/karachiDateTime';
+import { SCOUT_QUOTA_RESERVATION_SQL } from '../shared/scoutQuota';
 import { validateDiscoveryInput } from '../shared/discovery';
 import { validateFieldVisitInput } from '../shared/fieldVisitLog';
 import { validateProposalApprovalNote, validateProposalInput, validateProposalTaxReview } from '../shared/proposals';
@@ -2020,7 +2021,7 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
   try {
     started=await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO scout_source_daily_usage(source_id,usage_date,request_count,last_requested_at) VALUES(?,?,1,?) ON CONFLICT(source_id,usage_date) DO UPDATE SET request_count=request_count+1,last_requested_at=excluded.last_requested_at,updated_at=CURRENT_TIMESTAMP WHERE request_count<? AND (last_requested_at IS NULL OR last_requested_at<=?)',
+        SCOUT_QUOTA_RESERVATION_SQL,
       ).bind(sourceRow.id,usageDate,nowIso,dailyLimit,minuteAgo),
       c.env.DB.prepare(
         "INSERT INTO scout_adapter_runs(id,source_id,adapter_id,started_by_member_id,requested_at,status) SELECT ?,?,?,?,?, 'running' WHERE changes()>0",
