@@ -26,6 +26,25 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
   });
 
+  it('requires a latest independent APPROVED review before checkout or any Production deployment', () => {
+    const approvalStep = deployWorkflow.indexOf(
+      '- name: Require an independent latest approval on the production release PR',
+    );
+    const checkout = deployWorkflow.indexOf('- name: Checkout exact approved production commit');
+    const deploy = deployWorkflow.indexOf('      - name: Deploy Worker');
+    expect(approvalStep).toBeGreaterThan(-1);
+    expect(checkout).toBeGreaterThan(approvalStep);
+    expect(deploy).toBeGreaterThan(checkout);
+
+    const approvalBlock = deployWorkflow.slice(approvalStep, checkout);
+    expect(approvalBlock).toContain('/pulls/$RELEASE_PR_NUMBER/reviews?per_page=100&page=$page');
+    expect(approvalBlock).toContain('map(select((.state // "") != "PENDING"');
+    expect(approvalBlock).toContain('group_by(.user.login // "")');
+    expect(approvalBlock).toContain('any(.[]; (.state == "APPROVED") and (.user.login != $pr_author))');
+    expect(approvalBlock).toContain('Production deployment requires at least one latest APPROVED review from someone other than the PR author.');
+    expect(approvalBlock).toContain('if [ "$review_count" -lt 100 ]; then');
+  });
+
   it('allows the deploy job to run only for the main branch', () => {
     expect(deployWorkflow).toMatch(/^\s+if:\s*github\.ref\s*==\s*['"]refs\/heads\/main['"]/m);
   });

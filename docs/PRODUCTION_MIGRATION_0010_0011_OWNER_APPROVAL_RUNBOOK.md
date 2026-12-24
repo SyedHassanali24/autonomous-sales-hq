@@ -18,6 +18,12 @@ The latest recorded read-only Production D1 state is migrations 0001–0009. Mig
 
 Production must remain unchanged until the Owner separately approves each schema step. Preview approval, migration evidence or a green CI run never authorises Production D1 writes.
 
+## Independent code-review gate
+
+The manual Production workflow also requires at least one **latest submitted APPROVED review from a reviewer other than the PR author**. The workflow reads all paginated PR reviews, ignores pending drafts, chooses each reviewer's latest submitted state, and fails closed if no independent latest approval remains. A previous approval does not count if that reviewer later submits a newer `CHANGES_REQUESTED` or `COMMENTED` review. The PR author's own approval is never sufficient.
+
+This is an additional code-review requirement; it does not replace the separate Owner approvals below for Production D1 migrations, recovery planning, schema verification or the Production Worker release. A green CI run, a merged PR or the manual Owner attestation does not replace an independent review.
+
 ## Required separate approvals
 
 Before any operation, the Owner must provide distinct, explicit approvals for:
