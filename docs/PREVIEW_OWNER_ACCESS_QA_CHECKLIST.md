@@ -1,0 +1,83 @@
+# Integrated Preview — Owner and Access QA checklist
+
+**Status:** Prepared; not an approval to deploy, change Cloudflare Access, apply D1 migrations, enable SCOUT, or contact customers.
+
+Use this checklist only after a separately approved Preview deployment has completed successfully. It is specific to the isolated Harbour Table Preview, not the Production Worker or public AFSANA site.
+
+## 1. Deployment identity gate
+
+Before opening the browser, retain the successful manual Preview workflow summary and independently confirm:
+
+- The deployed source SHA exactly matches the Owner-approved PR #30 head.
+- The deployment is the `harbour-table-demo` Preview, not a Production Worker deployment.
+- Cloudflare confirms `APP_ENV=preview`.
+- The D1 binding is the dedicated Preview database `5498bec6-1d49-4ce7-89c5-f61761670ad2`.
+- The Access audience and both isolated rate-limit bindings match the Preview workflow's expected values.
+- The workflow's read-only migration/schema preflight passed. It must not apply migrations itself.
+
+Stop if any identity, binding, source SHA, or environment value differs. Do not try Production URLs as a workaround.
+
+## 2. Owner sign-in and read-only checks
+
+1. Open the exact stable Preview URL from the successful workflow summary in a fresh browser profile.
+2. Complete the Cloudflare Access login with the Owner identity that is explicitly allowed by the Preview Access application.
+3. Confirm that the Sales HQ application loads and that the signed-in workspace identity resolves to the Owner role.
+4. Open these read-only routes in the same authenticated profile:
+   - `/health` — expect HTTP 200 and JSON showing `environment: "preview"`, `database: "ready"`, `outbound: "paused"`, and `agents: "disabled"`.
+   - `/api/auth/me` — expect HTTP 200 and `member.role: "owner"`.
+   - `/api/agents/scout/candidates?limit=1` — expect HTTP 200. An empty candidate list is acceptable; this is only a read.
+   - `/api/agents/scout/runs` — expect HTTP 200. An empty run list is acceptable; this is only a read.
+5. Refresh the app once and confirm the Owner identity remains valid. Do not change workspace settings or team membership as part of this QA.
+
+A successful `/health` response alone is not proof that Owner authentication works. The Owner `/api/auth/me` response is a separate required check.
+
+## 3. Non-Owner denial at the Access edge
+
+The current Preview Access policy is intended to allow the Owner only.
+
+1. Sign out of the Owner's Cloudflare Access session.
+2. Use a separate private browser profile with an identity that is not on the Preview Owner allow policy.
+3. Open the same exact Preview URL.
+4. Confirm Cloudflare Access denies or challenges the identity before the Sales HQ application is served. The non-Owner must not see the app shell or authenticated workspace data.
+
+Do not broaden the Preview Access policy just to make this test pass. If the intended non-Owner test identity is unexpectedly admitted, stop and review the Access policy before proceeding.
+
+Application role checks are also covered by the automated Worker HTTP integration suite: authenticated non-Owner roles are denied Owner-only operations. The edge-denial check above independently confirms the Preview Access application policy.
+
+## 4. Safety checks — no writes
+
+During this QA, use GET/read-only views only. Do **not**:
+
+- run or approve a SCOUT source, activate an agent, enable a schedule, or invoke a provider query;
+- import a candidate, create a business/contact, change a member role, or alter source approval;
+- send email, WhatsApp, campaign, proposal, or any customer message;
+- modify Access policies, secrets, D1 data, Worker variables, or migration ledgers;
+- dispatch another deployment or apply a migration.
+
+Keep global scheduler and outbound pauses enabled. This checklist does not grant authority to enable anything.
+
+## 5. Record evidence without secrets
+
+Record only:
+
+- Preview deployment ID, stable Preview URL, exact source SHA, and workflow run URL;
+- timestamp in Asia/Karachi;
+- `/health` HTTP status and the four expected JSON values;
+- `/api/auth/me` HTTP status and role (do not copy the person's email into a public report);
+- non-Owner edge result (blocked/challenged before app load);
+- whether the UI loaded and refreshed successfully.
+
+Never capture or paste Access JWTs, cookies, authorization headers, API tokens, or secret values. A screenshot must not expose them.
+
+## 6. Pass criteria
+
+Preview Owner-access QA passes only when all of the following are true:
+
+- exact deployment/source/binding identity is verified;
+- the Owner completes Access login and `/api/auth/me` returns `200` with role `owner`;
+- Preview `/health` reports the Preview environment, ready database, paused outbound, and disabled agents;
+- a non-Owner identity is blocked by the Owner-only Access policy before application access;
+- the application remains usable after refresh; and
+- no deployment, migration, agent activation, provider request, database mutation, or outbound message occurred during QA.
+
+Any mismatch is a **fail/stop**, not a reason to relax authentication or continue with a different environment. Log the exact failed check and return to the Owner for a separate decision.
