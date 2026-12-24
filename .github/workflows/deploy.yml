@@ -666,4 +666,41 @@ jobs:
               ([.result.bindings[]? | select(.name == "MEMBER_RATE_LIMITER" and .type == "ratelimit" and .namespace_id == "91812004" and .simple.limit == 300 and .simple.period == 60)] | length) == 1
             ' <<< "$response" > /dev/null
           echo "Cloudflare confirms Production D1, APP_ENV, Access audience and both Production rate-limit bindings."
+      
+      - name: Smoke-test Production health and confirm safety pauses
+        env:
+          PRODUCTION_URL: https://autonomous-sales-hq.eastwala12.workers.dev
+        run: |
+          set -euo pipefail
+          response_file="$RUNNER_TEMP/production-health.json"
+          status="$(curl --silent --show-error --max-time 20 \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            "$PRODUCTION_URL/health")"
 
+          case "$status" in
+            200)
+              if ! jq -e '
+                .app == "Autonomous Sales HQ" and
+                .phase == 2 and
+                .auth == "cloudflare_access" and
+                .environment == "production" and
+                .database == "ready" and
+                .outbound == "paused" and
+                .agents == "disabled"
+              ' "$response_file" > /dev/null; then
+                echo "::error::Production health did not confirm the expected app, environment, database readiness and safety pauses."
+                jq -c '{app,phase,auth,environment,database,outbound,agents}' "$response_file" 2>/dev/null || true
+                exit 1
+              fi
+              echo "Production health is ready; outbound remains paused and agents remain disabled."
+              ;;
+            301|302|303|307|308|401|403)
+              echo "::notice::Production health endpoint is Access-gated (HTTP $status). Worker version and bindings are verified, but owner-authenticated browser health QA remains pending."
+              ;;
+            *)
+              echo "::error::Production health probe returned unexpected HTTP $status."
+              jq -c '{app,phase,auth,environment,database,outbound,agents}' "$response_file" 2>/dev/null || true
+              exit 1
+              ;;
+          esac
