@@ -1,17 +1,23 @@
-## Current SCOUT migration 0011 release gate — 23 December 2026
+## Current SCOUT migration 0011 and integrated Preview release gate — 24 December 2026
 
-This current addendum supersedes the earlier 22 December checksum and stale CI/head statements below. Historical dated notes remain historical.
+This current addendum supersedes earlier release heads, CI numbers and Preview deployment counts below. Older dated material is retained as history only.
 
-- PR #30 remains Draft/open/unmerged. Most recently completed exact-head code/test baseline `b5422f715da876b6b1f0a92660f27b418c849ab5` passed CI [#1273](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51267562029): 79/79 test files, 582/582 tests, zero dependency vulnerabilities, TypeScript/Worker checks and Cloudflare build.
-- Exact migration 0011 Git blob SHA is `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`. The older SHA `1a174c660442a9e1d306ff9499dc38cce0fc45c5` shown in the historical section below is superseded and must not be used.
-- Last verified Preview D1 ledger is migrations 0001–0010. Migration 0011 and its two `source_registry` columns, three tables and four indexes are absent. No migration 0011 write has been performed or approved.
-- Preview migration 0011 runbook `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md` is prepared-only and targets Preview D1 UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2` only. Its controlled order is columns → three tables → four indexes → read-only schema verification → exact checksum ledger insertion.
-- Candidate Preview workflow requires four distinct false-by-default attestations: ledger reconciled, migration 0010 verified, migration 0011 verified, and Preview deployment approved. It verifies the exact 0001–0011 ledger and SCOUT schema through SELECT/PRAGMA only; it performs no D1 migration writes. Select the candidate branch to run the revised four-gate workflow; `main` still contains the older three-gate version.
-- Preview deployment #12 used older source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a`, not the current candidate. Owner-authenticated browser QA and non-owner denial remain unverified, alongside responsive/accessibility checks.
-- Production D1 remains at 0001–0009. Production migrations 0010/0011 and Production deployment require separate approvals and are not authorized by Preview approval.
-- Both environments remain globally paused; all ten roles are disabled/paused; no task rows, live SCOUT request, outbound contact or verified first sale exists.
+- PR #30 is open, Draft and unmerged at current candidate head `0298af3a862e7bac4703ddc8a42893f2858a9fce`. Exact-head CI [#1324](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51318006242) passed **80/80 test files and 643/643 tests**, dependency audit 0 vulnerabilities, TypeScript/Worker checks, Cloudflare Worker build and D1 integration tests.
+- The latest application-code baseline is `6108d78cc5da42969563c05923650352e46df214`; later commits through the current PR head are release-documentation-only.
+- Native Cloudflare Preview `harbour-table-demo` (Preview ID `c2125407bcb34ffc87372dca4f1154bc`) exists on Worker `autonomous-sales-hq`. Latest deployment is **#7**, ID `9e9ae101-d8e3-4e72-a88d-032299d6291f`, source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a` / tag `0371d6a`; this is older than the current application-code baseline. Current PR #30 candidate is not deployed. Its dedicated D1 is `5498bec6-1d49-4ce7-89c5-f61761670ad2`; `APP_ENV=preview`, Preview Access audience and isolated rate-limit bindings are present.
+- Preview D1 ledger is `0001`–`0010` with matching checksums. `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. `source_registry.adapter_id` / `adapter_enabled`, migration 0011, and the three SCOUT tables are absent. Exact migration 0011 Git blob SHA is `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`.
+- Production D1 ledger remains `0001`–`0009`. Production records: 5 businesses, 5 contacts, zero contact permissions, discoveries, conversations, proposals or deals; five services Draft and one package Draft; agency legal name and website blank; `identity_verified=0`.
+- Preview records: zero businesses, contacts, contact permissions, discovery records, deals, proposals and tasks; members has one Owner. Production and Preview each have ten paused/disabled roles, both global pauses true, `automation_mode=assisted`, and zero tasks. Every successful D1 SELECT/PRAGMA in this audit reported `rows_written=0`.
+- Preview Access application has one configured Owner-only Allow policy. This is configuration read-back only; actual browser Owner login, non-Owner denial and authenticated API behavior remain untested.
+- Migration 0011 runbook is prepared-only and targets Preview D1 only. Controlled order is two source-registry columns → three SCOUT tables → four indexes → read-only verification of 42 columns, six foreign keys, six CHECK constraints and four indexes → insert exact checksum in `schema_migrations`. Do not apply it without separate explicit Owner approval.
+- Candidate Preview workflow has four false-by-default attestations: ledger reconciled, migration 0010 verified, migration 0011 applied/verified and Preview deployment approved. It performs read-only preflight and does not apply migration SQL. Select `integration/sales-hq-owner-review-candidate` to use the four-gate workflow; `main` still has the older three-gate workflow.
+- Browser Owner/non-Owner access, CRM end-to-end, desktop/mobile/tablet, keyboard/focus/zoom, screen-reader, network capture and post-QA D1 review remain independent manual QA gates.
+- Production Worker latest deployed version remains `b35eb0f9-bf8f-4d49-8292-704e770ee878`, created 18 December 2026. Production migrations and deployment require separate approvals. No merge, migration, deployment, agent activation, live SCOUT query or prospect contact is authorized by this addendum.
 
-No merge, migration, deployment, agent activation or prospect contact is authorized by this addendum.
+All Production and Preview D1 queries in this 24 December refresh were SELECT/PRAGMA-only; each successful result reported zero rows written.
+
+No merge, migration, Preview/Production deployment, agent activation or prospect contact is authorized by this record.
+
 
 
 ## Current verified status — 21 December 2026
