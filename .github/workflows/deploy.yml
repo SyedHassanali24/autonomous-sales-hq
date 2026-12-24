@@ -139,7 +139,7 @@ jobs:
           reviews_json="$RUNNER_TEMP/pr-reviews.json"
           jq -s '.' "$reviews_file" > "$reviews_json"
           if ! node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$pr_head_sha"; then
-            echo "::error::Production requires an independent human APPROVED review on the exact merged PR head. Review approvals must target the PR head SHA; the merge commit is verified separately. Self-approval, bot reviews, stale-head approvals, or a later CHANGES_REQUESTED/COMMENTED/DISMISSED review are not sufficient."
+            echo "::error::Production requires an independent human APPROVED review on the exact merged PR head. Review approvals must target the PR head SHA; the merge commit is verified separately. Self-approval, bot reviews and stale-head approvals are not sufficient; any reviewer whose latest submitted state is CHANGES_REQUESTED blocks release."
             exit 1
           fi
           echo "Verified an independent human approval on the exact PR head of the approved production merge."

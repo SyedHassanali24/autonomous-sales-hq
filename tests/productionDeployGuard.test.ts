@@ -231,6 +231,20 @@ describe('independent production PR approval evaluation', () => {
     expect(hasIndependentLatestApproval(reviews,'author',head)).toBe(true);
   });
 
+  it('blocks release for any reviewer latest CHANGES_REQUESTED state until that reviewer supersedes it', () => {
+    const reviews = [
+      review(15,'reviewer-a','APPROVED',head,'2026-12-24T08:00:00Z'),
+      review(16,'reviewer-b','CHANGES_REQUESTED',head,'2026-12-24T08:01:00Z'),
+    ];
+    expect(hasIndependentLatestApproval(reviews,'author',head)).toBe(false);
+
+    const superseded = [
+      ...reviews,
+      review(17,'reviewer-b','COMMENTED',head,'2026-12-24T08:02:00Z'),
+    ];
+    expect(hasIndependentLatestApproval(superseded,'author',head)).toBe(true);
+  });
+
   it('fails closed for malformed inputs and missing reviewer identities', () => {
     expect(hasIndependentLatestApproval(null as unknown as PullRequestReview[],'author',head)).toBe(false);
     expect(hasIndependentLatestApproval([review(13,'','APPROVED',head)],'author',head)).toBe(false);

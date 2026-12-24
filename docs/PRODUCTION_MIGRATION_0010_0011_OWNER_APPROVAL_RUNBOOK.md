@@ -20,7 +20,7 @@ Production must remain unchanged until the Owner separately approves each schema
 
 ## Independent code-review gate
 
-The manual Production workflow also requires at least one **latest submitted APPROVED review from a human reviewer other than the PR author, attached to the exact PR head SHA**. The workflow reads all paginated PR reviews, ignores pending drafts, chooses each reviewer's latest submitted state, and fails closed if no independent latest approval remains. A previous approval does not count if that reviewer later submits a newer `CHANGES_REQUESTED`, `COMMENTED` or `DISMISSED` review. Bot reviews and the PR author's own approval are never sufficient.
+The manual Production workflow also requires at least one **latest submitted APPROVED review from a human reviewer other than the PR author, attached to the exact PR head SHA**. The workflow reads all paginated PR reviews, ignores pending drafts, chooses each reviewer's latest submitted state, and fails closed if no independent latest approval remains. A previous approval does not count if that reviewer later submits a newer `CHANGES_REQUESTED`, `COMMENTED` or `DISMISSED` review. In addition, any reviewer's latest submitted `CHANGES_REQUESTED` state blocks release, even when a different reviewer has approved. Bot approvals and the PR author's own approval are never sufficient.
 
 The PR's reviewed head SHA and its merge commit SHA are different Git references in a normal merge-commit workflow. The release gate therefore checks them separately: the selected PR's `merge_commit_sha` must equal the approved Production source commit on `main`, while the review's `commit_id` must equal the PR's `head.sha`. Do not compare a review commit directly to the resulting merge commit.
 

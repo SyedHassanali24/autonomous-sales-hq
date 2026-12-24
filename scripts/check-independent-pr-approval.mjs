@@ -46,6 +46,14 @@ export function hasIndependentLatestApproval(reviews, pullRequestAuthor, expecte
     }
   }
 
+  // A separate latest CHANGES_REQUESTED review is an active release blocker even
+  // when another reviewer has approved. A later COMMENTED or DISMISSED state
+  // supersedes that reviewer's earlier change request.
+  const hasUnresolvedChangeRequest = [...latestByReviewer.values()].some((review) =>
+    review.state?.toUpperCase() === 'CHANGES_REQUESTED',
+  );
+  if (hasUnresolvedChangeRequest) return false;
+
   return [...latestByReviewer.entries()].some(([login, review]) =>
     login.toLowerCase() !== pullRequestAuthor.trim().toLowerCase() &&
     review.user?.type === 'User' &&
