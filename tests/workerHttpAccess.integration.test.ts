@@ -5641,7 +5641,8 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(after).toEqual({
       // One business comes from the single-candidate import and one from
       // the separate same-domain race; the competing candidate adds none.
-      businesses:before!.businesses+2,contacts:before!.contacts,
+      // One single-candidate import and one winner from each duplicate-race pair.
+      businesses:before!.businesses+3,contacts:before!.contacts,
       permissions:before!.permissions,tasks:before!.tasks,messages:before!.messages,
     });
   });
