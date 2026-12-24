@@ -62,7 +62,7 @@ type AgentRow = { id:string; name:string; role:string; description:string; enabl
 type TaskRow = { id:string; agent_id:string; agent_role:string; task_type:string; status:string; priority:number; input_json:string; output_json:string|null; idempotency_key:string; run_after:string; lease_until:string|null; attempts:number; last_error_code:string|null; claim_token:string|null; max_attempts:number; completed_at:string|null };
 type Variables = { identity: AccessIdentity; member: Member };
 
-const api = new Hono<{ Bindings: Bindings; Variables: Variables }>();
+export const api = new Hono<{ Bindings: Bindings; Variables: Variables }>();
 const stages = new Set(['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed']);
 const priorities = new Set(['high','medium','low']);
 const assignableRoles = new Set(['admin','operator','viewer']);
