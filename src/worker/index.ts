@@ -1992,10 +1992,18 @@ api.patch('/compliance/sources/:id/scout-adapter', async (c) => {
 
   const adapterId=body.enabled?SCOUT_OVERPASS_ADAPTER_ID:(current.adapter_id||null);
   const enabled=body.enabled?1:0;
+  // SQLite CURRENT_TIMESTAMP has one-second precision. Compare the full mutable
+  // source snapshot too, so a concurrent quota/review write cannot leave a stale
+  // adapter toggle enabled after its approval or quota assumptions have changed.
   const writes=await c.env.DB.batch([
     c.env.DB.prepare(
-      'UPDATE source_registry SET adapter_id=?,adapter_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?',
-    ).bind(adapterId,enabled,id,current.updated_at??null),
+      'UPDATE source_registry SET adapter_id=?,adapter_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ? AND status IS ? AND automation_allowed IS ? AND rate_limit_per_minute IS ? AND daily_limit IS ? AND adapter_id IS ? AND adapter_enabled IS ? AND approved_by_member_id IS ? AND reviewed_at IS ? AND review_notes IS ?',
+    ).bind(
+      adapterId,enabled,id,current.updated_at??null,current.status??null,
+      current.automation_allowed??null,current.rate_limit_per_minute??null,
+      current.daily_limit??null,current.adapter_id??null,current.adapter_enabled??null,
+      current.approved_by_member_id??null,current.reviewed_at??null,current.review_notes??null,
+    ),
     c.env.DB.prepare(
       "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_adapter_toggled','source_registry',?,? WHERE changes()>0",
     ).bind(crypto.randomUUID(),actor.id,id,JSON.stringify({adapter_id:adapterId,enabled:body.enabled})),
