@@ -77,7 +77,8 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
       {status:'blocked'},{automation_allowed:0},{access_method:'manual_research'},
       {source_type:'directory'},{base_url:'https://overpass-api.de/api/interpreter'},
       {terms_url:'https://example.test/terms'},{approved_by_member_id:null},
-      {reviewed_at:null},{review_notes:''},{daily_limit:0},
+      {reviewed_at:null},{review_notes:''},{daily_limit:0},{daily_limit:1001},
+      {rate_limit_per_minute:0},{rate_limit_per_minute:61},
     ] as Partial<ScoutOverpassSource>[]) {
       expect(isScoutOverpassSource(makeSource(override))).toBe(false);
     }
