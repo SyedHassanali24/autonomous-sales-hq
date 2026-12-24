@@ -2,6 +2,8 @@ import { createTestServer } from '@cloudflare/test-server';
 import { createContactFingerprint } from '../src/shared/contactFingerprint';
 import { karachiDateOnly } from '../src/shared/karachiDateTime';
 import { SCOUT_QUOTA_RESERVATION_SQL } from '../src/shared/scoutQuota';
+import { SCOUT_OVERPASS_ENDPOINT } from '../src/shared/scoutOverpass';
+import { api } from '../src/worker/index';
 import { bindings } from 'cf/config';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -79,6 +81,23 @@ async function apiRequest(path: string, options: ApiRequestOptions = {}) {
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   };
   return worker.fetch(BASE_URL + '/api' + path, init);
+}
+
+async function directApiRequest(path: string, options: ApiRequestOptions = {}) {
+  const headers: Record<string, string> = {};
+  if (options.token) headers['cf-access-jwt-assertion'] = options.token;
+  if (options.origin !== null) headers.origin = options.origin ?? BASE_URL;
+  if (options.body !== undefined) headers['content-type'] = options.contentType ?? 'application/json';
+  if (options.contentLength !== undefined) headers['content-length'] = options.contentLength;
+  const request = new Request(BASE_URL + path, {
+    method: options.method ?? 'GET',
+    headers,
+    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+  });
+  const env = await worker.getEnv();
+  // Run Hono in Node so MSW can deterministically intercept the provider fetch.
+  // The real Worker entrypoint still uses this same exported API object.
+  return api.fetch(request, env, {} as ExecutionContext);
 }
 
 async function seedDatabase(): Promise<D1Database> {
@@ -4795,6 +4814,115 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await testDatabase.prepare(
       'SELECT request_count FROM scout_source_daily_usage WHERE source_id=?',
     ).bind('source-daily-exhausted').first()).toEqual({request_count:10});
+  });
+
+  it('runs the approved SCOUT route through a mocked provider and persists only unverified research candidates', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
+      testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE role='lead_discovery'"),
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,terms_url,source_type,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes) VALUES(?,?,?,?,? ,?,'approved',1,?,1,1,10,?,?,?)",
+      ).bind(
+        'source-success-route','SCOUT successful route fixture',
+        SCOUT_OVERPASS_ENDPOINT,'https://overpass.private.coffee/',
+        'open_dataset','documented_api','osm_overpass_private_coffee_v1','owner-http',
+        '2026-12-24T06:00:00.000Z','Owner reviewed provider terms, privacy and OSM attribution.',
+      ),
+    ]);
+
+    const providerFixture={
+      elements:[{
+        type:'scout_candidate',id:9501,tags:{
+          osm_type:'node',latitude:'24.86',longitude:'67.01',
+          name:'Integration Cafe',amenity:'cafe',cuisine:'coffee_shop',
+          suburb:'Clifton',website:'https://integration-cafe.example.com/',
+        },
+      }],
+    };
+    let providerRequests=0;
+    let providerQuery='';
+    network.use(http.post(SCOUT_OVERPASS_ENDPOINT,async ({request})=>{
+      providerRequests++;
+      const body=await request.text();
+      providerQuery=new URLSearchParams(body).get('data')||'';
+      return HttpResponse.json(providerFixture);
+    }));
+
+    const before=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM scout_source_daily_usage) AS usage,'+
+      '(SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{
+      runs:number;candidates:number;usage:number;businesses:number;contacts:number;
+      permissions:number;tasks:number;messages:number;
+    }>();
+
+    const response=await directApiRequest('/agents/scout/sources/source-success-route/run',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    });
+    expect(response.status).toBe(201);
+    const result=await response.json() as {
+      run_id:string;status:string;candidate_count:number;rejected_count:number;
+      candidates:Array<{provider_id:string;name:string;review_status?:string;source_url:string}>;
+    };
+    expect(result).toMatchObject({
+      status:'succeeded',candidate_count:1,rejected_count:0,
+      candidates:[{provider_id:'node/9501',name:'Integration Cafe',source_url:'https://www.openstreetmap.org/node/9501'}],
+    });
+    expect(providerRequests).toBe(1);
+    expect(providerQuery).toContain('convert scout_candidate');
+    expect(providerQuery).not.toMatch(/phone|email|contact:|opening_hours|operator/i);
+
+    const run=await testDatabase.prepare(
+      'SELECT status,http_status,response_bytes,candidate_count,rejected_count,error_code FROM scout_adapter_runs WHERE id=?',
+    ).bind(result.run_id).first();
+    expect(run).toMatchObject({
+      status:'succeeded',http_status:200,response_bytes:expect.any(Number),
+      candidate_count:1,rejected_count:0,error_code:null,
+    });
+
+    const candidate=await testDatabase.prepare(
+      'SELECT provider_id,name,review_status,source_url,website_url FROM scout_candidates WHERE source_id=?',
+    ).bind('source-success-route').first();
+    expect(candidate).toEqual({
+      provider_id:'node/9501',name:'Integration Cafe',review_status:'unverified',
+      source_url:'https://www.openstreetmap.org/node/9501',
+      website_url:'https://integration-cafe.example.com/',
+    });
+
+    const usage=await testDatabase.prepare(
+      'SELECT request_count FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
+    ).bind('source-success-route',karachiDateOnly(new Date())).first();
+    expect(usage).toEqual({request_count:1});
+
+    const successAudit=await testDatabase.prepare(
+      "SELECT metadata_json FROM audit_log WHERE action='scout_adapter_run_succeeded' AND entity_id=?",
+    ).bind(result.run_id).first<{metadata_json:string}>();
+    expect(JSON.parse(successAudit!.metadata_json)).toMatchObject({
+      request_count:1,crm_businesses_created:0,contacts_created:0,
+      contact_permissions_created:0,outbound_messages:0,candidate_count:1,
+    });
+
+    const after=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM scout_source_daily_usage) AS usage,'+
+      '(SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first();
+    expect(after).toEqual({
+      runs:before!.runs+1,candidates:before!.candidates+1,usage:before!.usage+1,
+      businesses:before!.businesses,contacts:before!.contacts,permissions:before!.permissions,
+      tasks:before!.tasks,messages:before!.messages,
+    });
   });
 
   it('keeps the SCOUT provider offline while global agent pause is active and writes no run or candidate records', async () => {
