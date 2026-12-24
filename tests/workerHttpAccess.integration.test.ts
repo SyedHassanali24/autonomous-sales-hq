@@ -5295,6 +5295,12 @@ describe('Worker HTTP Access and sale routes', () => {
   it('requires independent Owner evidence to review SCOUT candidates and imports only a business record', async () => {
     await testDatabase.batch([
       testDatabase.prepare(
+        "INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority) VALUES('business-existing-domain','Existing Domain Cafe','existing domain cafe','existing-domain-block.example.test','https://existing-domain-block.example.test','Cafe','Karachi','PK','new','low')",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO businesses(id,name,normalized_name,domain,website_url,industry,city,country_code,pipeline_stage,priority) VALUES('business-existing-name','Matching Name Cafe','matching name cafe','existing-name-block.example.test','https://existing-name-block.example.test','Cafe','Karachi','PK','new','low')",
+      ),
+      testDatabase.prepare(
         "INSERT INTO source_registry(id,name,base_url,source_type,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES('source-osm-review','OSM review fixture','https://overpass.private.coffee/api/interpreter','open_dataset','documented_api','approved',1,1,10)",
       ),
       testDatabase.prepare(
@@ -5321,6 +5327,12 @@ describe('Worker HTTP Access and sale routes', () => {
       testDatabase.prepare(
         "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-name-race-two','source-osm-review','osm_overpass_private_coffee_v1','node/998','node',' shared name cafe ','cafe','Clifton','https://shared-name-two.example.test',24.86,67.08,'https://www.openstreetmap.org/node/998','https://www.openstreetmap.org/copyright','2026-12-22T10:07:00.000Z','2026-12-22T10:07:00.000Z','unverified')",
       ),
+      testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-existing-domain','source-osm-review','osm_overpass_private_coffee_v1','node/999','node','New Domain Candidate Cafe','cafe','Clifton','https://existing-domain-block.example.test',24.86,67.09,'https://www.openstreetmap.org/node/999','https://www.openstreetmap.org/copyright','2026-12-22T10:08:00.000Z','2026-12-22T10:08:00.000Z','unverified')",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-existing-name','source-osm-review','osm_overpass_private_coffee_v1','node/1000','node',' MATCHING NAME CAFE ','cafe','Clifton','https://new-name-block-candidate.example.test',24.86,67.10,'https://www.openstreetmap.org/node/1000','https://www.openstreetmap.org/copyright','2026-12-22T10:09:00.000Z','2026-12-22T10:09:00.000Z','unverified')",
+      ),
     ]);
 
     const before=await testDatabase.prepare(
@@ -5330,6 +5342,41 @@ describe('Worker HTTP Access and sale routes', () => {
       '(SELECT COUNT(*) FROM tasks) AS tasks,'+
       '(SELECT COUNT(*) FROM messages) AS messages',
     ).first<{businesses:number;contacts:number;permissions:number;tasks:number;messages:number}>();
+
+    for (const [candidateId,evidenceUrl,note] of [
+      ['candidate-existing-domain','https://evidence-existing-domain.example.test/business','Independently checked the business against a separate source before import.'],
+      ['candidate-existing-name','https://evidence-existing-name.example.test/business','Independently checked the business identity against a separate source.'],
+    ] as const) {
+      const reviewed=await apiRequest(`/agents/scout/candidates/${candidateId}/review`,{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),
+        body:{review_status:'verified',review_note:note,verification_url:evidenceUrl},
+      });
+      expect(reviewed.status).toBe(200);
+    }
+
+    const existingDuplicateBefore=await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM businesses) AS businesses,"+
+      "(SELECT COUNT(*) FROM sources) AS sources,"+
+      "(SELECT COUNT(*) FROM lead_events) AS lead_events,"+
+      "(SELECT COUNT(*) FROM audit_log WHERE action='scout_candidate_imported') AS import_audits",
+    ).first();
+    for (const candidateId of ['candidate-existing-domain','candidate-existing-name']) {
+      const duplicateImport=await apiRequest(`/agents/scout/candidates/${candidateId}/import`,{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+      });
+      expect(duplicateImport.status).toBe(409);
+      expect(await duplicateImport.json()).toMatchObject({error:'SCOUT_IMPORT_DUPLICATE_REVIEW_REQUIRED'});
+      expect(await testDatabase.prepare(
+        'SELECT review_status,imported_business_id FROM scout_candidates WHERE id=?',
+      ).bind(candidateId).first()).toEqual({review_status:'verified',imported_business_id:null});
+    }
+    const existingDuplicateAfter=await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM businesses) AS businesses,"+
+      "(SELECT COUNT(*) FROM sources) AS sources,"+
+      "(SELECT COUNT(*) FROM lead_events) AS lead_events,"+
+      "(SELECT COUNT(*) FROM audit_log WHERE action='scout_candidate_imported') AS import_audits",
+    ).first();
+    expect(existingDuplicateAfter).toEqual(existingDuplicateBefore);
 
     const operatorReview=await apiRequest('/agents/scout/candidates/candidate-review/review',{
       method:'POST',token:await accessToken('operator-http@test.invalid'),
