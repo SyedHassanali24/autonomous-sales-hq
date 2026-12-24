@@ -2107,7 +2107,10 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
     const known=['SCOUT_PROVIDER_RATE_LIMITED','SCOUT_PROVIDER_HTTP_ERROR','SCOUT_PROVIDER_CONTENT_TYPE_INVALID',
       'SCOUT_PROVIDER_RESPONSE_TOO_LARGE','SCOUT_PROVIDER_JSON_INVALID','SCOUT_PROVIDER_SCHEMA_INVALID',
       'SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED','SCOUT_PROVIDER_BODY_MISSING','SCOUT_PROVIDER_READ_FAILED'];
-    const errorCode=error instanceof Error && known.includes(error.message)?error.message:'SCOUT_PROVIDER_UNAVAILABLE';
+    const providerError=error instanceof Error && known.includes(error.message)?error.message:null;
+    const errorCode=failureStage==='candidate_persist'?'SCOUT_CANDIDATE_PERSIST_FAILED'
+      :failureStage==='run_finalize'?'SCOUT_RUN_FINALIZE_FAILED'
+      :providerError||'SCOUT_PROVIDER_UNAVAILABLE';
     await c.env.DB.batch([
       c.env.DB.prepare(
         "UPDATE scout_adapter_runs SET status='failed',finished_at=?,error_code=? WHERE id=? AND status='running'",
