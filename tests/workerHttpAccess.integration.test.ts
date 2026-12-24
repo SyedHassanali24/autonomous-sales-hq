@@ -2828,6 +2828,42 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(raceAudits).toEqual({adapter_toggles:adapterEnable.status===200?1:0,quota_updates:quotaStop.status===200?2:1});
   });
 
+  it('enforces the SCOUT quota ceiling for legacy stored endpoint variants', async () => {
+    const db=testDatabase;
+    const ownerToken=await accessToken('owner-http@test.invalid');
+    const sourceId='legacy-scout-quota-variant';
+    await db.prepare(
+      "INSERT INTO source_registry(id,name,base_url,source_type,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES(?,?,?,'open_dataset','documented_api','under_review',0,1,10)",
+    ).bind(
+      sourceId,
+      'Legacy SCOUT endpoint variant',
+      'HTTPS://OVERPASS.PRIVATE.COFFEE:443/api/interpreter/?legacy=1#old',
+    ).run();
+
+    const overMinute=await apiRequest('/compliance/sources/'+sourceId,{
+      method:'PATCH',token:ownerToken,body:{rate_limit_per_minute:2,daily_limit:10},
+    });
+    expect(overMinute.status).toBe(400);
+    expect(await overMinute.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
+
+    const overDaily=await apiRequest('/compliance/sources/'+sourceId,{
+      method:'PATCH',token:ownerToken,body:{rate_limit_per_minute:1,daily_limit:11},
+    });
+    expect(overDaily.status).toBe(400);
+    expect(await overDaily.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
+
+    const valid=await apiRequest('/compliance/sources/'+sourceId,{
+      method:'PATCH',token:ownerToken,body:{rate_limit_per_minute:1,daily_limit:8},
+    });
+    expect(valid.status).toBe(200);
+    expect(await db.prepare(
+      'SELECT base_url,rate_limit_per_minute,daily_limit FROM source_registry WHERE id=?',
+    ).bind(sourceId).first()).toEqual({
+      base_url:'HTTPS://OVERPASS.PRIVATE.COFFEE:443/api/interpreter/?legacy=1#old',
+      rate_limit_per_minute:1,daily_limit:8,
+    });
+  });
+
   it('blocks approval of a legacy source with an embedded credential in its base URL', async () => {
     const db = testDatabase;
     await db.prepare(
