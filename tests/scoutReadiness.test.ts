@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildScoutSourceReadiness, type ScoutSourceRecord } from '../src/shared/scout';
+import { karachiDateOnly } from '../src/shared/karachiDateTime';
 
 const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 const sourceContract = readFileSync(new URL('../docs/SCOUT_APPROVED_SOURCE_ADAPTER_CONTRACT.md', import.meta.url), 'utf8');
@@ -113,6 +114,9 @@ describe('SCOUT daily quota calendar boundary', () => {
     const route = worker.slice(routeStart, routeEnd);
     expect(route).toContain('const usageDate=karachiDateOnly(now);');
     expect(route).not.toContain('nowIso.slice(0,10)');
+    expect(karachiDateOnly(new Date('2026-12-17T18:59:59.000Z'))).toBe('2026-12-17');
+    expect(karachiDateOnly(new Date('2026-12-17T19:00:00.000Z'))).toBe('2026-12-18');
+    expect(karachiDateOnly(new Date('2026-12-18T18:59:59.000Z'))).toBe('2026-12-18');
     expect(sourceContract).toContain('ten requests per Asia/Karachi calendar day per source');
     expect(sourceContract).not.toContain('ten requests per UTC day per source');
   });
