@@ -62,6 +62,11 @@ describe('owner-attested sale recording', () => {
     expect(paymentRoute).toContain("action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()>0");
   });
 
+  it('keeps the D1 payment fixture aligned with the Worker amount and currency snapshot guard', () => {
+    expect(paymentRoute).toContain('AND value_minor=? AND currency=?');
+    expect(saleIntegration).toContain('AND value_minor=? AND currency=?');
+  });
+
   it('makes payment verification idempotent and commits its audit trail atomically', () => {
     expect(paymentRoute).toMatch(/DB\.batch\(\[[\s\S]*UPDATE deals SET status='won'[\s\S]*UPDATE businesses[\s\S]*changes\(\)>0[\s\S]*INSERT INTO lead_events[\s\S]*changes\(\)>0[\s\S]*INSERT INTO audit_log[\s\S]*changes\(\)>0/);
     expect(paymentRoute).toContain('DEAL_ALREADY_VERIFIED_OR_NOT_PENDING');
