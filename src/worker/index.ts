@@ -2072,7 +2072,7 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
     started=await c.env.DB.batch([
       c.env.DB.prepare(
         SCOUT_QUOTA_RESERVATION_SQL,
-      ).bind(sourceRow.id,usageDate,nowIso,dailyLimit,minuteAgo),
+      ).bind(sourceRow.id,usageDate,nowIso,sourceRow.id,minuteAgo),
       c.env.DB.prepare(
         "INSERT INTO scout_adapter_runs(id,source_id,adapter_id,started_by_member_id,requested_at,status) SELECT ?,?,?,?,?, 'running' WHERE changes()>0",
       ).bind(runId,sourceRow.id,SCOUT_OVERPASS_ADAPTER_ID,actor.id,nowIso),
