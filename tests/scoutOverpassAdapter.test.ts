@@ -3,6 +3,7 @@ import {
   buildScoutOverpassQuery,
   fetchScoutOverpassCandidates,
   isScoutOverpassSource,
+  isScoutOverpassRegistryUrl,
   parseScoutOverpassJsonResponse,
   SCOUT_OSM_ATTRIBUTION_URL,
   SCOUT_OVERPASS_ADAPTER_ID,
@@ -69,6 +70,27 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     }
     expect(query).not.toContain('[out:csv');
     expect(SCOUT_OVERPASS_MAX_RESULTS).toBe(50);
+  });
+
+  it('matches SCOUT endpoint using the same URL normalization as source registration',()=>{
+    for(const value of [
+      SCOUT_OVERPASS_ENDPOINT,
+      SCOUT_OVERPASS_ENDPOINT+'/',
+      'HTTPS://OVERPASS.PRIVATE.COFFEE:443/api/interpreter/?source=owner#quota',
+    ]) {
+      expect(isScoutOverpassRegistryUrl(value)).toBe(true);
+    }
+
+    for(const value of [
+      'http://overpass.private.coffee/api/interpreter',
+      'https://user:secret@overpass.private.coffee/api/interpreter',
+      'https://overpass.private.coffee.evil.example/api/interpreter',
+      'https://overpass.private.coffee/api/other',
+      'not a URL',
+      null,
+    ]) {
+      expect(isScoutOverpassRegistryUrl(value)).toBe(false);
+    }
   });
 
   it('requires exact provider endpoint, Terms, adapter ID, explicit enable and owner API approval',()=>{
