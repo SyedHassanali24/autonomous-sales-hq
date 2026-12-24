@@ -2071,7 +2071,6 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
     }
 
     const fetched=await fetchScoutOverpassCandidates(fetch);
-    failureStage='candidate_persist';
     const finishedAt=new Date().toISOString();
     const statements:D1PreparedStatement[]=[];
     for(const candidate of fetched.candidates) {
