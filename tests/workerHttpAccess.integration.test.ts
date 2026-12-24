@@ -5303,6 +5303,9 @@ describe('Worker HTTP Access and sale routes', () => {
       testDatabase.prepare(
         "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-rejected','source-osm-review','osm_overpass_private_coffee_v1','node/992','node','Rejected Cafe','cafe','Clifton','https://rejected-cafe.example.test',24.86,67.02,'https://www.openstreetmap.org/node/992','https://www.openstreetmap.org/copyright','2026-12-22T10:01:00.000Z','2026-12-22T10:01:00.000Z','unverified')",
       ),
+      testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-review-race','source-osm-review','osm_overpass_private_coffee_v1','node/993','node','Review Race Cafe','cafe','Clifton','https://review-race-cafe.example.test',24.86,67.03,'https://www.openstreetmap.org/node/993','https://www.openstreetmap.org/copyright','2026-12-22T10:02:00.000Z','2026-12-22T10:02:00.000Z','unverified')",
+      ),
     ]);
 
     const before=await testDatabase.prepare(
@@ -5319,6 +5322,43 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(operatorReview.status).toBe(403);
     expect(await operatorReview.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const [verifiedRaceAttempt,rejectedRaceAttempt]=await Promise.all([
+      apiRequest('/agents/scout/candidates/candidate-review-race/review',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),
+        body:{
+          review_status:'verified',
+          review_note:'Independently confirmed this candidate using a separate business source.',
+          verification_url:'https://review-race-cafe.example.test/about',
+        },
+      }),
+      apiRequest('/agents/scout/candidates/candidate-review-race/review',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),
+        body:{
+          review_status:'rejected',
+          review_note:'The parallel review found insufficient evidence to accept this listing.',
+        },
+      }),
+    ]);
+    expect([verifiedRaceAttempt.status,rejectedRaceAttempt.status].sort()).toEqual([200,409]);
+    const reviewRaceConflict=verifiedRaceAttempt.status===409?verifiedRaceAttempt:rejectedRaceAttempt;
+    expect(await reviewRaceConflict.json()).toMatchObject({
+      error:expect.stringMatching(/^SCOUT_CANDIDATE_ALREADY_REVIEWED$|^SCOUT_CANDIDATE_REVIEW_CONFLICT$/),
+    });
+    const racedCandidate=await testDatabase.prepare(
+      'SELECT review_status,reviewed_by_member_id,reviewed_at,imported_business_id FROM scout_candidates WHERE id=?',
+    ).bind('candidate-review-race').first<{
+      review_status:string;reviewed_by_member_id:string|null;reviewed_at:string|null;imported_business_id:string|null;
+    }>();
+    expect(racedCandidate).toMatchObject({
+      reviewed_by_member_id:'owner-http',reviewed_at:expect.any(String),imported_business_id:null,
+    });
+    expect(['verified','rejected']).toContain(racedCandidate!.review_status);
+    const raceAudit=await testDatabase.prepare(
+      "SELECT metadata_json FROM audit_log WHERE action='scout_candidate_reviewed' AND entity_id=?",
+    ).bind('candidate-review-race').all<{metadata_json:string}>();
+    expect(raceAudit.results).toHaveLength(1);
+    expect(JSON.parse(raceAudit.results![0].metadata_json).review_status).toBe(racedCandidate!.review_status);
 
     const missingEvidence=await apiRequest('/agents/scout/candidates/candidate-review/review',{
       method:'POST',token:await accessToken('owner-http@test.invalid'),
