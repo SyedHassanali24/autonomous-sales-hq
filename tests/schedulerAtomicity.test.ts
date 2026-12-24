@@ -161,6 +161,11 @@ describe('STOP ALL prevents late scheduler and manual task enqueue', () => {
     expect(schedulerCode).toContain("setting_key='agents_globally_paused' AND value_json='false'");
     expect(schedulerCode).toContain("WHERE id=? AND enabled=1 AND status='dry_run'");
   });
+
+  it('rejects a daily enqueue when role, timezone or schedule changed after the initial read', () => {
+    expect(schedulerCode).toContain("AND role=? AND timezone IS ? AND schedule_json IS ?");
+    expect(schedulerCode).toContain("agent.id,agent.role,agent.timezone,agent.schedule_json).run()");
+  });
 });
 
 describe('scheduler handler start gate',()=>{
