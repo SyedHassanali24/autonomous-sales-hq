@@ -161,6 +161,28 @@ describe('production deployment workflow safety', () => {
     );
   });
 
+  it('records the exact approved source on the active Production version and verifies full traffic provenance', () => {
+    const deployStep = deployWorkflow.indexOf('      - name: Deploy Worker');
+    const provenanceStep = deployWorkflow.indexOf('Verify active Production version provenance and traffic through Cloudflare API');
+    const settingsStep = deployWorkflow.indexOf('Verify deployed Production settings and rate-limit bindings through Cloudflare API');
+    expect(deployStep).toBeGreaterThan(-1);
+    expect(provenanceStep).toBeGreaterThan(deployStep);
+    expect(settingsStep).toBeGreaterThan(provenanceStep);
+    const deployBlock = deployWorkflow.slice(deployStep, provenanceStep);
+    expect(deployBlock).toContain('--tag "$RELEASE_VERSION_TAG"');
+    expect(deployBlock).toContain('--message "$RELEASE_VERSION_MESSAGE"');
+    expect(deployBlock).toContain('RELEASE_VERSION_TAG="sha-${SOURCE_COMMIT}"');
+    expect(deployBlock).toContain('RELEASE_VERSION_MESSAGE="Production release PR #${RELEASE_PR_NUMBER} source ${SOURCE_COMMIT}"');
+
+    const provenanceBlock = deployWorkflow.slice(provenanceStep, settingsStep);
+    expect(provenanceBlock).toContain('/workers/scripts/$WORKER_NAME/deployments?per_page=1');
+    expect(provenanceBlock).toContain('.result.deployments[0].versions[0].percentage == 100');
+    expect(provenanceBlock).toContain('/workers/workers/$WORKER_NAME/versions/$version_id');
+    expect(provenanceBlock).toContain('.result.annotations["workers/tag"] == $tag');
+    expect(provenanceBlock).toContain('.result.annotations["workers/message"] == $message');
+    expect(provenanceBlock).toContain('Cloudflare confirms active Production traffic is 100% on the exact approved source commit version.');
+  });
+
   it('reads back the deployed Production Worker and verifies exact D1, Access and rate-limit bindings', () => {
     expect(deployWorkflow).toContain('Verify deployed Production settings and rate-limit bindings through Cloudflare API');
     expect(deployWorkflow).toContain('/workers/scripts/$WORKER_NAME/settings');
