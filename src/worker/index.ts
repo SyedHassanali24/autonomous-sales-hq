@@ -3244,8 +3244,8 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
       const local=getDailyScheduleState(scheduledAt,agent.timezone||'Asia/Karachi',schedule.wake_time);
       if (!local.due) continue;
       const idempotencyKey='daily-'+taskType+':'+agent.id+':'+local.localDate;
-      await env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) SELECT ?,?,?, 'queued',50,?,?,?,3 WHERE EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND EXISTS (SELECT 1 FROM agents WHERE id=? AND enabled=1 AND status='dry_run')")
-        .bind(crypto.randomUUID(),agent.id,taskType,JSON.stringify({source:'daily_schedule',local_date:local.localDate,wake_time:schedule.wake_time,timezone:agent.timezone,agent_role:agent.role}),idempotencyKey,nowIso,agent.id).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) SELECT ?,?,?, 'queued',50,?,?,?,3 WHERE EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND EXISTS (SELECT 1 FROM agents WHERE id=? AND enabled=1 AND status='dry_run' AND role=? AND timezone IS ? AND schedule_json IS ?)")
+        .bind(crypto.randomUUID(),agent.id,taskType,JSON.stringify({source:'daily_schedule',local_date:local.localDate,wake_time:schedule.wake_time,timezone:agent.timezone,agent_role:agent.role}),idempotencyKey,nowIso,agent.id,agent.role,agent.timezone,agent.schedule_json).run();
     } catch {
       // Invalid per-agent schedule is ignored safely; the owner can correct it in settings.
     }
