@@ -5342,6 +5342,9 @@ describe('Worker HTTP Access and sale routes', () => {
         "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-rejected','source-osm-review','osm_overpass_private_coffee_v1','node/992','node','Rejected Cafe','cafe','Clifton','https://rejected-cafe.example.test',24.86,67.02,'https://www.openstreetmap.org/node/992','https://www.openstreetmap.org/copyright','2026-12-22T10:01:00.000Z','2026-12-22T10:01:00.000Z','unverified')",
       ),
       testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-no-website','source-osm-review','osm_overpass_private_coffee_v1','node/1001','node','Website Unknown Cafe','cafe','Clifton',NULL,24.86,67.11,'https://www.openstreetmap.org/node/1001','https://www.openstreetmap.org/copyright','2026-12-22T10:10:00.000Z','2026-12-22T10:10:00.000Z','unverified')",
+      ),
+      testDatabase.prepare(
         "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-review-race','source-osm-review','osm_overpass_private_coffee_v1','node/993','node','Review Race Cafe','cafe','Clifton','https://review-race-cafe.example.test',24.86,67.03,'https://www.openstreetmap.org/node/993','https://www.openstreetmap.org/copyright','2026-12-22T10:02:00.000Z','2026-12-22T10:02:00.000Z','unverified')",
       ),
       testDatabase.prepare(
@@ -5607,6 +5610,42 @@ describe('Worker HTTP Access and sale routes', () => {
       source_url:'https://harbour-cafe.example.test/about',status:'verified',
     });
 
+    const websiteLessReview=await apiRequest('/agents/scout/candidates/candidate-no-website/review',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),
+      body:{
+        review_status:'verified',
+        review_note:'Independently verified this cafe identity and location; no public website was found.',
+        verification_url:'https://independent-directory.example.test/website-unknown-cafe',
+      },
+    });
+    expect(websiteLessReview.status).toBe(200);
+    const websiteLessImport=await apiRequest('/agents/scout/candidates/candidate-no-website/import',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    });
+    expect(websiteLessImport.status).toBe(201);
+    const websiteLessBody=await websiteLessImport.json() as {
+      business_id:string;
+      business:{name:string;industry:string;city:string;website_url:string|null};
+    };
+    expect(websiteLessBody.business).toEqual({
+      name:'Website Unknown Cafe',industry:'Cafe',city:'Karachi',website_url:null,
+    });
+    expect(await testDatabase.prepare(
+      'SELECT domain,website_url,city,country_code FROM businesses WHERE id=?',
+    ).bind(websiteLessBody.business_id).first()).toEqual({
+      domain:null,website_url:null,city:'Karachi',country_code:'PK',
+    });
+    expect(await testDatabase.prepare(
+      'SELECT source_url,status FROM sources WHERE business_id=?',
+    ).bind(websiteLessBody.business_id).first()).toEqual({
+      source_url:'https://independent-directory.example.test/website-unknown-cafe',status:'verified',
+    });
+    expect(await testDatabase.prepare(
+      'SELECT review_status,imported_business_id FROM scout_candidates WHERE id=?',
+    ).bind('candidate-no-website').first()).toMatchObject({
+      review_status:'verified',imported_business_id:websiteLessBody.business_id,
+    });
+
     for (const [candidateId,evidencePath,note] of [
       ['candidate-domain-race-one','/about','Independently verified the first listing against its separate business source.'],
       ['candidate-domain-race-two','/contact','Independently verified the second listing against its separate business source.'],
@@ -5724,10 +5763,9 @@ describe('Worker HTTP Access and sale routes', () => {
       '(SELECT COUNT(*) FROM messages) AS messages',
     ).first<{businesses:number;contacts:number;permissions:number;tasks:number;messages:number}>();
     expect(after).toEqual({
-      // One business comes from the single-candidate import and one from
-      // the separate same-domain race; the competing candidate adds none.
-      // One single-candidate import and one winner from each duplicate-race pair.
-      businesses:before!.businesses+3,contacts:before!.contacts,
+      // The website-backed import, website-less import and one winner from
+      // each duplicate-race pair add four businesses total.
+      businesses:before!.businesses+4,contacts:before!.contacts,
       permissions:before!.permissions,tasks:before!.tasks,messages:before!.messages,
     });
   });
