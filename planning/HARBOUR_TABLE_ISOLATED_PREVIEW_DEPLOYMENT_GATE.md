@@ -2,23 +2,23 @@
 
 This current addendum supersedes earlier release heads, CI numbers and Preview deployment counts below. Older dated material is retained as history only.
 
-- PR #30 is open, Draft and unmerged at current candidate head `0298af3a862e7bac4703ddc8a42893f2858a9fce`. Exact-head CI [#1324](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51318006242) passed **80/80 test files and 643/643 tests**, dependency audit 0 vulnerabilities, TypeScript/Worker checks, Cloudflare Worker build and D1 integration tests.
-- The latest application-code baseline is `6108d78cc5da42969563c05923650352e46df214`; later commits through the current PR head are release-documentation-only.
-- Native Cloudflare Preview `harbour-table-demo` (Preview ID `c2125407bcb34ffc87372dca4f1154bc`) exists on Worker `autonomous-sales-hq`. Latest deployment is **#7**, ID `9e9ae101-d8e3-4e72-a88d-032299d6291f`, source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a` / tag `0371d6a`; this is older than the current application-code baseline. Current PR #30 candidate is not deployed. Its dedicated D1 is `5498bec6-1d49-4ce7-89c5-f61761670ad2`; `APP_ENV=preview`, Preview Access audience and isolated rate-limit bindings are present.
-- Preview D1 ledger is `0001`–`0010` with matching checksums. `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. `source_registry.adapter_id` / `adapter_enabled`, migration 0011, and the three SCOUT tables are absent. Exact migration 0011 Git blob SHA is `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`.
+- PR #30 is open, Draft and unmerged at current candidate head `9bc8df2c6493d20cf5e1bc73c330ca363f62b097`. CI #1331 is queued on this exact head after the 24 December status-document refresh; no result is claimed yet. Parent CI #1328 passed on `25d309d9`: **80/80 test files and 643/643 tests**, dependency audit 0 vulnerabilities, TypeScript/Worker checks, Cloudflare Worker build and D1 integration tests.
+- Latest application-code baseline is `6108d78cc5da42969563c05923650352e46df214`; commits through current PR head after that baseline are release-documentation-only. Current PR #30 candidate is not deployed.
+- Native Cloudflare Preview `harbour-table-demo` (Preview ID `c2125407bcb34ffc87372dca4f1154bc`) exists on Worker `autonomous-sales-hq`. Latest deployment is **#7**, ID `9e9ae101-d8e3-4e72-a88d-032299d6291f`, source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a` / tag `0371d6a`; this is older than the current application-code baseline. Its dedicated D1 is `5498bec6-1d49-4ce7-89c5-f61761670ad2`; `APP_ENV=preview`, Preview Access audience and isolated rate-limit bindings are present.
+- Preview D1 ledger is `0001`–`0010` with matching checksums. `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. `source_registry.adapter_id` / `adapter_enabled`, migration 0011 and the three SCOUT tables are absent. Exact migration 0011 Git blob SHA is `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`.
 - Production D1 ledger remains `0001`–`0009`. Production records: 5 businesses, 5 contacts, zero contact permissions, discoveries, conversations, proposals or deals; five services Draft and one package Draft; agency legal name and website blank; `identity_verified=0`.
 - Preview records: zero businesses, contacts, contact permissions, discovery records, deals, proposals and tasks; members has one Owner. Production and Preview each have ten paused/disabled roles, both global pauses true, `automation_mode=assisted`, and zero tasks. Every successful D1 SELECT/PRAGMA in this audit reported `rows_written=0`.
 - Preview Access application has one configured Owner-only Allow policy. This is configuration read-back only; actual browser Owner login, non-Owner denial and authenticated API behavior remain untested.
 - Migration 0011 runbook is prepared-only and targets Preview D1 only. Controlled order is two source-registry columns → three SCOUT tables → four indexes → read-only verification of 42 columns, six foreign keys, six CHECK constraints and four indexes → insert exact checksum in `schema_migrations`. Do not apply it without separate explicit Owner approval.
 - Candidate Preview workflow has four false-by-default attestations: ledger reconciled, migration 0010 verified, migration 0011 applied/verified and Preview deployment approved. It performs read-only preflight and does not apply migration SQL. Select `integration/sales-hq-owner-review-candidate` to use the four-gate workflow; `main` still has the older three-gate workflow.
+- The actual Production workflow on `main` was re-read on 24 December: it is manual `workflow_dispatch` only with Owner identity and attestation checks; no push trigger is present. Classic branch protection / required PR checks remain unverified.
 - Browser Owner/non-Owner access, CRM end-to-end, desktop/mobile/tablet, keyboard/focus/zoom, screen-reader, network capture and post-QA D1 review remain independent manual QA gates.
 - Production Worker latest deployed version remains `b35eb0f9-bf8f-4d49-8292-704e770ee878`, created 18 December 2026. Production migrations and deployment require separate approvals. No merge, migration, deployment, agent activation, live SCOUT query or prospect contact is authorized by this addendum.
+- SRB's public register lists Notification 66/2026 dated 23 December 2026, but the accessible notice text was unavailable; do not infer its effect on Rule 42I. Tax classification remains pending adviser review.
 
 All Production and Preview D1 queries in this 24 December refresh were SELECT/PRAGMA-only; each successful result reported zero rows written.
 
 No merge, migration, Preview/Production deployment, agent activation or prospect contact is authorized by this record.
-
-
 
 ## Current verified status — 21 December 2026
 
