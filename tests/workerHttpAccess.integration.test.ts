@@ -83,7 +83,37 @@ async function apiRequest(path: string, options: ApiRequestOptions = {}) {
   return worker.fetch(BASE_URL + '/api' + path, init);
 }
 
-async function directApiRequest(path: string, options: ApiRequestOptions = {}) {
+type D1BatchInstrumentation = {
+  failOnBatch?: number;
+  afterBatch?: (batchNumber:number) => Promise<void> | void;
+};
+
+function instrumentD1Batch(db:D1Database, options:D1BatchInstrumentation):D1Database {
+  let batchCount=0;
+  return new Proxy(db,{
+    get(target,property) {
+      if(property==='batch') {
+        return async (...args:unknown[]) => {
+          batchCount++;
+          if(batchCount===options.failOnBatch) {
+            throw new Error('TEST_INJECTED_D1_BATCH_FAILURE');
+          }
+          const result=await Reflect.apply(target.batch,target,args) as unknown;
+          await options.afterBatch?.(batchCount);
+          return result;
+        };
+      }
+      const value=Reflect.get(target,property,target);
+      return typeof value==='function'?value.bind(target):value;
+    },
+  }) as D1Database;
+}
+
+async function directApiRequest(
+  path: string,
+  options: ApiRequestOptions = {},
+  instrumentDatabase?: (db:D1Database)=>D1Database,
+) {
   const headers: Record<string, string> = {};
   if (options.token) headers['cf-access-jwt-assertion'] = options.token;
   if (options.origin !== null) headers.origin = options.origin ?? BASE_URL;
@@ -95,9 +125,10 @@ async function directApiRequest(path: string, options: ApiRequestOptions = {}) {
     ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
   });
   const env = await worker.getEnv();
+  const testEnv=instrumentDatabase?{...env,DB:instrumentDatabase(env.DB)}:env;
   // Run Hono in Node so MSW can deterministically intercept the provider fetch.
   // The real Worker entrypoint still uses this same exported API object.
-  return api.fetch(request, env, {} as ExecutionContext);
+  return api.fetch(request, testEnv, {} as ExecutionContext);
 }
 
 async function seedDatabase(): Promise<D1Database> {
