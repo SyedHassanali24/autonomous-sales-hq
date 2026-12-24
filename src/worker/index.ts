@@ -1899,8 +1899,8 @@ api.patch('/compliance/sources/:id', async (c) => {
   const status=body.status===undefined?String(current.status):String(body.status);
   if(!['under_review','approved','blocked'].includes(status)) return c.json({error:'INVALID_SOURCE_STATUS'},400);
   const automationAllowed=body.automation_allowed===undefined?Number(current.automation_allowed)===1:body.automation_allowed===true;
-  const rateLimit=body.rate_limit_per_minute===undefined?Number(current.rate_limit_per_minute):body.rate_limit_per_minute;
-  const dailyLimit=body.daily_limit===undefined?Number(current.daily_limit):body.daily_limit;
+  const rateLimit=body.rate_limit_per_minute===undefined?Number(current.rate_limit_per_minute):Number(body.rate_limit_per_minute);
+  const dailyLimit=body.daily_limit===undefined?Number(current.daily_limit):Number(body.daily_limit);
   if(!Number.isInteger(rateLimit)||rateLimit<1||rateLimit>60||
      !Number.isInteger(dailyLimit)||dailyLimit<0||dailyLimit>1000) {
     return c.json({error:'INVALID_SOURCE_QUOTA'},400);
@@ -1939,7 +1939,7 @@ api.patch('/compliance/sources/:id', async (c) => {
   return c.json({
     success:true,status,automation_allowed:automationAllowed,
     rate_limit_per_minute:rateLimit,daily_limit:dailyLimit,
-    adapter_enabled:dailyLimit>0?Number(current.adapter_enabled)===1:false,
+    adapter_enabled:status==='approved'&&automationAllowed&&dailyLimit>0&&Number(current.adapter_enabled)===1,
   });
 });
 
