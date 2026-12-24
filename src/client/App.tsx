@@ -6,6 +6,7 @@ import { contactSupportsPermissionChannel } from '../shared/permissions';
 import { buildFieldVisitCard, selectLatestFieldVisitInspection } from '../shared/fieldVisitCard';
 import { formatKarachiDateTimeLocal, parseKarachiDateTimeLocal } from '../shared/karachiDateTime';
 import { canViewDemoLab } from '../shared/roleAccess';
+import { isScoutOverpassRegistryUrl } from '../shared/scoutOverpass';
 import HarbourTableDemo from './HarbourTableDemo';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
@@ -267,12 +268,6 @@ function AccessGate({state,onBootstrap,busy,error}:{state:AppState;onBootstrap:(
   if(state==='bootstrap_required') return <div className="gate-screen"><div className="gate-card"><div className="brand-mark large"><Sparkles size={24}/></div><div className="eyebrow">FIRST-TIME WORKSPACE SETUP</div><h1>Claim your owner workspace.</h1><p>Your email has passed Cloudflare Access. Create the first owner record to initialize the workspace. This can only happen once.</p>{error && <div className="form-error">{error}</div>}<button className="primary-button wide" disabled={busy} onClick={onBootstrap}>{busy?'Setting up…':'Activate owner workspace'}</button><span className="gate-foot">Identity verified by Cloudflare Access · Passwords are not stored here</span></div></div>;
   if(state==='blocked') return <div className="gate-screen"><div className="gate-card"><div className="gate-icon"><LockKeyhole size={24}/></div><h1>Workspace access not granted.</h1><p>Your Cloudflare identity is not an active member of this workspace. Ask the owner to add your exact sign-in email and include it in the Cloudflare Access allow policy.</p><a className="text-link" href="/cdn-cgi/access/logout">Sign out <LogOut size={14}/></a></div></div>;
   return <div className="gate-screen"><div className="gate-card"><div className="gate-icon"><ShieldCheck size={24}/></div><h1>Cloudflare Access is required.</h1><p>This private workspace only accepts identities verified by Cloudflare Access. Protect the Worker in Cloudflare before using CRM or team features.</p><div className="gate-steps"><span>1. Deploy the Worker.</span><span>2. Protect the Worker with Access.</span><span>3. Sign in with your approved email.</span></div><a className="text-link" href="https://developers.cloudflare.com/workers/configuration/cloudflare-access/" target="_blank" rel="noreferrer">Access setup guide <Globe2 size={14}/></a></div></div>;
-}
-
-function isScoutOverpassRegistryUrl(value:string):boolean {
-  const trimmed=value.trim();
-  return trimmed==='https://overpass.private.coffee/api/interpreter'||
-    trimmed==='https://overpass.private.coffee/api/interpreter/';
 }
 
 export default function App() {
@@ -1619,7 +1614,7 @@ export default function App() {
           </article>)}</div>}
           {myRole==='owner'&&<form className="registry-form" onSubmit={saveRegistrySource}>
             <div className="detail-section-heading"><h3>Register a source</h3><span>Owner only</span></div>
-            <div className="form-row"><label>Source name<input required value={registryForm.name} onChange={e=>setRegistryForm({...registryForm,name:e.target.value})} placeholder="Official website / directory"/></label><label>Base URL<input type="url" required value={registryForm.base_url} onChange={e=>setRegistryForm(current=>{const value=e.target.value;const scout=value.trim()==='https://overpass.private.coffee/api/interpreter'||value.trim()==='https://overpass.private.coffee/api/interpreter/';return {...current,base_url:value,...(scout?{rate_limit_per_minute:'1',daily_limit:'10'}:{})};})} placeholder="https://example.org"/></label></div>
+            <div className="form-row"><label>Source name<input required value={registryForm.name} onChange={e=>setRegistryForm({...registryForm,name:e.target.value})} placeholder="Official website / directory"/></label><label>Base URL<input type="url" required value={registryForm.base_url} onChange={e=>setRegistryForm(current=>{const value=e.target.value;const scout=isScoutOverpassRegistryUrl(value);return {...current,base_url:value,...(scout?{rate_limit_per_minute:'1',daily_limit:'10'}:{})};})} placeholder="https://example.org"/></label></div>
             <div className="form-row"><label>Source type<select value={registryForm.source_type} onChange={e=>setRegistryForm({...registryForm,source_type:e.target.value})}><option value="official_website">Official website</option><option value="directory">Business directory</option><option value="open_dataset">Open dataset</option><option value="referral">Referral source</option><option value="manual_import">Manual import</option><option value="search_api">Search API</option></select></label><label>Access method<select value={registryForm.access_method} onChange={e=>setRegistryForm({...registryForm,access_method:e.target.value})}><option value="manual_research">Manual research</option><option value="documented_api">Documented API</option><option value="owner_provided">Owner provided</option><option value="manual_import">Manual import</option></select></label></div>
             <label>Terms / usage policy URL (required for documented API)<input type="url" value={registryForm.terms_url} onChange={e=>setRegistryForm({...registryForm,terms_url:e.target.value})} placeholder="https://example.org/terms"/></label>
             <div className="form-row"><label>{isScoutOverpassRegistryForm?'Rate limit (SCOUT max 1/min)':'Rate limit per minute'}<input type="number" min="1" max={isScoutOverpassRegistryForm?1:60} value={registryForm.rate_limit_per_minute} onChange={e=>setRegistryForm({...registryForm,rate_limit_per_minute:e.target.value})}/></label><label>{isScoutOverpassRegistryForm?'Daily quota (SCOUT max 10)':'Daily item limit'}<input type="number" min="0" max={isScoutOverpassRegistryForm?10:1000} value={registryForm.daily_limit} onChange={e=>setRegistryForm({...registryForm,daily_limit:e.target.value})}/></label></div>
