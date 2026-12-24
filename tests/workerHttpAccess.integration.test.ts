@@ -2672,9 +2672,14 @@ describe('Worker HTTP Access and sale routes', () => {
       body:{daily_limit:0},
     });
     expect(zeroQuota.status).toBe(200);
-    expect(await zeroQuota.json()).toMatchObject({
-      success:true,status:'approved',automation_allowed:true,rate_limit_per_minute:8,daily_limit:0,adapter_enabled:false,
+    const zeroQuotaResult=await zeroQuota.json() as {
+      success:boolean;status:string;automation_allowed:boolean;rate_limit_per_minute:number;
+      daily_limit:number;adapter_enabled:boolean;
+    };
+    expect(zeroQuotaResult).toMatchObject({
+      success:true,status:'approved',automation_allowed:true,daily_limit:0,adapter_enabled:false,
     });
+    expect(zeroQuotaResult.rate_limit_per_minute).toBe(quotaAfterRace?.rate_limit_per_minute);
     const quotaRow=await db.prepare('SELECT rate_limit_per_minute,daily_limit,adapter_enabled FROM source_registry WHERE id=?')
       .bind(apiSource.id).first<{rate_limit_per_minute:number;daily_limit:number;adapter_enabled:number}>();
     expect(quotaRow).toEqual({rate_limit_per_minute:8,daily_limit:0,adapter_enabled:0});
@@ -2702,7 +2707,7 @@ describe('Worker HTTP Access and sale routes', () => {
       access_method: 'documented_api',
       terms_url: 'https://partner.example.test/terms',
       automation_allowed: 1,
-      rate_limit_per_minute:8,
+      rate_limit_per_minute:quotaAfterRace!.rate_limit_per_minute,
       daily_limit:0,
       adapter_enabled:0,
     });
