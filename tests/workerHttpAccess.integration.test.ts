@@ -1,5 +1,6 @@
 import { createTestServer } from '@cloudflare/test-server';
 import { createContactFingerprint } from '../src/shared/contactFingerprint';
+import { karachiDateOnly } from '../src/shared/karachiDateTime';
 import { bindings } from 'cf/config';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -4682,6 +4683,126 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(after).toEqual(before);
   });
 
+
+  it('reserves SCOUT quota atomically under concurrent Owner runs and stores only an unverified candidate', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
+      testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE role='lead_discovery'"),
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,terms_url,source_type,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes) VALUES(?,?,?,?,? ,?,'approved',1,?,1,1,10,?,?,?)",
+      ).bind(
+        'source-concurrent-run','Concurrent SCOUT fixture',
+        'https://overpass.private.coffee/api/interpreter','https://overpass.private.coffee/',
+        'open_dataset','documented_api','osm_overpass_private_coffee_v1','owner-http',
+        '2026-12-24T06:00:00.000Z','Owner reviewed the provider terms, privacy and attribution.',
+      ),
+    ]);
+
+    let providerRequests=0;
+    network.use(http.post('https://overpass.private.coffee/api/interpreter',()=>{
+      providerRequests++;
+      return HttpResponse.json({elements:[{
+        type:'scout_candidate',id:991,tags:{
+          osm_type:'node',latitude:'24.86',longitude:'67.01',
+          name:'Concurrent Test Cafe',amenity:'cafe',suburb:'Clifton',
+        },
+      }]});
+    }));
+
+    const before=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{businesses:number;contacts:number;permissions:number;tasks:number;messages:number}>();
+
+    const [first,second]=await Promise.all([
+      apiRequest('/agents/scout/sources/source-concurrent-run/run',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+      }),
+      apiRequest('/agents/scout/sources/source-concurrent-run/run',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+      }),
+    ]);
+    expect([first.status,second.status].sort((a,b)=>a-b)).toEqual([201,429]);
+    const winner=first.status===201?first:second;
+    const loser=first.status===429?first:second;
+    expect(await winner.json()).toMatchObject({status:'succeeded',candidate_count:1,rejected_count:0});
+    expect(await loser.json()).toMatchObject({error:'SCOUT_MINUTE_QUOTA_EXHAUSTED',retry_after_seconds:60});
+    expect(providerRequests).toBe(1);
+
+    const stored=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      "(SELECT COUNT(*) FROM scout_adapter_runs WHERE status='succeeded') AS succeeded,"+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      "(SELECT review_status FROM scout_candidates LIMIT 1) AS review_status,"+
+      '(SELECT request_count FROM scout_source_daily_usage WHERE source_id=?) AS request_count,'+
+      "(SELECT COUNT(*) FROM audit_log WHERE action IN ('scout_adapter_run_started','scout_adapter_run_succeeded')) AS audits",
+    ).bind('source-concurrent-run').first<{
+      runs:number;succeeded:number;candidates:number;review_status:string;request_count:number;audits:number;
+    }>();
+    expect(stored).toEqual({
+      runs:1,succeeded:1,candidates:1,review_status:'unverified',request_count:1,audits:2,
+    });
+
+    const after=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{businesses:number;contacts:number;permissions:number;tasks:number;messages:number}>();
+    expect(after).toEqual(before);
+  });
+
+  it('blocks an SCOUT request when the Karachi-local daily quota is already exhausted', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
+      testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE role='lead_discovery'"),
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,terms_url,source_type,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes) VALUES(?,?,?,?,? ,?,'approved',1,?,1,1,10,?,?,?)",
+      ).bind(
+        'source-daily-exhausted','Daily quota SCOUT fixture',
+        'https://overpass.private.coffee/api/interpreter','https://overpass.private.coffee/',
+        'open_dataset','documented_api','osm_overpass_private_coffee_v1','owner-http',
+        '2026-12-24T06:00:00.000Z','Owner reviewed the provider terms, privacy and attribution.',
+      ),
+      testDatabase.prepare(
+        'INSERT INTO scout_source_daily_usage(source_id,usage_date,request_count,last_requested_at) VALUES(?,?,10,?)',
+      ).bind(
+        'source-daily-exhausted',karachiDateOnly(new Date()),
+        new Date(Date.now()-120_000).toISOString(),
+      ),
+    ]);
+
+    let providerRequests=0;
+    network.use(http.post('https://overpass.private.coffee/api/interpreter',()=>{
+      providerRequests++;
+      return HttpResponse.json({elements:[]});
+    }));
+
+    const before=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      "(SELECT COUNT(*) FROM audit_log WHERE action LIKE 'scout_adapter_%') AS audits",
+    ).first<{runs:number;candidates:number;audits:number}>();
+    const response=await apiRequest('/agents/scout/sources/source-daily-exhausted/run',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({error:'SCOUT_DAILY_QUOTA_EXHAUSTED'});
+    expect(providerRequests).toBe(0);
+    const after=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      "(SELECT COUNT(*) FROM audit_log WHERE action LIKE 'scout_adapter_%') AS audits",
+    ).first<{runs:number;candidates:number;audits:number}>();
+    expect(after).toEqual(before);
+    expect(await testDatabase.prepare(
+      'SELECT request_count FROM scout_source_daily_usage WHERE source_id=?',
+    ).bind('source-daily-exhausted').first()).toEqual({request_count:10});
+  });
 
   it('keeps the SCOUT provider offline while global agent pause is active and writes no run or candidate records', async () => {
     const before=await testDatabase.prepare(
