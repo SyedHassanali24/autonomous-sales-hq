@@ -67,10 +67,11 @@ type ApiRequestOptions = {
   origin?: string | null;
   contentType?: string;
   contentLength?: string;
+  extraHeaders?: Record<string,string>;
 };
 
 async function apiRequest(path: string, options: ApiRequestOptions = {}) {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...options.extraHeaders };
   if (options.token) headers['cf-access-jwt-assertion'] = options.token;
   if (options.origin !== null) headers.origin = options.origin ?? BASE_URL;
   if (options.body !== undefined) headers['content-type'] = options.contentType ?? 'application/json';
@@ -276,6 +277,28 @@ describe('Worker HTTP Access and sale routes', () => {
       role: 'owner',
     });
     expect(result.member.display_name).toHaveLength(80);
+  });
+
+  it('never trusts forwarded email headers or bootstrap body fields without a signed Access JWT', async () => {
+    const response=await apiRequest('/auth/bootstrap',{
+      method:'POST',
+      body:{email:'owner-http@test.invalid',name:'Forged Owner',role:'owner'},
+      extraHeaders:{
+        'cf-access-authenticated-user-email':'owner-http@test.invalid',
+        'x-authenticated-user-email':'owner-http@test.invalid',
+        'x-forwarded-email':'owner-http@test.invalid',
+      },
+    });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({error:'ACCESS_NOT_CONFIGURED'});
+    const owner=await testDatabase.prepare(
+      "SELECT id,role,status FROM members WHERE email='owner-http@test.invalid'",
+    ).first<{id:string;role:string;status:string}>();
+    expect(owner).toEqual({id:'owner-http',role:'owner',status:'active'});
+    const forgedMember=await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM members WHERE email='forged-owner@test.invalid'",
+    ).first<{count:number}>();
+    expect(forgedMember?.count).toBe(0);
   });
 
   it('rejects requests without Cloudflare Access identity and malformed JWTs', async () => {
