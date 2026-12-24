@@ -94,11 +94,10 @@ export function isScoutOverpassSource(source: ScoutOverpassSource): boolean {
     !!source.reviewed_at &&
     !!source.review_notes?.trim() &&
     Number.isInteger(source.rate_limit_per_minute) &&
-    source.rate_limit_per_minute >= 1 &&
-    source.rate_limit_per_minute <= 60 &&
+    source.rate_limit_per_minute === 1 &&
     Number.isInteger(source.daily_limit) &&
     source.daily_limit >= 1 &&
-    source.daily_limit <= 1000;
+    source.daily_limit <= 10;
 }
 
 const SCOUT_JSON_TAG_ALLOWLIST = new Set([
