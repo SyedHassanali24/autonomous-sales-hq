@@ -5590,7 +5590,9 @@ describe('Worker HTTP Access and sale routes', () => {
       '(SELECT COUNT(*) FROM messages) AS messages',
     ).first<{businesses:number;contacts:number;permissions:number;tasks:number;messages:number}>();
     expect(after).toEqual({
-      businesses:before!.businesses+1,contacts:before!.contacts,
+      // One business comes from the single-candidate import and one from
+      // the separate same-domain race; the competing candidate adds none.
+      businesses:before!.businesses+2,contacts:before!.contacts,
       permissions:before!.permissions,tasks:before!.tasks,messages:before!.messages,
     });
   });
