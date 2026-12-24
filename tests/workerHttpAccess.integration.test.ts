@@ -2767,7 +2767,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(overDaily.status).toBe(400);
     expect(await overDaily.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
 
-    const validQuota=await apiRequest('/compliance/sources/scout-quota-http',{
+    const validQuota=await apiRequest('/compliance/sources/'+sourceId,{
       method:'PATCH',token:await accessToken('owner-http@test.invalid'),
       body:{rate_limit_per_minute:1,daily_limit:8},
     });
