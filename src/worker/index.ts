@@ -1935,7 +1935,10 @@ api.patch('/compliance/sources/:id', async (c) => {
       review_changed:reviewChanged,adapter_disabled_by_zero_quota:dailyLimit===0,
     })),
   ]);
-  if ((reviewWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SOURCE_UPDATE_CONFLICT'},409);
+  if ((reviewWrites[0]?.meta?.changes ?? 0) === 0) {
+    if(reviewChanged) return c.json({error:'SOURCE_REVIEW_CONFLICT'},409);
+    return c.json({error:'SOURCE_QUOTA_UPDATE_CONFLICT'},409);
+  }
   return c.json({
     success:true,status,automation_allowed:automationAllowed,
     rate_limit_per_minute:rateLimit,daily_limit:dailyLimit,

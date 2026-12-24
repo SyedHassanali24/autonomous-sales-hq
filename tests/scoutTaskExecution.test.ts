@@ -100,6 +100,6 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
     expect(enable).toContain('SCOUT_OVERPASS_ADAPTER_ID');
     const reviewStart=worker.indexOf("api.patch('/compliance/sources/:id'");
     const reviewEnd=worker.indexOf("api.patch('/compliance/sources/:id/scout-adapter'",reviewStart);
-    expect(worker.slice(reviewStart,reviewEnd)).toContain("adapter_enabled=CASE WHEN ?='approved' AND ?=1 THEN adapter_enabled ELSE 0 END");
+    expect(worker.slice(reviewStart,reviewEnd)).toContain("adapter_enabled=CASE WHEN ?='approved' AND ?=1 AND ?>0 THEN adapter_enabled ELSE 0 END");
   });
 });
