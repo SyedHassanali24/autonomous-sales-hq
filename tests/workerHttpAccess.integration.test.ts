@@ -2780,6 +2780,49 @@ describe('Worker HTTP Access and sale routes', () => {
       'SELECT rate_limit_per_minute,daily_limit,adapter_enabled FROM source_registry WHERE id=?',
     ).bind(sourceId).first();
     expect(saved).toEqual({rate_limit_per_minute:1,daily_limit:8,adapter_enabled:0});
+
+    const ownerApproval=await apiRequest('/compliance/sources/'+sourceId,{
+      method:'PATCH',token:ownerToken,
+      body:{
+        status:'approved',
+        automation_allowed:true,
+        review_notes:'Reviewed the exact Overpass API endpoint, provider terms, fixed Karachi query scope and enforced request quotas.',
+      },
+    });
+    expect(ownerApproval.status).toBe(200);
+    expect(await ownerApproval.json()).toMatchObject({
+      success:true,status:'approved',automation_allowed:true,adapter_enabled:false,
+    });
+
+    // A stale adapter-enable request must not override a concurrent Owner quota
+    // stop, even when both requests read within the same SQLite timestamp second.
+    const [enableToken,quotaStopToken]=await Promise.all([
+      accessToken('owner-http@test.invalid'),accessToken('owner-http@test.invalid'),
+    ]);
+    const adapterReadBarrier=instrumentSourceRegistryReadBarrier(testDatabase,2);
+    const [adapterEnable,quotaStop]=await Promise.all([
+      directApiRequest('/compliance/sources/'+sourceId+'/scout-adapter',{
+        method:'PATCH',token:enableToken,body:{enabled:true},
+      },()=>adapterReadBarrier),
+      directApiRequest('/compliance/sources/'+sourceId,{
+        method:'PATCH',token:quotaStopToken,body:{daily_limit:0},
+      },()=>adapterReadBarrier),
+    ]);
+    expect([adapterEnable.status,quotaStop.status].sort()).toEqual([200,409]);
+
+    const finalScoutState=await db.prepare(
+      'SELECT status,automation_allowed,rate_limit_per_minute,daily_limit,adapter_id,adapter_enabled FROM source_registry WHERE id=?',
+    ).bind(sourceId).first();
+    expect([
+      {status:'approved',automation_allowed:1,rate_limit_per_minute:1,daily_limit:0,adapter_id:null,adapter_enabled:0},
+      {status:'approved',automation_allowed:1,rate_limit_per_minute:1,daily_limit:8,adapter_id:'osm_overpass_private_coffee_v1',adapter_enabled:1},
+    ]).toContainEqual(finalScoutState);
+
+    const raceAudits=await db.prepare(
+      "SELECT (SELECT COUNT(*) FROM audit_log WHERE action='scout_adapter_toggled' AND entity_id=?) AS adapter_toggles,"+
+      "(SELECT COUNT(*) FROM audit_log WHERE action='source_registry_quota_updated' AND entity_id=?) AS quota_updates",
+    ).bind(sourceId,sourceId).first();
+    expect(raceAudits).toEqual({adapter_toggles:adapterEnable.status===200?1:0,quota_updates:quotaStop.status===200?2:1});
   });
 
   it('blocks approval of a legacy source with an embedded credential in its base URL', async () => {
