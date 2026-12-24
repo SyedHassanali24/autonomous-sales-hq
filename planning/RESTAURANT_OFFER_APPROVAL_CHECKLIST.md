@@ -106,6 +106,13 @@ Before activating any service or publishing a price, obtain written adviser conf
 
 **No election, registration, tax rate, exemption or invoice treatment has been selected for Brandwala.** Keep the tax decision pending until the adviser has reviewed the exact scope and the owner has recorded the decision and evidence.
 
+**Official-notification recheck — 24 December 2026:** SRB's public Notifications register now lists **No. SRB-OPS/T&P/66/2026 dated 23 December 2026**, with the subject shown only as “NOTIFICATION” in the register. The accessible listing/search result does not expose the notification's text, so its effect on Rule 42I or the classification discussion above is **not verified**. SRB's Acts, Rules & Amendments page still labels the consolidated Sindh Sales Tax on Services Rules as amended up to 1 July 2026. Accordingly, the 17 December desk research below is preliminary, not a complete current-law clearance. Before any customer quote or tax decision, obtain and review Notification 66/2026 and confirm the exact deliverables, service category, registration and invoice treatment with a qualified SRB adviser.
+
+Official sources checked on 24 December 2026:
+- [SRB Notifications register](https://www.srb.gos.pk/srb/notification/) — latest listed entry No. SRB-OPS/T&P/66/2026, dated 23 December 2026.
+- [SRB Acts, Rules & Amendments](https://www.srb.gos.pk/srb/acts-rules-amendments/) — consolidated Rules page is still labelled amended up to 1 July 2026.
+
+
 **Sources checked (17 December 2026):**
 - [SRB — Acts, Rules & Amendments](https://www.srb.gos.pk/srb/acts-rules-amendments/) — SRB lists the consolidated Act and Rules as amended up to 1 July 2026.
 - [SRB — Sindh Sales Tax on Services Rules, 2011 (2025–26 rules PDF)](https://www.srb.gos.pk/srb/wp-content/uploads/2025/11/Sindh-Sales-Tax-Rules-2011-25-26-1.pdf) — Rule 42I and Form S specify CPC Codes 7331, 8313, 8314, 8315, 8316 and 843, a 15% standard rate, the 3% election option and the election timing. Its footnotes show the CPC wording was inserted by Notification SRB-3-4/41/2025 dated 16 July 2025.
