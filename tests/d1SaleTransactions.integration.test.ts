@@ -18,7 +18,7 @@ WHERE p.id=? AND p.business_id=? AND p.status='approved'
 AND p.total_minor=? AND p.currency=?
 AND (p.valid_until IS NULL OR p.valid_until >= date('now','+5 hours'))
 AND b.pipeline_stage NOT IN ('won','lost','suppressed')
-AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id AND d.status IN ('pending_payment','won'))`;
+AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id)`;
 
 const PAYMENT_UPDATE = `UPDATE deals SET status='won',paid_at=?,payment_evidence_ref=?,
 verification_status='verified',verified_by_member_id=?,verified_at=CURRENT_TIMESTAMP
