@@ -4997,7 +4997,7 @@ describe('Worker HTTP Access and sale routes', () => {
     const requestedAt='2026-12-24T07:00:00.000Z';
     const minuteAgo='2026-12-24T06:59:00.000Z';
     const reserve=()=>testDatabase.prepare(SCOUT_QUOTA_RESERVATION_SQL)
-      .bind(sourceId,usageDate,requestedAt,10,minuteAgo).run();
+      .bind(sourceId,usageDate,requestedAt,sourceId,minuteAgo).run();
     const results=await Promise.all([reserve(),reserve()]);
     const changes=results.map(result=>Number(result.meta.changes||0)).sort((a,b)=>a-b);
 
@@ -5021,12 +5021,12 @@ describe('Worker HTTP Access and sale routes', () => {
       ).bind(sourceId,usageDate,'2026-12-24T06:59:00.001Z'),
     ]);
 
-    const reserve=(requestedAt:string,minuteAgo:string,dailyLimit:number)=>testDatabase
+    const reserve=(requestedAt:string,minuteAgo:string)=>testDatabase
       .prepare(SCOUT_QUOTA_RESERVATION_SQL)
-      .bind(sourceId,usageDate,requestedAt,dailyLimit,minuteAgo)
+      .bind(sourceId,usageDate,requestedAt,sourceId,minuteAgo)
       .run();
 
-    const tooEarly=await reserve('2026-12-24T07:00:00.000Z','2026-12-24T06:59:00.000Z',2);
+    const tooEarly=await reserve('2026-12-24T07:00:00.000Z','2026-12-24T06:59:00.000Z');
     expect(Number(tooEarly.meta.changes||0)).toBe(0);
     expect(await testDatabase.prepare(
       'SELECT request_count,last_requested_at FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
@@ -5037,16 +5037,50 @@ describe('Worker HTTP Access and sale routes', () => {
     await testDatabase.prepare(
       'UPDATE scout_source_daily_usage SET last_requested_at=? WHERE source_id=? AND usage_date=?',
     ).bind('2026-12-24T06:59:00.000Z',sourceId,usageDate).run();
-    const exactBoundary=await reserve('2026-12-24T07:00:00.000Z','2026-12-24T06:59:00.000Z',2);
+    const exactBoundary=await reserve('2026-12-24T07:00:00.000Z','2026-12-24T06:59:00.000Z');
     expect(Number(exactBoundary.meta.changes||0)).toBe(1);
 
-    const dailyCap=await reserve('2026-12-24T07:01:00.000Z','2026-12-24T07:00:00.000Z',2);
+    const dailyCap=await reserve('2026-12-24T07:01:00.000Z','2026-12-24T07:00:00.000Z');
     expect(Number(dailyCap.meta.changes||0)).toBe(0);
     expect(await testDatabase.prepare(
       'SELECT request_count,last_requested_at FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
     ).bind(sourceId,usageDate).first()).toEqual({
       request_count:2,last_requested_at:'2026-12-24T07:00:00.000Z',
     });
+  });
+
+  it('uses the current source daily quota instead of a stale request snapshot', async () => {
+    const sourceId='source-stale-daily-quota';
+    const usageDate=karachiDateOnly(new Date('2026-12-24T07:00:00.000Z'));
+    await testDatabase.batch([
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,source_type,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES(?,?,?,'open_dataset','documented_api','under_review',0,1,10)",
+      ).bind(sourceId,'Stale daily quota fixture',SCOUT_OVERPASS_ENDPOINT),
+      testDatabase.prepare(
+        'INSERT INTO scout_source_daily_usage(source_id,usage_date,request_count,last_requested_at) VALUES(?,?,2,?)',
+      ).bind(sourceId,usageDate,'2026-12-24T06:58:00.000Z'),
+      // The request's earlier source read saw 10; the current Owner setting is 2.
+      testDatabase.prepare('UPDATE source_registry SET daily_limit=2 WHERE id=?').bind(sourceId),
+    ]);
+
+    const staleRequest=await testDatabase.prepare(SCOUT_QUOTA_RESERVATION_SQL)
+      .bind(sourceId,usageDate,'2026-12-24T07:00:00.000Z',sourceId,'2026-12-24T06:59:00.000Z')
+      .run();
+    expect(Number(staleRequest.meta.changes||0)).toBe(0);
+    expect(await testDatabase.prepare(
+      'SELECT request_count,last_requested_at FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
+    ).bind(sourceId,usageDate).first()).toEqual({
+      request_count:2,last_requested_at:'2026-12-24T06:58:00.000Z',
+    });
+
+    await testDatabase.prepare('UPDATE source_registry SET daily_limit=0 WHERE id=?').bind(sourceId).run();
+    const emptyDayReservation=await testDatabase.prepare(SCOUT_QUOTA_RESERVATION_SQL)
+      .bind(sourceId,'2026-12-25','2026-12-25T07:00:00.000Z',sourceId,'2026-12-25T06:59:00.000Z')
+      .run();
+    expect(Number(emptyDayReservation.meta.changes||0)).toBe(0);
+    expect(await testDatabase.prepare(
+      'SELECT COUNT(*) AS count FROM scout_source_daily_usage WHERE source_id=? AND usage_date=?',
+    ).bind(sourceId,'2026-12-25').first()).toEqual({count:0});
   });
 
   it('blocks an SCOUT request when the Karachi-local daily quota is already exhausted', async () => {
