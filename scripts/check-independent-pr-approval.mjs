@@ -27,12 +27,21 @@ export function hasIndependentLatestApproval(reviews, pullRequestAuthor, expecte
   }
 
   const latestByReviewer = new Map();
+  const submittedStates = new Set(['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED']);
   for (const review of reviews) {
-    const login = review?.user?.login?.trim();
-    const submittedAt = review?.submitted_at;
-    const state = review?.state?.toUpperCase();
-    if (!login || !submittedAt || state === 'PENDING') continue;
+    const state = typeof review?.state === 'string' ? review.state.toUpperCase() : '';
+    if (state === 'PENDING') continue;
 
+    const rawLogin = review?.user?.login;
+    const submittedAt = review?.submitted_at;
+    if (!submittedStates.has(state) ||
+        typeof rawLogin !== 'string' || !rawLogin.trim() ||
+        typeof submittedAt !== 'string' || !submittedAt ||
+        !Number.isSafeInteger(review?.id) || review.id < 1) {
+      return false;
+    }
+
+    const login = rawLogin.trim().toLowerCase();
     const timestamp = Date.parse(submittedAt);
     if (!Number.isFinite(timestamp)) return false;
 

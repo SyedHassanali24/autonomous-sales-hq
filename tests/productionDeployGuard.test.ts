@@ -249,5 +249,24 @@ describe('independent production PR approval evaluation', () => {
     expect(hasIndependentLatestApproval(null as unknown as PullRequestReview[],'author',head)).toBe(false);
     expect(hasIndependentLatestApproval([review(13,'','APPROVED',head)],'author',head)).toBe(false);
     expect(hasIndependentLatestApproval([review(14,'reviewer','APPROVED','not-a-git-sha')],'author',head)).toBe(false);
+
+    const validApproval = review(18,'reviewer-a','APPROVED',head);
+    const malformedChangeRequest = {
+      ...review(19,'reviewer-b','CHANGES_REQUESTED',head),
+      submitted_at: null,
+    };
+    expect(hasIndependentLatestApproval([validApproval,malformedChangeRequest],'author',head)).toBe(false);
+    expect(hasIndependentLatestApproval([
+      validApproval,
+      {...review(20,'reviewer-b','CHANGES_REQUESTED',head),user:null},
+    ],'author',head)).toBe(false);
+  });
+
+  it('normalizes reviewer logins case-insensitively when choosing the latest state', () => {
+    const reviews = [
+      review(21,'Reviewer','APPROVED',head,'2026-12-24T08:00:00Z'),
+      review(22,'reviewer','COMMENTED',head,'2026-12-24T08:01:00Z'),
+    ];
+    expect(hasIndependentLatestApproval(reviews,'author',head)).toBe(false);
   });
 });
