@@ -5037,7 +5037,7 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
-  it('records candidate-persistence failures distinctly and leaves no candidate or CRM records', async () => {
+  it('records atomic SCOUT result-commit failures and leaves no candidate or CRM records', async () => {
     await testDatabase.batch([
       testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
       testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE role='lead_discovery'"),
@@ -5083,7 +5083,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(response.status).toBe(502);
     const failure=await response.json() as {error:string;run_id:string;failure_stage:string};
     expect(failure).toMatchObject({
-      error:'SCOUT_CANDIDATE_PERSIST_FAILED',failure_stage:'candidate_persist',
+      error:'SCOUT_RESULT_COMMIT_FAILED',failure_stage:'result_commit',
     });
     expect(providerRequests).toBe(1);
 
@@ -5091,7 +5091,7 @@ describe('Worker HTTP Access and sale routes', () => {
       'SELECT status,error_code,candidate_count,response_bytes FROM scout_adapter_runs WHERE id=?',
     ).bind(failure.run_id).first();
     expect(run).toEqual({
-      status:'failed',error_code:'SCOUT_CANDIDATE_PERSIST_FAILED',
+      status:'failed',error_code:'SCOUT_RESULT_COMMIT_FAILED',
       candidate_count:0,response_bytes:0,
     });
 
@@ -5099,8 +5099,8 @@ describe('Worker HTTP Access and sale routes', () => {
       "SELECT metadata_json FROM audit_log WHERE action='scout_adapter_run_failed' AND entity_id=?",
     ).bind(failure.run_id).first<{metadata_json:string}>();
     expect(JSON.parse(audit!.metadata_json)).toMatchObject({
-      source_id:'source-persist-failure',error_code:'SCOUT_CANDIDATE_PERSIST_FAILED',
-      request_count:1,failure_stage:'candidate_persist',
+      source_id:'source-persist-failure',error_code:'SCOUT_RESULT_COMMIT_FAILED',
+      request_count:1,failure_stage:'result_commit',
     });
 
     const after=await testDatabase.prepare(
