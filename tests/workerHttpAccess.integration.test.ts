@@ -2744,7 +2744,7 @@ describe('Worker HTTP Access and sale routes', () => {
     const createdScoutSource=await apiRequest('/compliance/sources',{
       method:'POST',token:ownerToken,
       body:{
-        name:'SCOUT Overpass quota test',base_url:'https://overpass.private.coffee/api/interpreter',
+        name:'SCOUT Overpass quota test',base_url:'HTTPS://OVERPASS.PRIVATE.COFFEE:443/api/interpreter/?source=owner#quota',
         source_type:'open_dataset',terms_url:'https://overpass.private.coffee/',
         access_method:'documented_api',rate_limit_per_minute:1,daily_limit:10,
       },
@@ -2752,6 +2752,9 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(createdScoutSource.status).toBe(201);
     const scoutSource=await createdScoutSource.json() as {id:string};
     const sourceId=scoutSource.id;
+    const normalizedScoutSource=await db.prepare('SELECT base_url FROM source_registry WHERE id=?')
+      .bind(sourceId).first<{base_url:string}>();
+    expect(normalizedScoutSource?.base_url).toBe(SCOUT_OVERPASS_ENDPOINT);
 
     const overMinute=await apiRequest('/compliance/sources/'+sourceId,{
       method:'PATCH',token:await accessToken('owner-http@test.invalid'),
