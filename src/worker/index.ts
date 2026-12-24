@@ -2042,7 +2042,7 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
   }
   if((started[1]?.meta?.changes??0)===0) return c.json({error:'SCOUT_RUN_AUDIT_WRITE_FAILED'},500);
 
-  let failureStage:'provider_fetch'|'candidate_persist'|'run_finalize'='provider_fetch';
+  let failureStage:'provider_fetch'|'result_commit'='provider_fetch';
   try {
     // Recheck all activation gates immediately before the sole fixed-origin request.
     const [pauseNow,sourceNow,agentNow]=await Promise.all([
@@ -2094,8 +2094,10 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
       response_bytes:fetched.response_bytes,request_count:1,crm_businesses_created:0,contacts_created:0,
       contact_permissions_created:0,outbound_messages:0,
     })));
+    // Candidates, run success state and success audit are one atomic D1 commit.
+    // A failure here must be reported as a result-commit failure, not only a candidate insert failure.
+    failureStage='result_commit';
     await c.env.DB.batch(statements);
-    failureStage='run_finalize';
     return c.json({
       run_id:runId,status:'succeeded',candidate_count:fetched.candidates.length,
       rejected_count:fetched.rejected_count,candidates:fetched.candidates,
@@ -2108,8 +2110,7 @@ api.post('/agents/scout/sources/:id/run', async (c) => {
       'SCOUT_PROVIDER_RESPONSE_TOO_LARGE','SCOUT_PROVIDER_JSON_INVALID','SCOUT_PROVIDER_SCHEMA_INVALID',
       'SCOUT_PROVIDER_RESULT_LIMIT_EXCEEDED','SCOUT_PROVIDER_BODY_MISSING','SCOUT_PROVIDER_READ_FAILED'];
     const providerError=error instanceof Error && known.includes(error.message)?error.message:null;
-    const errorCode=failureStage==='candidate_persist'?'SCOUT_CANDIDATE_PERSIST_FAILED'
-      :failureStage==='run_finalize'?'SCOUT_RUN_FINALIZE_FAILED'
+    const errorCode=failureStage==='result_commit'?'SCOUT_RESULT_COMMIT_FAILED'
       :providerError||'SCOUT_PROVIDER_UNAVAILABLE';
     await c.env.DB.batch([
       c.env.DB.prepare(
