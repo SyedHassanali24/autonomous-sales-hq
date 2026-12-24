@@ -1,23 +1,32 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export interface PullRequestReview {
-  id: number;
-  user?: { login?: string; type?: string } | null;
-  state?: string | null;
-  commit_id?: string | null;
-  submitted_at?: string | null;
-}
+/**
+ * @typedef {object} PullRequestReview
+ * @property {number} id
+ * @property {{login?: string, type?: string}|null} [user]
+ * @property {string|null} [state]
+ * @property {string|null} [commit_id]
+ * @property {string|null} [submitted_at]
+ */
 
-export function hasIndependentLatestApproval(
-  reviews: PullRequestReview[],
-  pullRequestAuthor: string,
-  expectedHeadSha: string,
-): boolean {
-  if (!Array.isArray(reviews) || !pullRequestAuthor.trim() || !/^[0-9a-f]{40}$/.test(expectedHeadSha)) {
+/**
+ * Return true only when a non-author human's latest submitted review is an
+ * approval attached to the exact commit being prepared for release.
+ *
+ * @param {PullRequestReview[]} reviews
+ * @param {string} pullRequestAuthor
+ * @param {string} expectedHeadSha
+ * @returns {boolean}
+ */
+export function hasIndependentLatestApproval(reviews, pullRequestAuthor, expectedHeadSha) {
+  if (!Array.isArray(reviews) || typeof pullRequestAuthor !== 'string' ||
+      !pullRequestAuthor.trim() || !/^[0-9a-f]{40}$/.test(expectedHeadSha)) {
     return false;
   }
 
-  const latestByReviewer = new Map<string, PullRequestReview>();
+  const latestByReviewer = new Map();
   for (const review of reviews) {
     const login = review?.user?.login?.trim();
     const submittedAt = review?.submitted_at;
@@ -46,14 +55,14 @@ export function hasIndependentLatestApproval(
 }
 
 const [reviewsPath, pullRequestAuthor, expectedHeadSha] = process.argv.slice(2);
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   try {
     if (!reviewsPath || !pullRequestAuthor || !expectedHeadSha) {
       throw new Error('Expected arguments: <reviews-json-path> <pull-request-author> <exact-head-sha>');
     }
-    const parsed: unknown = JSON.parse(readFileSync(reviewsPath, 'utf8'));
+    const parsed = JSON.parse(readFileSync(reviewsPath, 'utf8'));
     if (!Array.isArray(parsed)) throw new Error('GitHub reviews payload must be a JSON array.');
-    if (!hasIndependentLatestApproval(parsed as PullRequestReview[], pullRequestAuthor, expectedHeadSha)) {
+    if (!hasIndependentLatestApproval(parsed, pullRequestAuthor, expectedHeadSha)) {
       console.error('No independent human APPROVED review is attached to the exact current PR head.');
       process.exitCode = 1;
     }

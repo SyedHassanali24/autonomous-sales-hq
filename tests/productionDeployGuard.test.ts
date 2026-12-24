@@ -29,7 +29,7 @@ describe('production deployment workflow safety', () => {
 
   it('requires an independent human approval tied to the exact PR head before checkout or deploy', () => {
     const approvalStep = deployWorkflow.indexOf(
-      '- name: Require an independent latest approval on the production release PR',
+      '- name: Require an independent latest approval on the exact production release commit',
     );
     const checkout = deployWorkflow.indexOf('- name: Checkout exact approved production commit');
     const deploy = deployWorkflow.indexOf('      - name: Deploy Worker');
@@ -39,7 +39,7 @@ describe('production deployment workflow safety', () => {
 
     const approvalBlock = deployWorkflow.slice(approvalStep, checkout);
     expect(approvalBlock).toContain('/pulls/$RELEASE_PR_NUMBER/reviews?per_page=100&page=$page');
-    expect(approvalBlock).toContain('pr_head_sha="$(jq -er \' .head.sha\'');
+    expect(approvalBlock).toContain("pr_head_sha=\"$(jq -er '.head.sha' <<< \"$pr_json\")\"");
     expect(approvalBlock).toContain('if [ "$pr_head_sha" != "$SOURCE_COMMIT" ]; then');
     expect(approvalBlock).toContain('jq -s \'.\' "$reviews_file" > "$reviews_json"');
     expect(approvalBlock).toContain('node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$SOURCE_COMMIT"');
