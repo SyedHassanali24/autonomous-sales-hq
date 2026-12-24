@@ -95,9 +95,10 @@ jobs:
           jq -e --arg commit "$SOURCE_COMMIT" '.object.sha == $commit' <<< "$main_ref" > /dev/null
           echo "Verified the approved release commit is the exact current main HEAD; stale releases are rejected."
 
-      - name: Require an independent latest approval on the production release PR
+      - name: Require an independent latest approval on the exact production release commit
         env:
           RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -107,6 +108,11 @@ jobs:
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$RELEASE_PR_NUMBER")"
           pr_author="$(jq -er '.user.login' <<< "$pr_json")"
+          pr_head_sha="$(jq -er '.head.sha' <<< "$pr_json")"
+          if [ "$pr_head_sha" != "$SOURCE_COMMIT" ]; then
+            echo "::error::The review gate PR head does not match the exact approved production source commit."
+            exit 1
+          fi
 
           reviews_file="$RUNNER_TEMP/pr-reviews.ndjson"
           : > "$reviews_file"
@@ -129,18 +135,13 @@ jobs:
             page=$((page + 1))
           done
 
-          if ! jq -s -e --arg pr_author "$pr_author" '
-            map(select((.state // "") != "PENDING" and (.submitted_at // null) != null))
-            | sort_by([(.user.login // ""), (.submitted_at // ""), (.id // 0)])
-            | group_by(.user.login // "")
-            | map(last)
-            | any(.[]; (.state == "APPROVED") and (.user.login != $pr_author))
-          ' "$reviews_file" > /dev/null; then
-            echo "::error::Production deployment requires at least one latest APPROVED review from someone other than the PR author. An author self-approval or superseded approval is not sufficient."
+          reviews_json="$RUNNER_TEMP/pr-reviews.json"
+          jq -s '.' "$reviews_file" > "$reviews_json"
+          if ! node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$SOURCE_COMMIT"; then
+            echo "::error::Production requires an independent human APPROVED review on the exact current PR head. Self-approval, bot reviews, stale-head approvals, or a later CHANGES_REQUESTED/COMMENTED/DISMISSED review are not sufficient."
             exit 1
           fi
-          echo "Verified at least one independent reviewer whose latest submitted review is APPROVED."
-
+          echo "Verified an independent human approval on the exact current production source commit."
       - name: Checkout exact approved production commit
         uses: actions/checkout@v7
         with:

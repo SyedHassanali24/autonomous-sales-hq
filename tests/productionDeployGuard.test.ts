@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { hasIndependentLatestApproval, type PullRequestReview } from '../scripts/check-independent-pr-approval.mjs';
 import deployWorkflow from '../.github/workflows/deploy.yml?raw';
 
 describe('production deployment workflow safety', () => {
@@ -26,7 +27,7 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
   });
 
-  it('requires a latest independent APPROVED review before checkout or any Production deployment', () => {
+  it('requires an independent human approval tied to the exact PR head before checkout or deploy', () => {
     const approvalStep = deployWorkflow.indexOf(
       '- name: Require an independent latest approval on the production release PR',
     );
@@ -38,11 +39,12 @@ describe('production deployment workflow safety', () => {
 
     const approvalBlock = deployWorkflow.slice(approvalStep, checkout);
     expect(approvalBlock).toContain('/pulls/$RELEASE_PR_NUMBER/reviews?per_page=100&page=$page');
-    expect(approvalBlock).toContain('map(select((.state // "") != "PENDING"');
-    expect(approvalBlock).toContain('group_by(.user.login // "")');
-    expect(approvalBlock).toContain('any(.[]; (.state == "APPROVED") and (.user.login != $pr_author))');
-    expect(approvalBlock).toContain('Production deployment requires at least one latest APPROVED review from someone other than the PR author.');
+    expect(approvalBlock).toContain('pr_head_sha="$(jq -er \' .head.sha\'');
+    expect(approvalBlock).toContain('if [ "$pr_head_sha" != "$SOURCE_COMMIT" ]; then');
+    expect(approvalBlock).toContain('jq -s \'.\' "$reviews_file" > "$reviews_json"');
+    expect(approvalBlock).toContain('node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$SOURCE_COMMIT"');
     expect(approvalBlock).toContain('if [ "$review_count" -lt 100 ]; then');
+    expect(approvalBlock).toContain('bot reviews, stale-head approvals');
   });
 
   it('allows the deploy job to run only for the main branch', () => {
@@ -170,4 +172,66 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain('matched_candidate_unique_constraints:1');
   });
 
+});
+
+
+describe('independent production PR approval evaluation', () => {
+  const head='a'.repeat(40);
+  const otherHead='b'.repeat(40);
+  const review=(id:number,user:string,state:string,commit:string,submittedAt='2026-12-24T08:00:00Z',type='User'):PullRequestReview=>({
+    id,user:{login:user,type},state,commit_id:commit,submitted_at:submittedAt,
+  });
+
+  it('accepts a human non-author approval on the exact current head', () => {
+    expect(hasIndependentLatestApproval([review(1,'reviewer','APPROVED',head)],'author',head)).toBe(true);
+  });
+
+  it('rejects self-approval and bot approval', () => {
+    expect(hasIndependentLatestApproval([review(1,'author','APPROVED',head)],'author',head)).toBe(false);
+    expect(hasIndependentLatestApproval([review(2,'automation[bot]','APPROVED',head,'2026-12-24T08:00:00Z','Bot')],'author',head)).toBe(false);
+  });
+
+  it('rejects approvals attached to an older commit even when they are the reviewer latest state', () => {
+    expect(hasIndependentLatestApproval([review(3,'reviewer','APPROVED',otherHead)],'author',head)).toBe(false);
+  });
+
+  it('rejects an approval superseded by a later COMMENTED, CHANGES_REQUESTED or DISMISSED review', () => {
+    for(const state of ['COMMENTED','CHANGES_REQUESTED','DISMISSED']) {
+      const reviews=[
+        review(4,'reviewer','APPROVED',head,'2026-12-24T08:00:00Z'),
+        review(5,'reviewer',state,head,'2026-12-24T08:01:00Z'),
+      ];
+      expect(hasIndependentLatestApproval(reviews,'author',head)).toBe(false);
+    }
+  });
+
+  it('uses submitted_at and review id rather than API array order', () => {
+    const reviews=[
+      review(8,'reviewer','COMMENTED',head,'2026-12-24T08:02:00Z'),
+      review(7,'reviewer','APPROVED',head,'2026-12-24T08:01:00Z'),
+    ];
+    expect(hasIndependentLatestApproval(reviews,'author',head)).toBe(false);
+  });
+
+  it('ignores pending drafts and still accepts a submitted latest approval', () => {
+    const reviews=[
+      review(9,'reviewer','APPROVED',head,'2026-12-24T08:00:00Z'),
+      {...review(10,'reviewer','PENDING',head,'2026-12-24T08:03:00Z'),submitted_at:null},
+    ];
+    expect(hasIndependentLatestApproval(reviews,'author',head)).toBe(true);
+  });
+
+  it('accepts another independent reviewer when one reviewer’s approval is stale or superseded', () => {
+    const reviews=[
+      review(11,'reviewer-a','APPROVED',otherHead),
+      review(12,'reviewer-b','APPROVED',head,'2026-12-24T08:02:00Z'),
+    ];
+    expect(hasIndependentLatestApproval(reviews,'author',head)).toBe(true);
+  });
+
+  it('fails closed for malformed inputs and missing reviewer identities', () => {
+    expect(hasIndependentLatestApproval(null as unknown as PullRequestReview[],'author',head)).toBe(false);
+    expect(hasIndependentLatestApproval([review(13,'','APPROVED',head)],'author',head)).toBe(false);
+    expect(hasIndependentLatestApproval([review(14,'reviewer','APPROVED','not-a-git-sha')],'author',head)).toBe(false);
+  });
 });
