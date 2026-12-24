@@ -114,27 +114,33 @@ function instrumentSourceRegistryReadBarrier(db:D1Database,requiredReads=2):D1Da
   let readCount=0;
   let release!:()=>void;
   const barrier=new Promise<void>(resolve=>{release=resolve;});
+  const wrapStatement=(statement:D1PreparedStatement):D1PreparedStatement=>new Proxy(statement,{
+    get(inner,method) {
+      if(method==='bind') {
+        return (...parameters:unknown[]) => wrapStatement(
+          Reflect.apply(inner.bind,inner,parameters) as D1PreparedStatement,
+        );
+      }
+      if(method==='first') {
+        return async (...parameters:unknown[]) => {
+          const snapshot=await Reflect.apply(inner.first,inner,parameters) as unknown;
+          readCount++;
+          if(readCount>=requiredReads) release();
+          await barrier;
+          return snapshot;
+        };
+      }
+      const value=Reflect.get(inner,method,inner);
+      return typeof value==='function'?value.bind(inner):value;
+    },
+  });
   return new Proxy(db,{
     get(target,property) {
       if(property==='prepare') {
         return (...args:unknown[]) => {
           const statement=Reflect.apply(target.prepare,target,args) as D1PreparedStatement;
           if(typeof args[0]!=='string'||args[0].trim()!=='SELECT * FROM source_registry WHERE id=?') return statement;
-          return new Proxy(statement,{
-            get(inner,method) {
-              if(method==='first') {
-                return async (...parameters:unknown[]) => {
-                  const snapshot=await Reflect.apply(inner.first,inner,parameters) as unknown;
-                  readCount++;
-                  if(readCount>=requiredReads) release();
-                  await barrier;
-                  return snapshot;
-                };
-              }
-              const value=Reflect.get(inner,method,inner);
-              return typeof value==='function'?value.bind(inner):value;
-            },
-          }) as D1PreparedStatement;
+          return wrapStatement(statement);
         };
       }
       const value=Reflect.get(target,property,target);
