@@ -2718,21 +2718,49 @@ describe('Worker HTTP Access and sale routes', () => {
 
   it('enforces the actual 1-per-minute and 10-per-day ceiling for the exact SCOUT provider', async () => {
     const db=testDatabase;
-    await db.prepare(
-      "INSERT INTO source_registry(id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES(?,?,?,?,?,?,'under_review',0,1,10)",
-    ).bind(
-      'scout-quota-http', 'SCOUT Overpass', 'https://overpass.private.coffee/api/interpreter',
-      'open_dataset', 'https://overpass.private.coffee/', 'documented_api',
-    ).run();
+    const ownerToken=await accessToken('owner-http@test.invalid');
+    const overMinuteCreate=await apiRequest('/compliance/sources',{
+      method:'POST',token:ownerToken,
+      body:{
+        name:'SCOUT Overpass over-minute',base_url:'https://overpass.private.coffee/api/interpreter',
+        source_type:'open_dataset',terms_url:'https://overpass.private.coffee/',
+        access_method:'documented_api',rate_limit_per_minute:2,daily_limit:10,
+      },
+    });
+    expect(overMinuteCreate.status).toBe(400);
+    expect(await overMinuteCreate.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
 
-    const overMinute=await apiRequest('/compliance/sources/scout-quota-http',{
+    const overDailyCreate=await apiRequest('/compliance/sources',{
+      method:'POST',token:ownerToken,
+      body:{
+        name:'SCOUT Overpass over-daily',base_url:'https://overpass.private.coffee/api/interpreter',
+        source_type:'open_dataset',terms_url:'https://overpass.private.coffee/',
+        access_method:'documented_api',rate_limit_per_minute:1,daily_limit:11,
+      },
+    });
+    expect(overDailyCreate.status).toBe(400);
+    expect(await overDailyCreate.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
+
+    const createdScoutSource=await apiRequest('/compliance/sources',{
+      method:'POST',token:ownerToken,
+      body:{
+        name:'SCOUT Overpass quota test',base_url:'https://overpass.private.coffee/api/interpreter',
+        source_type:'open_dataset',terms_url:'https://overpass.private.coffee/',
+        access_method:'documented_api',rate_limit_per_minute:1,daily_limit:10,
+      },
+    });
+    expect(createdScoutSource.status).toBe(201);
+    const scoutSource=await createdScoutSource.json() as {id:string};
+    const sourceId=scoutSource.id;
+
+    const overMinute=await apiRequest('/compliance/sources/'+sourceId,{
       method:'PATCH',token:await accessToken('owner-http@test.invalid'),
       body:{rate_limit_per_minute:2,daily_limit:10},
     });
     expect(overMinute.status).toBe(400);
     expect(await overMinute.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
 
-    const overDaily=await apiRequest('/compliance/sources/scout-quota-http',{
+    const overDaily=await apiRequest('/compliance/sources/'+sourceId,{
       method:'PATCH',token:await accessToken('owner-http@test.invalid'),
       body:{rate_limit_per_minute:1,daily_limit:11},
     });
@@ -2750,7 +2778,7 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     const saved=await db.prepare(
       'SELECT rate_limit_per_minute,daily_limit,adapter_enabled FROM source_registry WHERE id=?',
-    ).bind('scout-quota-http').first();
+    ).bind(sourceId).first();
     expect(saved).toEqual({rate_limit_per_minute:1,daily_limit:8,adapter_enabled:0});
   });
 
