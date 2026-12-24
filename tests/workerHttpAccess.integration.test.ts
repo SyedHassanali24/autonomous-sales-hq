@@ -2603,6 +2603,26 @@ describe('Worker HTTP Access and sale routes', () => {
       success:true,status:'approved',automation_allowed:true,rate_limit_per_minute:8,daily_limit:80,adapter_enabled:false,
     });
 
+    // Competing Owner edits must not silently overwrite one another when both
+    // requests read the same one-second updated_at timestamp.
+    const competingQuotaEdits=await Promise.all([
+      apiRequest('/compliance/sources/'+apiSource.id,{
+        method:'PATCH',token:await accessToken('owner-http@test.invalid'),
+        body:{rate_limit_per_minute:9,daily_limit:81},
+      }),
+      apiRequest('/compliance/sources/'+apiSource.id,{
+        method:'PATCH',token:await accessToken('owner-http@test.invalid'),
+        body:{rate_limit_per_minute:10,daily_limit:82},
+      }),
+    ]);
+    expect(competingQuotaEdits.map(response=>response.status).sort()).toEqual([200,409]);
+    const quotaAfterRace=await db.prepare(
+      'SELECT rate_limit_per_minute,daily_limit FROM source_registry WHERE id=?',
+    ).bind(apiSource.id).first<{rate_limit_per_minute:number;daily_limit:number}>();
+    expect([[9,81],[10,82]]).toContainEqual([
+      quotaAfterRace?.rate_limit_per_minute,quotaAfterRace?.daily_limit,
+    ]);
+
     // A zero daily cap is a supported hard stop and must turn off any attached adapter.
     await db.prepare("UPDATE source_registry SET adapter_id='osm_overpass_private_coffee_v1',adapter_enabled=1 WHERE id=?")
       .bind(apiSource.id).run();
@@ -2619,7 +2639,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(quotaRow).toEqual({rate_limit_per_minute:8,daily_limit:0,adapter_enabled:0});
     const quotaAudits=await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_registry_quota_updated' AND entity_id=?")
       .bind(apiSource.id).first<{count:number}>();
-    expect(quotaAudits?.count).toBe(2);
+    expect(quotaAudits?.count).toBe(3);
     const manualRow = await db.prepare('SELECT status,access_method,terms_url,automation_allowed FROM source_registry WHERE id=?')
       .bind(manual.id).first<{status:string;access_method:string;terms_url:string|null;automation_allowed:number}>();
     const apiRow = await db.prepare('SELECT status,access_method,terms_url,automation_allowed,rate_limit_per_minute,daily_limit,adapter_enabled FROM source_registry WHERE id=?')
