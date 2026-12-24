@@ -4699,8 +4699,10 @@ describe('Worker HTTP Access and sale routes', () => {
     ]);
 
     let providerRequests=0;
-    network.use(http.post('https://overpass.private.coffee/api/interpreter',()=>{
+    const providerMethods:string[]=[];
+    network.use(http.all('https://overpass.private.coffee/api/interpreter',({request})=>{
       providerRequests++;
+      providerMethods.push(request.method);
       return HttpResponse.json({elements:[{
         type:'scout_candidate',id:991,tags:{
           osm_type:'node',latitude:'24.86',longitude:'67.01',
@@ -4729,7 +4731,7 @@ describe('Worker HTTP Access and sale routes', () => {
     const secondBody=await second.clone().json();
     expect(
       [first.status,second.status].sort((a,b)=>a-b),
-      'Concurrent SCOUT responses: '+JSON.stringify({first:firstBody,second:secondBody,providerRequests}),
+      'Concurrent SCOUT responses: '+JSON.stringify({first:firstBody,second:secondBody,providerRequests,providerMethods}),
     ).toEqual([201,429]);
     const winner=first.status===201?first:second;
     const loser=first.status===429?first:second;
@@ -4782,7 +4784,7 @@ describe('Worker HTTP Access and sale routes', () => {
     ]);
 
     let providerRequests=0;
-    network.use(http.post('https://overpass.private.coffee/api/interpreter',()=>{
+    network.use(http.all('https://overpass.private.coffee/api/interpreter',()=>{
       providerRequests++;
       return HttpResponse.json({elements:[]});
     }));
