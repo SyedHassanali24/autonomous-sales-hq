@@ -92,7 +92,7 @@ export function isScoutOverpassRegistryUrl(value: unknown): boolean {
   if (!normalized) return false;
   try {
     const url = new URL(normalized);
-    url.pathname = url.pathname.replace(/\\/+$/,'');
+    url.pathname = url.pathname.replace(/\/+$/,'');
     url.search = '';
     url.hash = '';
     return url.toString() === SCOUT_OVERPASS_ENDPOINT;
