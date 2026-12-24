@@ -4725,7 +4725,12 @@ describe('Worker HTTP Access and sale routes', () => {
         method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
       }),
     ]);
-    expect([first.status,second.status].sort((a,b)=>a-b)).toEqual([201,429]);
+    const firstBody=await first.clone().json();
+    const secondBody=await second.clone().json();
+    expect(
+      [first.status,second.status].sort((a,b)=>a-b),
+      'Concurrent SCOUT responses: '+JSON.stringify({first:firstBody,second:secondBody,providerRequests}),
+    ).toEqual([201,429]);
     const winner=first.status===201?first:second;
     const loser=first.status===429?first:second;
     expect(await winner.json()).toMatchObject({status:'succeeded',candidate_count:1,rejected_count:0});
