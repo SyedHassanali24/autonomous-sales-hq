@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+const saleIntegration = readFileSync(new URL('./d1SaleTransactions.integration.test.ts', import.meta.url), 'utf8');
 
 function routeBlock(start: string, end: string): string {
   const startAt = worker.indexOf(start);
@@ -32,6 +33,13 @@ describe('owner-attested sale recording', () => {
     expect(acceptanceRoute).toContain("'unverified',CURRENT_TIMESTAMP");
     expect(acceptanceRoute).toContain("p.total_minor=? AND p.currency=?");
     expect(acceptanceRoute).toContain(".bind(id,body.customer_acceptance_ref.trim(),proposal.id,businessId,proposal.total_minor,proposal.currency)");
+  });
+
+  it('keeps the D1 acceptance fixture aligned with the Worker one-deal-per-proposal predicate', () => {
+    expect(acceptanceRoute).toContain('NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id)');
+    expect(acceptanceRoute).not.toContain("d.status IN ('pending_payment','won')");
+    expect(saleIntegration).toContain('AND NOT EXISTS (SELECT 1 FROM deals d WHERE d.proposal_id=p.id)');
+    expect(saleIntegration).not.toContain("d.status IN ('pending_payment','won')");
   });
 
   it('makes deal creation and acceptance audit evidence one conditional D1 batch', () => {
