@@ -204,5 +204,17 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
       new Response(invalidUtf8,{status:200,headers:{'content-type':'application/json'}})
     ))).rejects.toThrow('SCOUT_PROVIDER_JSON_INVALID');
+
+    await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null,{status:200,headers:{'content-type':'application/json'}})
+    ))).rejects.toThrow('SCOUT_PROVIDER_BODY_MISSING');
+
+    const failedStream=new ReadableStream<Uint8Array>({
+      start(controller) { controller.error(new Error('upstream connection reset')); },
+    });
+    await expect(fetchScoutOverpassCandidates(vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(failedStream,{status:200,headers:{'content-type':'application/json'}})
+    ))).rejects.toThrow('SCOUT_PROVIDER_READ_FAILED');
+
   });
 });
