@@ -179,3 +179,31 @@ describe('source registry audit atomicity', () => {
     expect(reviewRoute).toContain("error:'SOURCE_REVIEW_CONFLICT'");
   });
 });
+
+
+describe('SCOUT quota policy for canonical and legacy source URLs', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
+
+  it('uses shared endpoint normalization for source creation and legacy quota edits', () => {
+    const createStart = worker.indexOf("api.post('/compliance/sources'");
+    const reviewStart = worker.indexOf("api.patch('/compliance/sources/:id'", createStart);
+    const createRoute = worker.slice(createStart, reviewStart);
+    const reviewEnd = worker.indexOf("api.patch('/compliance/sources/:id/scout-adapter'", reviewStart);
+    const reviewRoute = worker.slice(reviewStart, reviewEnd);
+
+    expect(createRoute).toContain('isScoutOverpassRegistryUrl(baseUrl.toString())');
+    expect(reviewRoute).toContain('isScoutOverpassRegistryUrl(baseUrl)');
+  });
+
+  it('uses shared endpoint normalization for UI quota caps while retaining exact adapter enablement', () => {
+    const saveStart = app.indexOf('async function saveRegistryQuotas(');
+    const saveEnd = app.indexOf('async function toggleScoutAdapter(', saveStart);
+    const saveRoute = app.slice(saveStart, saveEnd);
+
+    expect(saveRoute).toContain('isScoutOverpassRegistryUrl(source.base_url)');
+    expect(app).toContain("isScoutOverpassRegistryUrl(source.base_url)?1:60");
+    expect(app).toContain("isScoutOverpassRegistryUrl(source.base_url)?10:1000");
+    expect(app).toContain("source.base_url==='https://overpass.private.coffee/api/interpreter'&&source.terms_url==='https://overpass.private.coffee/'");
+  });
+});
