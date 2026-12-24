@@ -84,6 +84,20 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     }
   });
 
+  it('accepts the exact documented quota boundaries and rejects non-integer or non-finite quotas',()=>{
+    expect(isScoutOverpassSource(makeSource({rate_limit_per_minute:1,daily_limit:1}))).toBe(true);
+    expect(isScoutOverpassSource(makeSource({rate_limit_per_minute:60,daily_limit:1000}))).toBe(true);
+
+    for(const override of [
+      {rate_limit_per_minute:1.5},{rate_limit_per_minute:Number.NaN},
+      {rate_limit_per_minute:Number.POSITIVE_INFINITY},{rate_limit_per_minute:Number.NEGATIVE_INFINITY},
+      {daily_limit:1.5},{daily_limit:Number.NaN},
+      {daily_limit:Number.POSITIVE_INFINITY},{daily_limit:Number.NEGATIVE_INFINITY},
+    ] as Partial<ScoutOverpassSource>[]) {
+      expect(isScoutOverpassSource(makeSource(override))).toBe(false);
+    }
+  });
+
   it('parses only JSON allowlisted business fields and excludes phone/email/contact metadata',()=>{
     const parsed=parseScoutOverpassJsonResponse(fixture);
     expect(parsed).toMatchObject({rejected_count:1});
