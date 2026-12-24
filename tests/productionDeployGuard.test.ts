@@ -84,7 +84,7 @@ describe('production deployment workflow safety', () => {
     expect(finalGate).toContain('.base.repo.full_name == $repository');
     expect(finalGate).toContain('.head.repo.full_name == $repository');
     expect(finalGate).toContain('/pulls/$RELEASE_PR_NUMBER/reviews?per_page=100&page=$page');
-    expect(finalGate).toContain('pr_head_sha="$(jq -er \' .head.sha\' <<< "$pr_json")"'.replace(" .head", ".head"));
+    expect(finalGate).toContain(`pr_head_sha="$(jq -er '.head.sha' <<< "$pr_json")"`);
     expect(finalGate).toContain('node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$pr_head_sha"');
     expect(finalGate).toContain('The latest independent human approval is no longer valid');
     expect(finalGate).toContain('/git/ref/heads/main');
