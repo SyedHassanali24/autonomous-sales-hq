@@ -1921,12 +1921,18 @@ api.patch('/compliance/sources/:id', async (c) => {
   }
 
   const action=reviewChanged?'source_registry_reviewed':'source_registry_quota_updated';
+  // CURRENT_TIMESTAMP has one-second precision in SQLite. Compare the full mutable
+  // snapshot as well as updated_at so two same-second Owner edits cannot overwrite each other.
   const reviewWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "UPDATE source_registry SET status=?,automation_allowed=?,rate_limit_per_minute=?,daily_limit=?,adapter_enabled=CASE WHEN ?='approved' AND ?=1 AND ?>0 THEN adapter_enabled ELSE 0 END,approved_by_member_id=CASE WHEN ?=1 THEN ? ELSE approved_by_member_id END,reviewed_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE reviewed_at END,review_notes=CASE WHEN ?=1 THEN ? ELSE review_notes END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?",
+      "UPDATE source_registry SET status=?,automation_allowed=?,rate_limit_per_minute=?,daily_limit=?,adapter_enabled=CASE WHEN ?='approved' AND ?=1 AND ?>0 THEN adapter_enabled ELSE 0 END,approved_by_member_id=CASE WHEN ?=1 THEN ? ELSE approved_by_member_id END,reviewed_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE reviewed_at END,review_notes=CASE WHEN ?=1 THEN ? ELSE review_notes END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ? AND status IS ? AND automation_allowed IS ? AND rate_limit_per_minute IS ? AND daily_limit IS ? AND adapter_id IS ? AND adapter_enabled IS ? AND approved_by_member_id IS ? AND reviewed_at IS ? AND review_notes IS ?",
     ).bind(
       status,automationAllowed?1:0,rateLimit,dailyLimit,status,automationAllowed?1:0,dailyLimit,
-      reviewChanged?1:0,actor.id,reviewChanged?1:0,reviewChanged?1:0,notes,id,current.updated_at??null,
+      reviewChanged?1:0,actor.id,reviewChanged?1:0,reviewChanged?1:0,notes,
+      id,current.updated_at??null,current.status??null,current.automation_allowed??null,
+      current.rate_limit_per_minute??null,current.daily_limit??null,current.adapter_id??null,
+      current.adapter_enabled??null,current.approved_by_member_id??null,current.reviewed_at??null,
+      current.review_notes??null,
     ),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
