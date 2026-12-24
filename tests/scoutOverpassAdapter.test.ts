@@ -116,6 +116,30 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     expect(parsed.candidates[2].website_url).toBeNull();
   });
 
+  it('accepts the four inclusive Karachi metro bounds and rejects coordinates just outside every edge',()=>{
+    const parsed=parseScoutOverpassJsonResponse({elements:[
+      element(201,{osm_type:'node',latitude:'24.759555817',longitude:'66.652885437',name:'Southwest Boundary Cafe',amenity:'cafe'}),
+      element(202,{osm_type:'node',latitude:'24.759555817',longitude:'67.5849169905',name:'Southeast Boundary Cafe',amenity:'cafe'}),
+      element(203,{osm_type:'node',latitude:'25.6510581344',longitude:'66.652885437',name:'Northwest Boundary Cafe',amenity:'cafe'}),
+      element(204,{osm_type:'node',latitude:'25.6510581344',longitude:'67.5849169905',name:'Northeast Boundary Cafe',amenity:'cafe'}),
+      element(205,{osm_type:'node',latitude:'24.759554817',longitude:'67.01',name:'South Outside Cafe',amenity:'cafe'}),
+      element(206,{osm_type:'node',latitude:'25.6510591344',longitude:'67.01',name:'North Outside Cafe',amenity:'cafe'}),
+      element(207,{osm_type:'node',latitude:'25.0',longitude:'66.652884437',name:'West Outside Cafe',amenity:'cafe'}),
+      element(208,{osm_type:'node',latitude:'25.0',longitude:'67.5849179905',name:'East Outside Cafe',amenity:'cafe'}),
+    ]});
+
+    expect(parsed.candidates.map(candidate=>candidate.provider_id)).toEqual([
+      'node/201','node/202','node/203','node/204',
+    ]);
+    expect(parsed.rejected_count).toBe(4);
+    expect(parsed.candidates.map(candidate=>[candidate.latitude,candidate.longitude])).toEqual([
+      [24.759555817,66.652885437],
+      [24.759555817,67.5849169905],
+      [25.6510581344,66.652885437],
+      [25.6510581344,67.5849169905],
+    ]);
+  });
+
   it('keeps embedded tabs and newlines inside JSON string values without creating extra records',()=>{
     const parsed=parseScoutOverpassJsonResponse({elements:[element(808,{
       osm_type:'node',latitude:'24.86',longitude:'67.01',name:'Cafe\tNorth\nWing',amenity:'cafe',
