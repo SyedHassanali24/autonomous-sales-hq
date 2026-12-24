@@ -23,6 +23,8 @@ A read-only Cloudflare account inspection on 24 December 2026 found the Preview 
 
 Before browser QA, inspect the Preview app's policy in Cloudflare and confirm its exact email value matches the intended Owner login identity. Do not assume the policy name proves the configured email is correct. Do not copy that email into public notes or screenshots. Also verify that the app's allowed identity provider is the intended one.
 
+A further read-only reconciliation on 24 December 2026 compared the exact-email selector against the active Owner record in the dedicated Preview D1 database: exactly one active Owner exists and the selector matches that Owner. The Preview application allows exactly one identity provider, which resolves to **Email One-Time PIN**. The Access policy has one Allow rule, no Everyone selector, and empty Exclude/Require lists. No email address is reproduced here. This is a point-in-time configuration check; repeat the comparison and browser login test if either the Owner member or Access policy changes.
+
 **Policy-maintenance note:** the live policy currently reports `reusable=false`, which Cloudflare documents as an older app-scoped (legacy) policy. It is not itself an access bypass. Do not convert it, replace it, or alter its selector as part of this QA; that requires separate explicit approval and a planned policy transition. See Cloudflare's current [Policy Management](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/policy-management/) documentation. The Production Access application also has a separate app-scoped legacy policy and must remain untouched.
 
 ## 3. Owner sign-in and read-only checks
