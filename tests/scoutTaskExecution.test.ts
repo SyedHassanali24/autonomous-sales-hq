@@ -71,7 +71,8 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
     const route=worker.slice(routeStart,routeEnd);
     expect(route).toContain('SCOUT_QUOTA_RESERVATION_SQL');
     expect(quota).toContain('INSERT INTO scout_source_daily_usage');
-    expect(quota).toContain('request_count<?');
+    expect(quota).toContain('WHERE EXISTS (SELECT 1 FROM source_registry WHERE id=? AND daily_limit BETWEEN 1 AND 10)');
+    expect(quota).toContain('request_count<(SELECT daily_limit FROM source_registry');
     expect(quota).toContain('last_requested_at<=?');
     expect(route).toContain("Math.min(10,sourceRow.daily_limit)");
     expect(route).toContain('SCOUT_MINUTE_QUOTA_EXHAUSTED');
