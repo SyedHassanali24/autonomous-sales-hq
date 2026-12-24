@@ -5451,11 +5451,17 @@ describe('Worker HTTP Access and sale routes', () => {
     ).first<{
       businesses:number;sources:number;lead_events:number;import_audits:number;
     }>();
-    const failedImport=await directApiRequest('/agents/scout/candidates/candidate-review/import',{
+    // Abort the third statement in the real D1 batch (after the business
+    // insert and candidate link). D1 must roll the entire batch back.
+    await testDatabase.prepare(
+      "CREATE TRIGGER fail_scout_candidate_import_source BEFORE INSERT ON sources WHEN NEW.source_name='Owner-reviewed independent business source' BEGIN SELECT RAISE(ABORT,'injected SCOUT source write failure'); END",
+    ).run();
+    const failedImport=await apiRequest('/agents/scout/candidates/candidate-review/import',{
       method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
-    },db=>instrumentD1Batch(db,{failOnBatch:1}));
+    });
     expect(failedImport.status).toBe(500);
     expect(await failedImport.json()).toMatchObject({error:'SCOUT_CANDIDATE_IMPORT_WRITE_FAILED'});
+    await testDatabase.prepare('DROP TRIGGER fail_scout_candidate_import_source').run();
     const afterFailedImport=await testDatabase.prepare(
       "SELECT (SELECT COUNT(*) FROM businesses) AS businesses,"+
       "(SELECT COUNT(*) FROM sources) AS sources,"+
