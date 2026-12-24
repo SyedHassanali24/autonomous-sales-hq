@@ -1168,11 +1168,21 @@ export default function App() {
   }
 
   async function saveRegistrySource(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setLoading(true); setError(''); setSuccess('');
+    event.preventDefault();
+    const isScoutOverpass=registryForm.base_url.trim().replace(/\\/+$/,'')==='https://overpass.private.coffee/api/interpreter';
+    const rate=Number(registryForm.rate_limit_per_minute);
+    const daily=Number(registryForm.daily_limit);
+    if(!Number.isInteger(rate)||rate<1||rate>(isScoutOverpass?1:60)||
+       !Number.isInteger(daily)||daily<0||daily>(isScoutOverpass?10:1000)) {
+      setError(isScoutOverpass
+        ? 'SCOUT source registration is limited to 1 request per minute and 10 per day.'
+        : 'Rate limit must be 1–60 per minute and daily quota must be 0–1000.');
+      return;
+    }
+    setLoading(true); setError(''); setSuccess('');
     try {
       await api('/compliance/sources',{method:'POST',body:JSON.stringify({
-        ...registryForm,rate_limit_per_minute:Number(registryForm.rate_limit_per_minute),
-        daily_limit:Number(registryForm.daily_limit),
+        ...registryForm,rate_limit_per_minute:rate,daily_limit:daily,
       })});
       setRegistryForm({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
       setSuccess('Source added for owner review. Automation remains disabled.');
@@ -1602,11 +1612,11 @@ export default function App() {
           </article>)}</div>}
           {myRole==='owner'&&<form className="registry-form" onSubmit={saveRegistrySource}>
             <div className="detail-section-heading"><h3>Register a source</h3><span>Owner only</span></div>
-            <div className="form-row"><label>Source name<input required value={registryForm.name} onChange={e=>setRegistryForm({...registryForm,name:e.target.value})} placeholder="Official website / directory"/></label><label>Base URL<input type="url" required value={registryForm.base_url} onChange={e=>setRegistryForm({...registryForm,base_url:e.target.value})} placeholder="https://example.org"/></label></div>
+            <div className="form-row"><label>Source name<input required value={registryForm.name} onChange={e=>setRegistryForm({...registryForm,name:e.target.value})} placeholder="Official website / directory"/></label><label>Base URL<input type="url" required value={registryForm.base_url} onChange={e=>setRegistryForm(current=>{const value=e.target.value;const scout=value.trim().replace(/\\/+$/,'')==='https://overpass.private.coffee/api/interpreter';return {...current,base_url:value,...(scout?{rate_limit_per_minute:'1',daily_limit:'10'}:{})};})} placeholder="https://example.org"/></label></div>
             <div className="form-row"><label>Source type<select value={registryForm.source_type} onChange={e=>setRegistryForm({...registryForm,source_type:e.target.value})}><option value="official_website">Official website</option><option value="directory">Business directory</option><option value="open_dataset">Open dataset</option><option value="referral">Referral source</option><option value="manual_import">Manual import</option><option value="search_api">Search API</option></select></label><label>Access method<select value={registryForm.access_method} onChange={e=>setRegistryForm({...registryForm,access_method:e.target.value})}><option value="manual_research">Manual research</option><option value="documented_api">Documented API</option><option value="owner_provided">Owner provided</option><option value="manual_import">Manual import</option></select></label></div>
             <label>Terms / usage policy URL (required for documented API)<input type="url" value={registryForm.terms_url} onChange={e=>setRegistryForm({...registryForm,terms_url:e.target.value})} placeholder="https://example.org/terms"/></label>
-            <div className="form-row"><label>Rate limit per minute<input type="number" min="1" max="60" value={registryForm.rate_limit_per_minute} onChange={e=>setRegistryForm({...registryForm,rate_limit_per_minute:e.target.value})}/></label><label>Daily item limit<input type="number" min="0" max="1000" value={registryForm.daily_limit} onChange={e=>setRegistryForm({...registryForm,daily_limit:e.target.value})}/></label></div>
-            <p className="form-hint">Registration does not approve a source. It starts under review with automation disabled. Approving automation requires a documented API and an HTTPS terms URL.</p>
+            <div className="form-row"><label>{registryForm.base_url.trim().replace(/\\/+$/,'')==='https://overpass.private.coffee/api/interpreter'?'Rate limit (SCOUT max 1/min)':'Rate limit per minute'}<input type="number" min="1" max={registryForm.base_url.trim().replace(/\\/+$/,'')==='https://overpass.private.coffee/api/interpreter'?1:60} value={registryForm.rate_limit_per_minute} onChange={e=>setRegistryForm({...registryForm,rate_limit_per_minute:e.target.value})}/></label><label>{registryForm.base_url.trim().replace(/\\/+$/,'')==='https://overpass.private.coffee/api/interpreter'?'Daily quota (SCOUT max 10)':'Daily item limit'}<input type="number" min="0" max={registryForm.base_url.trim().replace(/\\/+$/,'')==='https://overpass.private.coffee/api/interpreter'?10:1000} value={registryForm.daily_limit} onChange={e=>setRegistryForm({...registryForm,daily_limit:e.target.value})}/></label></div>
+            <p className="form-hint">Registration does not approve a source. It starts under review with automation disabled. Approving automation requires a documented API and an HTTPS terms URL.{registryForm.base_url.trim().replace(/\\/+$/,'')==='https://overpass.private.coffee/api/interpreter'?' SCOUT safety cap: 1 request/minute and 10/day.':''}</p>
             <button className="primary-button" disabled={loading}><Plus size={15}/> Register source for review</button>
           </form>}
           <article className="privacy-review-panel">
