@@ -9,13 +9,19 @@ export const SCOUT_OVERPASS_MAX_RESPONSE_BYTES = 1_000_000;
 
 // A deliberately broad, fixed Karachi metro window. It is a search window,
 // not a legal or municipal boundary and every returned record remains unverified.
-const KARACHI_BBOX = '24.759555817,66.652885437,25.6510581344,67.5849169905';
 const KARACHI_BOUNDS = {
   south:24.759555817,
   west:66.652885437,
   north:25.6510581344,
   east:67.5849169905,
 } as const;
+// Derive the provider query window from the parser's bounds so the two cannot drift.
+const KARACHI_BBOX = [
+  KARACHI_BOUNDS.south,
+  KARACHI_BOUNDS.west,
+  KARACHI_BOUNDS.north,
+  KARACHI_BOUNDS.east,
+].join(',');
 
 export type ScoutOverpassSource = {
   id: string;
