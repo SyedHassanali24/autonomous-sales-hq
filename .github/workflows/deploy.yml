@@ -593,9 +593,53 @@ jobs:
           echo "Fresh independent approval, merged PR and exact current main commit verified; proceeding with the Production upload."
 
       - name: Deploy Worker
-        run: npx cf deploy --prebuilt
+        run: |
+          set -euo pipefail
+          RELEASE_VERSION_TAG="sha-${SOURCE_COMMIT}"
+          RELEASE_VERSION_MESSAGE="Production release PR #${RELEASE_PR_NUMBER} source ${SOURCE_COMMIT}"
+          npx cf deploy --prebuilt --tag "$RELEASE_VERSION_TAG" --message "$RELEASE_VERSION_MESSAGE"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
+      - name: Verify active Production version provenance and traffic through Cloudflare API
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: eb104cb2498331e8ace489bbf746dc15
+          WORKER_NAME: autonomous-sales-hq
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
+        run: |
+          set -euo pipefail
+          expected_tag="sha-$SOURCE_COMMIT"
+          expected_message="Production release PR #$RELEASE_PR_NUMBER source $SOURCE_COMMIT"
+          deployments_response="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/$WORKER_NAME/deployments?per_page=1")"
+          jq -e '
+            .success == true and
+            (.result.deployments | length == 1) and
+            (.result.deployments[0].versions | length == 1) and
+            .result.deployments[0].versions[0].percentage == 100 and
+            (.result.deployments[0].versions[0].version_id | type == "string" and length > 0)
+          ' <<< "$deployments_response" > /dev/null
+          version_id="$(jq -er '.result.deployments[0].versions[0].version_id' <<< "$deployments_response")"
+
+          version_response="$(curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/workers/$WORKER_NAME/versions/$version_id")"
+          jq -e \
+            --arg version_id "$version_id" \
+            --arg tag "$expected_tag" \
+            --arg message "$expected_message" '
+              .success == true and
+              .result.id == $version_id and
+              .result.annotations["workers/tag"] == $tag and
+              .result.annotations["workers/message"] == $message
+            ' <<< "$version_response" > /dev/null
+          echo "Cloudflare confirms active Production traffic is 100% on the exact approved source commit version."
       - name: Verify deployed Production settings and rate-limit bindings through Cloudflare API
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
