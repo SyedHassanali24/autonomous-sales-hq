@@ -19,6 +19,7 @@ import { buildScoutSourceReadiness, type ScoutSourceRecord } from '../shared/sco
 import {
   fetchScoutOverpassCandidates,
   isScoutOverpassSource,
+  isScoutOverpassRegistryUrl,
   SCOUT_OSM_ATTRIBUTION_URL,
   SCOUT_OVERPASS_ADAPTER_ID,
   SCOUT_OVERPASS_ENDPOINT,
@@ -1865,7 +1866,7 @@ api.post('/compliance/sources', async (c) => {
   if(body.access_method==='documented_api' && !termsUrl) return c.json({error:'DOCUMENTED_API_REQUIRES_TERMS_URL'},400);
   const rate=Number.isInteger(body.rate_limit_per_minute) ? Number(body.rate_limit_per_minute) : 1;
   const daily=Number.isInteger(body.daily_limit) ? Number(body.daily_limit) : 20;
-  const scoutOverpassQuota=baseUrl.toString()===SCOUT_OVERPASS_ENDPOINT;
+  const scoutOverpassQuota=isScoutOverpassRegistryUrl(baseUrl.toString());
   const maximumRateLimit=scoutOverpassQuota?1:60;
   const maximumDailyLimit=scoutOverpassQuota?10:1000;
   if(rate<1 || rate>maximumRateLimit || daily<0 || daily>maximumDailyLimit) {
@@ -1908,7 +1909,7 @@ api.patch('/compliance/sources/:id', async (c) => {
   const rateLimit=body.rate_limit_per_minute===undefined?Number(current.rate_limit_per_minute):Number(body.rate_limit_per_minute);
   const dailyLimit=body.daily_limit===undefined?Number(current.daily_limit):Number(body.daily_limit);
   const baseUrl=typeof current.base_url==='string'?current.base_url:null;
-  const scoutOverpassQuota=baseUrl===SCOUT_OVERPASS_ENDPOINT;
+  const scoutOverpassQuota=isScoutOverpassRegistryUrl(baseUrl);
   const maximumRateLimit=scoutOverpassQuota?1:60;
   const maximumDailyLimit=scoutOverpassQuota?10:1000;
   if(!Number.isInteger(rateLimit)||rateLimit<1||rateLimit>maximumRateLimit||
