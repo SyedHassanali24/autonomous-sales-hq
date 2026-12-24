@@ -1201,14 +1201,20 @@ export default function App() {
   }
 
   async function saveRegistryQuotas(source:RegistrySource) {
+    const isScoutOverpass=source.base_url==='https://overpass.private.coffee/api/interpreter';
+    const maximumRateLimit=isScoutOverpass?1:60;
+    const maximumDailyLimit=isScoutOverpass?10:1000;
     const draft=registryQuotaDrafts[source.id]||{
       rate_limit_per_minute:String(source.rate_limit_per_minute),
       daily_limit:String(source.daily_limit),
     };
     const rate=Number(draft.rate_limit_per_minute);
     const daily=Number(draft.daily_limit);
-    if(!Number.isInteger(rate)||rate<1||rate>60||!Number.isInteger(daily)||daily<0||daily>1000) {
-      setError('Rate limit must be 1–60 per minute and daily quota must be 0–1000.'); return;
+    if(!Number.isInteger(rate)||rate<1||rate>maximumRateLimit||
+       !Number.isInteger(daily)||daily<0||daily>maximumDailyLimit) {
+      setError(isScoutOverpass
+        ? 'SCOUT is hard-capped at 1 request per minute and 10 per day.'
+        : 'Rate limit must be 1–60 per minute and daily quota must be 0–1000.'); return;
     }
     setLoading(true); setError(''); setSuccess('');
     try {
@@ -1576,9 +1582,10 @@ export default function App() {
             <div className="registry-main"><div><b>{source.name}</b>{source.base_url&&<a href={source.base_url} target="_blank" rel="noreferrer">{source.base_url}</a>}<span>{source.source_type.replaceAll('_',' ')} · {source.access_method.replaceAll('_',' ')}</span>{source.terms_url&&<a href={source.terms_url} target="_blank" rel="noreferrer">Terms of use</a>}{source.url_validation_error&&<span className="muted">This legacy source has an unsafe URL and cannot be approved. Block it, then register a replacement with clean HTTPS URLs.</span>}</div><span className={'status-chip '+source.status}>{source.status.replaceAll('_',' ')}</span></div>
             <div className="registry-meta"><span>Rate limit: {source.rate_limit_per_minute}/min</span><span>Daily quota: {source.daily_limit}</span><span>Automation: {source.automation_allowed?'enabled':'off'}</span></div>
             {myRole==='owner'&&<div className="form-row registry-quota-editor">
-              <label>Requests per minute<input type="number" min="1" max="60" value={registryQuotaDrafts[source.id]?.rate_limit_per_minute??String(source.rate_limit_per_minute)} onChange={e=>setRegistryQuotaDrafts(current=>({...current,[source.id]:{rate_limit_per_minute:e.target.value,daily_limit:current[source.id]?.daily_limit??String(source.daily_limit)}}))}/></label>
-              <label>Daily request cap<input type="number" min="0" max="1000" value={registryQuotaDrafts[source.id]?.daily_limit??String(source.daily_limit)} onChange={e=>setRegistryQuotaDrafts(current=>({...current,[source.id]:{rate_limit_per_minute:current[source.id]?.rate_limit_per_minute??String(source.rate_limit_per_minute),daily_limit:e.target.value}}))}/></label>
+              <label>{source.base_url==='https://overpass.private.coffee/api/interpreter'?'Requests per minute (SCOUT max 1)':'Requests per minute'}<input type="number" min="1" max={source.base_url==='https://overpass.private.coffee/api/interpreter'?1:60} value={registryQuotaDrafts[source.id]?.rate_limit_per_minute??String(source.rate_limit_per_minute)} onChange={e=>setRegistryQuotaDrafts(current=>({...current,[source.id]:{rate_limit_per_minute:e.target.value,daily_limit:current[source.id]?.daily_limit??String(source.daily_limit)}}))}/></label>
+              <label>{source.base_url==='https://overpass.private.coffee/api/interpreter'?'Daily request cap (SCOUT max 10)':'Daily request cap'}<input type="number" min="0" max={source.base_url==='https://overpass.private.coffee/api/interpreter'?10:1000} value={registryQuotaDrafts[source.id]?.daily_limit??String(source.daily_limit)} onChange={e=>setRegistryQuotaDrafts(current=>({...current,[source.id]:{rate_limit_per_minute:current[source.id]?.rate_limit_per_minute??String(source.rate_limit_per_minute),daily_limit:e.target.value}}))}/></label>
               <button type="button" className="secondary-button" disabled={loading} onClick={()=>void saveRegistryQuotas(source)}>Save quotas</button>
+              {source.base_url==='https://overpass.private.coffee/api/interpreter'&&<small className="muted">SCOUT runtime hard cap: 1 request/minute and 10/day.</small>}
             </div>}
             {canManageTeam&&<div className="registry-actions">
               <label className="registry-review-note">Owner review evidence
