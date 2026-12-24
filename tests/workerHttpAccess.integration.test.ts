@@ -5306,6 +5306,9 @@ describe('Worker HTTP Access and sale routes', () => {
       testDatabase.prepare(
         "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-review-race','source-osm-review','osm_overpass_private_coffee_v1','node/993','node','Review Race Cafe','cafe','Clifton','https://review-race-cafe.example.test',24.86,67.03,'https://www.openstreetmap.org/node/993','https://www.openstreetmap.org/copyright','2026-12-22T10:02:00.000Z','2026-12-22T10:02:00.000Z','unverified')",
       ),
+      testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-review-write-failure','source-osm-review','osm_overpass_private_coffee_v1','node/994','node','Review Failure Cafe','cafe','Clifton','https://review-failure-cafe.example.test',24.86,67.04,'https://www.openstreetmap.org/node/994','https://www.openstreetmap.org/copyright','2026-12-22T10:03:00.000Z','2026-12-22T10:03:00.000Z','unverified')",
+      ),
     ]);
 
     const before=await testDatabase.prepare(
@@ -5322,6 +5325,29 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(operatorReview.status).toBe(403);
     expect(await operatorReview.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    await testDatabase.prepare(
+      "CREATE TRIGGER fail_scout_candidate_review_audit BEFORE INSERT ON audit_log WHEN NEW.action='scout_candidate_reviewed' AND NEW.entity_id='candidate-review-write-failure' BEGIN SELECT RAISE(ABORT,'injected SCOUT review audit failure'); END",
+    ).run();
+    const reviewWriteFailure=await apiRequest('/agents/scout/candidates/candidate-review-write-failure/review',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),
+      body:{
+        review_status:'verified',
+        review_note:'Independently confirmed this candidate using a separate business source.',
+        verification_url:'https://review-failure-cafe.example.test/about',
+      },
+    });
+    expect(reviewWriteFailure.status).toBe(500);
+    expect(await reviewWriteFailure.json()).toMatchObject({error:'SCOUT_CANDIDATE_REVIEW_WRITE_FAILED'});
+    await testDatabase.prepare('DROP TRIGGER fail_scout_candidate_review_audit').run();
+    expect(await testDatabase.prepare(
+      'SELECT review_status,reviewed_by_member_id,reviewed_at FROM scout_candidates WHERE id=?',
+    ).bind('candidate-review-write-failure').first()).toEqual({
+      review_status:'unverified',reviewed_by_member_id:null,reviewed_at:null,
+    });
+    expect(await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='scout_candidate_reviewed' AND entity_id=?",
+    ).bind('candidate-review-write-failure').first()).toEqual({count:0});
 
     const [verifiedRaceAttempt,rejectedRaceAttempt]=await Promise.all([
       apiRequest('/agents/scout/candidates/candidate-review-race/review',{
