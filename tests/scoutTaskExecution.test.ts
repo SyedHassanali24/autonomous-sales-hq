@@ -57,6 +57,14 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
     expect(route.lastIndexOf("settingValue(c.env.DB,'agents_globally_paused')")).toBeLessThan(route.indexOf('fetchScoutOverpassCandidates(fetch)'));
   });
 
+  it('preserves specific provider response-body and stream-read failure codes in run history',()=>{
+    const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
+    const routeEnd=worker.indexOf("api.post('/agents/scout/candidates/:id/review'",routeStart);
+    const route=worker.slice(routeStart,routeEnd);
+    expect(route).toContain("'SCOUT_PROVIDER_BODY_MISSING'");
+    expect(route).toContain("'SCOUT_PROVIDER_READ_FAILED'");
+  });
+
   it('reserves one request per minute and the daily source quota atomically before fetch',()=>{
     const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
     const routeEnd=worker.indexOf("api.post('/agents/scout/candidates/:id/review'",routeStart);
