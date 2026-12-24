@@ -95,7 +95,7 @@ jobs:
           jq -e --arg commit "$SOURCE_COMMIT" '.object.sha == $commit' <<< "$main_ref" > /dev/null
           echo "Verified the approved release commit is the exact current main HEAD; stale releases are rejected."
 
-      - name: Require an independent latest approval on the exact production release commit
+      - name: Require an independent latest approval on the exact merged PR head
         env:
           RELEASE_PR_NUMBER: ${{ inputs.release_pr_number }}
           SOURCE_COMMIT: ${{ inputs.source_commit }}
@@ -109,8 +109,9 @@ jobs:
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$RELEASE_PR_NUMBER")"
           pr_author="$(jq -er '.user.login' <<< "$pr_json")"
           pr_head_sha="$(jq -er '.head.sha' <<< "$pr_json")"
-          if [ "$pr_head_sha" != "$SOURCE_COMMIT" ]; then
-            echo "::error::The review gate PR head does not match the exact approved production source commit."
+          pr_merge_commit_sha="$(jq -er '.merge_commit_sha' <<< "$pr_json")"
+          if [ "$pr_merge_commit_sha" != "$SOURCE_COMMIT" ]; then
+            echo "::error::The reviewed PR does not resolve to the exact approved production merge commit."
             exit 1
           fi
 
@@ -137,11 +138,11 @@ jobs:
 
           reviews_json="$RUNNER_TEMP/pr-reviews.json"
           jq -s '.' "$reviews_file" > "$reviews_json"
-          if ! node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$SOURCE_COMMIT"; then
-            echo "::error::Production requires an independent human APPROVED review on the exact current PR head. Self-approval, bot reviews, stale-head approvals, or a later CHANGES_REQUESTED/COMMENTED/DISMISSED review are not sufficient."
+          if ! node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$pr_head_sha"; then
+            echo "::error::Production requires an independent human APPROVED review on the exact merged PR head. Review approvals must target the PR head SHA; the merge commit is verified separately. Self-approval, bot reviews, stale-head approvals, or a later CHANGES_REQUESTED/COMMENTED/DISMISSED review are not sufficient."
             exit 1
           fi
-          echo "Verified an independent human approval on the exact current production source commit."
+          echo "Verified an independent human approval on the exact PR head of the approved production merge."
       - name: Checkout exact approved production commit
         uses: actions/checkout@v7
         with:
