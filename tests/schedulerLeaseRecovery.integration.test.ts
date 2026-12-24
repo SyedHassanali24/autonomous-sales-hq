@@ -81,6 +81,52 @@ describe('Worker scheduled() D1 lease recovery integration', () => {
     await server.close();
   });
 
+  it('does not enqueue a daily task from a stale schedule snapshot after the Owner changes it', async () => {
+    const agentId='agent-scout';
+    const originalSchedule=JSON.stringify({mode:'dry_run',wake_time:'06:00'});
+    const changedSchedule=JSON.stringify({mode:'dry_run',wake_time:'23:59'});
+    await db.prepare(
+      "UPDATE agents SET enabled=1,status='dry_run',timezone='Asia/Karachi',schedule_json=? WHERE id=?",
+    ).bind(originalSchedule,agentId).run();
+
+    const snapshot=await db.prepare(
+      'SELECT id,role,timezone,schedule_json FROM agents WHERE id=?',
+    ).bind(agentId).first<{id:string;role:string;timezone:string;schedule_json:string}>();
+    expect(snapshot).toMatchObject({id:agentId,role:'lead_discovery',timezone:'Asia/Karachi',schedule_json:originalSchedule});
+    if(!snapshot) throw new Error('Expected seeded lead-discovery agent.');
+
+    // Simulate the Owner editing the wake time after the scheduler read its row.
+    await db.prepare('UPDATE agents SET schedule_json=? WHERE id=?')
+      .bind(changedSchedule,agentId).run();
+
+    const staleInsert=await db.prepare(
+      "INSERT OR IGNORE INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) " +
+      "SELECT ?,?,?, 'queued',50,?,?,?,3 " +
+      "WHERE EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') " +
+      "AND EXISTS (SELECT 1 FROM agents WHERE id=? AND enabled=1 AND status='dry_run' AND role=? AND timezone IS ? AND schedule_json IS ?)",
+    ).bind(
+      'stale-daily-schedule-task',
+      snapshot.id,
+      'scout_source_readiness_digest',
+      JSON.stringify({source:'daily_schedule',local_date:'2026-12-19',wake_time:'06:00',timezone:snapshot.timezone,agent_role:snapshot.role}),
+      'stale-daily-schedule-idempotency',
+      '2026-12-19T12:00:00.000Z',
+      snapshot.id,
+      snapshot.role,
+      snapshot.timezone,
+      snapshot.schedule_json,
+    ).run();
+
+    expect(staleInsert.meta?.changes).toBe(0);
+    const persisted=await db.prepare(
+      "SELECT COUNT(*) AS total FROM tasks WHERE id='stale-daily-schedule-task' OR idempotency_key='stale-daily-schedule-idempotency'",
+    ).first<{total:number}>();
+    expect(persisted?.total).toBe(0);
+    const current=await db.prepare('SELECT schedule_json FROM agents WHERE id=?')
+      .bind(agentId).first<{schedule_json:string}>();
+    expect(current?.schedule_json).toBe(changedSchedule);
+  });
+
   it('requeues an expired lease with bounded backoff and reconciles its running history', async () => {
     const scheduledAt = '2026-12-19T12:00:00.000Z';
     await insertExpiredTask({
