@@ -2163,17 +2163,23 @@ api.post('/agents/scout/candidates/:id/review', async (c) => {
   if(candidate.review_status!=='unverified') return c.json({error:'SCOUT_CANDIDATE_ALREADY_REVIEWED'},409);
 
   const reviewedAt=new Date().toISOString();
-  const writes=await c.env.DB.batch([
-    c.env.DB.prepare(
-      "UPDATE scout_candidates SET review_status=?,reviewed_by_member_id=?,reviewed_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND review_status='unverified' AND imported_business_id IS NULL",
-    ).bind(reviewStatus,actor.id,reviewedAt,candidate.id),
-    c.env.DB.prepare(
-      "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_candidate_reviewed','scout_candidate',?,? WHERE changes()>0",
-    ).bind(crypto.randomUUID(),actor.id,candidate.id,JSON.stringify({
-      source_id:candidate.source_id,provider_id:candidate.provider_id,review_status:reviewStatus,
-      review_note:reviewNote,verification_url:verificationUrl,
-    })),
-  ]);
+  let writes;
+  try {
+    writes=await c.env.DB.batch([
+      c.env.DB.prepare(
+        "UPDATE scout_candidates SET review_status=?,reviewed_by_member_id=?,reviewed_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND review_status='unverified' AND imported_business_id IS NULL",
+      ).bind(reviewStatus,actor.id,reviewedAt,candidate.id),
+      c.env.DB.prepare(
+        "INSERT INTO audit_log(id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'scout_candidate_reviewed','scout_candidate',?,? WHERE changes()>0",
+      ).bind(crypto.randomUUID(),actor.id,candidate.id,JSON.stringify({
+        source_id:candidate.source_id,provider_id:candidate.provider_id,review_status:reviewStatus,
+        review_note:reviewNote,verification_url:verificationUrl,
+      })),
+    ]);
+  } catch {
+    // D1 batch keeps the candidate update and audit insert atomic.
+    return c.json({error:'SCOUT_CANDIDATE_REVIEW_WRITE_FAILED'},500);
+  }
   if((writes[0]?.meta?.changes??0)===0) return c.json({error:'SCOUT_CANDIDATE_REVIEW_CONFLICT'},409);
   return c.json({
     success:true,candidate_id:candidate.id,review_status:reviewStatus,
