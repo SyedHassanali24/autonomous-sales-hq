@@ -1864,7 +1864,12 @@ api.post('/compliance/sources', async (c) => {
   if(body.access_method==='documented_api' && !termsUrl) return c.json({error:'DOCUMENTED_API_REQUIRES_TERMS_URL'},400);
   const rate=Number.isInteger(body.rate_limit_per_minute) ? Number(body.rate_limit_per_minute) : 1;
   const daily=Number.isInteger(body.daily_limit) ? Number(body.daily_limit) : 20;
-  if(rate<1 || rate>60 || daily<0 || daily>1000) return c.json({error:'INVALID_SOURCE_QUOTA'},400);
+  const scoutOverpassQuota=baseUrl.toString()===SCOUT_OVERPASS_ENDPOINT;
+  const maximumRateLimit=scoutOverpassQuota?1:60;
+  const maximumDailyLimit=scoutOverpassQuota?10:1000;
+  if(rate<1 || rate>maximumRateLimit || daily<0 || daily>maximumDailyLimit) {
+    return c.json({error:'INVALID_SOURCE_QUOTA'},400);
+  }
   const id=crypto.randomUUID();
   let registryWrites;
   try {
