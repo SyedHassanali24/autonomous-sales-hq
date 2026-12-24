@@ -4956,6 +4956,168 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('cancels an SCOUT run when the global pause is raised after quota reservation but before provider fetch', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
+      testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE role='lead_discovery'"),
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,terms_url,source_type,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes) VALUES(?,?,?,?,? ,?,'approved',1,?,1,1,10,?,?,?)",
+      ).bind(
+        'source-pause-race','SCOUT pause-race fixture',
+        SCOUT_OVERPASS_ENDPOINT,'https://overpass.private.coffee/',
+        'open_dataset','documented_api','osm_overpass_private_coffee_v1','owner-http',
+        '2026-12-24T06:00:00.000Z','Owner reviewed provider terms, privacy and OSM attribution.',
+      ),
+    ]);
+
+    let providerRequests=0;
+    network.use(http.post(SCOUT_OVERPASS_ENDPOINT,()=>{
+      providerRequests++;
+      return HttpResponse.json({elements:[]});
+    }));
+
+    const before=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM scout_source_daily_usage) AS usage,'+
+      '(SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{
+      runs:number;candidates:number;usage:number;businesses:number;contacts:number;
+      permissions:number;tasks:number;messages:number;
+    }>();
+
+    const response=await directApiRequest('/agents/scout/sources/source-pause-race/run',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    },db=>instrumentD1Batch(db,{
+      // The first batch reserves quota and records the run. Raise the pause
+      // before the route performs its second, pre-fetch gate check.
+      afterBatch:async batchNumber=>{
+        if(batchNumber===1) {
+          await db.prepare(
+            "UPDATE workspace_settings SET value_json='true' WHERE setting_key='agents_globally_paused'",
+          ).run();
+        }
+      },
+    }));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({error:'GLOBAL_PAUSE'});
+    expect(providerRequests).toBe(0);
+
+    const cancelled=await testDatabase.prepare(
+      'SELECT status,error_code FROM scout_adapter_runs WHERE source_id=?',
+    ).bind('source-pause-race').first();
+    expect(cancelled).toEqual({status:'cancelled',error_code:'GLOBAL_PAUSE'});
+
+    const audit=await testDatabase.prepare(
+      "SELECT metadata_json FROM audit_log WHERE action='scout_adapter_run_cancelled' AND entity_id=(SELECT id FROM scout_adapter_runs WHERE source_id=?)",
+    ).bind('source-pause-race').first<{metadata_json:string}>();
+    expect(JSON.parse(audit!.metadata_json)).toMatchObject({
+      source_id:'source-pause-race',error_code:'GLOBAL_PAUSE',request_count:0,
+    });
+
+    const after=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM scout_source_daily_usage) AS usage,'+
+      '(SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first();
+    expect(after).toEqual({
+      runs:before!.runs+1,candidates:before!.candidates,usage:before!.usage+1,
+      businesses:before!.businesses,contacts:before!.contacts,permissions:before!.permissions,
+      tasks:before!.tasks,messages:before!.messages,
+    });
+  });
+
+  it('records candidate-persistence failures distinctly and leaves no candidate or CRM records', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
+      testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE role='lead_discovery'"),
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,terms_url,source_type,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes) VALUES(?,?,?,?,? ,?,'approved',1,?,1,1,10,?,?,?)",
+      ).bind(
+        'source-persist-failure','SCOUT D1 failure fixture',
+        SCOUT_OVERPASS_ENDPOINT,'https://overpass.private.coffee/',
+        'open_dataset','documented_api','osm_overpass_private_coffee_v1','owner-http',
+        '2026-12-24T06:00:00.000Z','Owner reviewed provider terms, privacy and OSM attribution.',
+      ),
+    ]);
+
+    const providerFixture={elements:[{
+      type:'scout_candidate',id:9601,tags:{
+        osm_type:'node',latitude:'24.86',longitude:'67.01',
+        name:'Persistence Failure Cafe',amenity:'cafe',
+      },
+    }]};
+    let providerRequests=0;
+    network.use(http.post(SCOUT_OVERPASS_ENDPOINT,()=>{
+      providerRequests++;
+      return HttpResponse.json(providerFixture);
+    }));
+
+    const before=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{
+      runs:number;candidates:number;businesses:number;contacts:number;
+      permissions:number;tasks:number;messages:number;
+    }>();
+
+    const response=await directApiRequest('/agents/scout/sources/source-persist-failure/run',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    },db=>instrumentD1Batch(db,{failOnBatch:2}));
+
+    expect(response.status).toBe(502);
+    const failure=await response.json() as {error:string;run_id:string;failure_stage:string};
+    expect(failure).toMatchObject({
+      error:'SCOUT_CANDIDATE_PERSIST_FAILED',failure_stage:'candidate_persist',
+    });
+    expect(providerRequests).toBe(1);
+
+    const run=await testDatabase.prepare(
+      'SELECT status,error_code,candidate_count,response_bytes FROM scout_adapter_runs WHERE id=?',
+    ).bind(failure.run_id).first();
+    expect(run).toEqual({
+      status:'failed',error_code:'SCOUT_CANDIDATE_PERSIST_FAILED',
+      candidate_count:0,response_bytes:0,
+    });
+
+    const audit=await testDatabase.prepare(
+      "SELECT metadata_json FROM audit_log WHERE action='scout_adapter_run_failed' AND entity_id=?",
+    ).bind(failure.run_id).first<{metadata_json:string}>();
+    expect(JSON.parse(audit!.metadata_json)).toMatchObject({
+      source_id:'source-persist-failure',error_code:'SCOUT_CANDIDATE_PERSIST_FAILED',
+      request_count:1,failure_stage:'candidate_persist',
+    });
+
+    const after=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first();
+    expect(after).toEqual({
+      runs:before!.runs+1,candidates:before!.candidates,businesses:before!.businesses,
+      contacts:before!.contacts,permissions:before!.permissions,tasks:before!.tasks,messages:before!.messages,
+    });
+  });
+
   it('records a provider 429 as a failed SCOUT run without importing or creating CRM records', async () => {
     await testDatabase.batch([
       testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
