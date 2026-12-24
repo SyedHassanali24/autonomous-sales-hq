@@ -343,6 +343,7 @@ export default function App() {
   const [suppressionRemovalForm,setSuppressionRemovalForm]=useState({reason:'customer_reconsented',evidence_ref:''});
   const [registryForm,setRegistryForm]=useState({name:'',base_url:'',source_type:'directory',terms_url:'',access_method:'manual_research',rate_limit_per_minute:'1',daily_limit:'20'});
   const [registryReviewNotes,setRegistryReviewNotes]=useState<Record<string,string>>({});
+  const [registryQuotaDrafts,setRegistryQuotaDrafts]=useState<Record<string,{rate_limit_per_minute:string;daily_limit:string}>>({});
   const [acceptedDealForm,setAcceptedDealForm]=useState({customer_acceptance_ref:'',proposal_id:'',owner_confirmed_written_acceptance:false});
   const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string;owner_confirmed_payment_cleared:boolean}>>({});
   const [search,setSearch]=useState('');
@@ -1199,6 +1200,30 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  async function saveRegistryQuotas(source:RegistrySource) {
+    const draft=registryQuotaDrafts[source.id]||{
+      rate_limit_per_minute:String(source.rate_limit_per_minute),
+      daily_limit:String(source.daily_limit),
+    };
+    const rate=Number(draft.rate_limit_per_minute);
+    const daily=Number(draft.daily_limit);
+    if(!Number.isInteger(rate)||rate<1||rate>60||!Number.isInteger(daily)||daily<0||daily>1000) {
+      setError('Rate limit must be 1–60 per minute and daily quota must be 0–1000.'); return;
+    }
+    setLoading(true); setError(''); setSuccess('');
+    try {
+      await api('/compliance/sources/'+source.id,{
+        method:'PATCH',body:JSON.stringify({rate_limit_per_minute:rate,daily_limit:daily}),
+      });
+      setRegistryQuotaDrafts(current=>{const next={...current};delete next[source.id];return next;});
+      setSuccess(daily===0
+        ? 'Source quota updated to zero. Any attached SCOUT adapter is disabled; source approval is unchanged.'
+        : 'Source quotas updated. Existing source approval is unchanged; adapter activation remains a separate Owner action.');
+      await refreshWorkspace();
+    } catch(e) { setError(e instanceof Error?e.message:'Could not update source quotas.'); }
+    finally { setLoading(false); }
+  }
+
   async function toggleScoutAdapter(source:RegistrySource,enabled:boolean) {
     setLoading(true); setError(''); setSuccess('');
     try {
@@ -1550,6 +1575,11 @@ export default function App() {
           {registrySources.length===0?<div className="empty-state"><Globe2 size={28}/><b>No sources registered</b><span>Add a source and review its terms before any discovery adapter is connected.</span></div>:<div className="registry-list">{registrySources.map(source=><article className="registry-card" key={source.id}>
             <div className="registry-main"><div><b>{source.name}</b>{source.base_url&&<a href={source.base_url} target="_blank" rel="noreferrer">{source.base_url}</a>}<span>{source.source_type.replaceAll('_',' ')} · {source.access_method.replaceAll('_',' ')}</span>{source.terms_url&&<a href={source.terms_url} target="_blank" rel="noreferrer">Terms of use</a>}{source.url_validation_error&&<span className="muted">This legacy source has an unsafe URL and cannot be approved. Block it, then register a replacement with clean HTTPS URLs.</span>}</div><span className={'status-chip '+source.status}>{source.status.replaceAll('_',' ')}</span></div>
             <div className="registry-meta"><span>Rate limit: {source.rate_limit_per_minute}/min</span><span>Daily quota: {source.daily_limit}</span><span>Automation: {source.automation_allowed?'enabled':'off'}</span></div>
+            {myRole==='owner'&&<div className="form-row registry-quota-editor">
+              <label>Requests per minute<input type="number" min="1" max="60" value={registryQuotaDrafts[source.id]?.rate_limit_per_minute??String(source.rate_limit_per_minute)} onChange={e=>setRegistryQuotaDrafts(current=>({...current,[source.id]:{rate_limit_per_minute:e.target.value,daily_limit:current[source.id]?.daily_limit??String(source.daily_limit)}}))}/></label>
+              <label>Daily request cap<input type="number" min="0" max="1000" value={registryQuotaDrafts[source.id]?.daily_limit??String(source.daily_limit)} onChange={e=>setRegistryQuotaDrafts(current=>({...current,[source.id]:{rate_limit_per_minute:current[source.id]?.rate_limit_per_minute??String(source.rate_limit_per_minute),daily_limit:e.target.value}}))}/></label>
+              <button type="button" className="secondary-button" disabled={loading} onClick={()=>void saveRegistryQuotas(source)}>Save quotas</button>
+            </div>}
             {canManageTeam&&<div className="registry-actions">
               <label className="registry-review-note">Owner review evidence
                 <textarea value={registryReviewNotes[source.id]||''} onChange={e=>setRegistryReviewNotes({...registryReviewNotes,[source.id]:e.target.value})} placeholder="Record what terms you checked, permitted use, restrictions and why this source is suitable." rows={3} maxLength={2000}/>

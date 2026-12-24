@@ -2580,10 +2580,50 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await approvedApi.json()).toMatchObject({ success: true, status: 'approved', automation_allowed: true });
 
     const db = testDatabase;
+    const adminQuotaEdit=await apiRequest('/compliance/sources/'+apiSource.id,{
+      method:'PATCH',token:await accessToken('admin-http@test.invalid'),
+      body:{rate_limit_per_minute:8,daily_limit:80},
+    });
+    expect(adminQuotaEdit.status).toBe(403);
+    expect(await adminQuotaEdit.json()).toMatchObject({error:'OWNER_REQUIRED'});
+
+    const invalidQuotaEdit=await apiRequest('/compliance/sources/'+apiSource.id,{
+      method:'PATCH',token:await accessToken('owner-http@test.invalid'),
+      body:{rate_limit_per_minute:61,daily_limit:80},
+    });
+    expect(invalidQuotaEdit.status).toBe(400);
+    expect(await invalidQuotaEdit.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
+
+    const quotaEdit=await apiRequest('/compliance/sources/'+apiSource.id,{
+      method:'PATCH',token:await accessToken('owner-http@test.invalid'),
+      body:{rate_limit_per_minute:8,daily_limit:80},
+    });
+    expect(quotaEdit.status).toBe(200);
+    expect(await quotaEdit.json()).toMatchObject({
+      success:true,status:'approved',automation_allowed:true,rate_limit_per_minute:8,daily_limit:80,adapter_enabled:false,
+    });
+
+    // A zero daily cap is a supported hard stop and must turn off any attached adapter.
+    await db.prepare("UPDATE source_registry SET adapter_id='osm_overpass_private_coffee_v1',adapter_enabled=1 WHERE id=?")
+      .bind(apiSource.id).run();
+    const zeroQuota=await apiRequest('/compliance/sources/'+apiSource.id,{
+      method:'PATCH',token:await accessToken('owner-http@test.invalid'),
+      body:{daily_limit:0},
+    });
+    expect(zeroQuota.status).toBe(200);
+    expect(await zeroQuota.json()).toMatchObject({
+      success:true,status:'approved',automation_allowed:true,rate_limit_per_minute:8,daily_limit:0,adapter_enabled:false,
+    });
+    const quotaRow=await db.prepare('SELECT rate_limit_per_minute,daily_limit,adapter_enabled FROM source_registry WHERE id=?')
+      .bind(apiSource.id).first<{rate_limit_per_minute:number;daily_limit:number;adapter_enabled:number}>();
+    expect(quotaRow).toEqual({rate_limit_per_minute:8,daily_limit:0,adapter_enabled:0});
+    const quotaAudits=await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_registry_quota_updated' AND entity_id=?")
+      .bind(apiSource.id).first<{count:number}>();
+    expect(quotaAudits?.count).toBe(2);
     const manualRow = await db.prepare('SELECT status,access_method,terms_url,automation_allowed FROM source_registry WHERE id=?')
       .bind(manual.id).first<{status:string;access_method:string;terms_url:string|null;automation_allowed:number}>();
-    const apiRow = await db.prepare('SELECT status,access_method,terms_url,automation_allowed FROM source_registry WHERE id=?')
-      .bind(apiSource.id).first<{status:string;access_method:string;terms_url:string;automation_allowed:number}>();
+    const apiRow = await db.prepare('SELECT status,access_method,terms_url,automation_allowed,rate_limit_per_minute,daily_limit,adapter_enabled FROM source_registry WHERE id=?')
+      .bind(apiSource.id).first<{status:string;access_method:string;terms_url:string;automation_allowed:number;rate_limit_per_minute:number;daily_limit:number;adapter_enabled:number}>();
     const audit = await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action IN ('source_registry_created','source_registry_reviewed')")
       .first<{count:number}>();
     const registryCount = await db.prepare('SELECT COUNT(*) AS count FROM source_registry')
@@ -2601,6 +2641,9 @@ describe('Worker HTTP Access and sale routes', () => {
       access_method: 'documented_api',
       terms_url: 'https://partner.example.test/terms',
       automation_allowed: 1,
+      rate_limit_per_minute:8,
+      daily_limit:0,
+      adapter_enabled:0,
     });
     expect(audit?.count).toBe(4);
     expect(registryCount?.count).toBe(2);

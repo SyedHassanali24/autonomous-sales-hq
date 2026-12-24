@@ -1894,29 +1894,53 @@ api.patch('/compliance/sources/:id', async (c) => {
   if(!current) return c.json({error:'SOURCE_NOT_FOUND'},404);
   const body=await readJsonObject(c.req.raw);
   if(!body) return c.json({error:'INVALID_JSON'},400);
+
+  const reviewChanged=['status','automation_allowed','review_notes'].some(key=>Object.prototype.hasOwnProperty.call(body,key));
   const status=body.status===undefined?String(current.status):String(body.status);
   if(!['under_review','approved','blocked'].includes(status)) return c.json({error:'INVALID_SOURCE_STATUS'},400);
   const automationAllowed=body.automation_allowed===undefined?Number(current.automation_allowed)===1:body.automation_allowed===true;
+  const rateLimit=body.rate_limit_per_minute===undefined?Number(current.rate_limit_per_minute):body.rate_limit_per_minute;
+  const dailyLimit=body.daily_limit===undefined?Number(current.daily_limit):body.daily_limit;
+  if(!Number.isInteger(rateLimit)||rateLimit<1||rateLimit>60||
+     !Number.isInteger(dailyLimit)||dailyLimit<0||dailyLimit>1000) {
+    return c.json({error:'INVALID_SOURCE_QUOTA'},400);
+  }
+
   const baseUrl=typeof current.base_url==='string'?current.base_url:null;
   const termsUrl=typeof current.terms_url==='string'?current.terms_url:null;
   const accessMethod=String(current.access_method) as 'manual_research'|'documented_api'|'owner_provided'|'manual_import';
-  const review=validateSourceApproval({
-    status:status as 'under_review'|'approved'|'blocked',
-    reviewNotes:body.review_notes===undefined?current.review_notes:body.review_notes,
-    accessMethod,automationAllowed,baseUrl,termsUrl,
-  });
-  if(!review.ok) return c.json({error:review.error},400);
-  const notes=review.reviewNotes.slice(0,2000);
+  let notes=typeof current.review_notes==='string'?current.review_notes:null;
+  if(reviewChanged) {
+    const review=validateSourceApproval({
+      status:status as 'under_review'|'approved'|'blocked',
+      reviewNotes:body.review_notes===undefined?current.review_notes:body.review_notes,
+      accessMethod,automationAllowed,baseUrl,termsUrl,
+    });
+    if(!review.ok) return c.json({error:review.error},400);
+    notes=review.reviewNotes.slice(0,2000);
+  }
+
+  const action=reviewChanged?'source_registry_reviewed':'source_registry_quota_updated';
   const reviewWrites = await c.env.DB.batch([
     c.env.DB.prepare(
-      "UPDATE source_registry SET status=?,automation_allowed=?,adapter_enabled=CASE WHEN ?='approved' AND ?=1 THEN adapter_enabled ELSE 0 END,approved_by_member_id=?,reviewed_at=CURRENT_TIMESTAMP,review_notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?",
-    ).bind(status,automationAllowed?1:0,status,automationAllowed?1:0,actor.id,notes,id,current.updated_at ?? null),
+      "UPDATE source_registry SET status=?,automation_allowed=?,rate_limit_per_minute=?,daily_limit=?,adapter_enabled=CASE WHEN ?='approved' AND ?=1 AND ?>0 THEN adapter_enabled ELSE 0 END,approved_by_member_id=CASE WHEN ?=1 THEN ? ELSE approved_by_member_id END,reviewed_at=CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE reviewed_at END,review_notes=CASE WHEN ?=1 THEN ? ELSE review_notes END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at IS ?",
+    ).bind(
+      status,automationAllowed?1:0,rateLimit,dailyLimit,status,automationAllowed?1:0,dailyLimit,
+      reviewChanged?1:0,actor.id,reviewChanged?1:0,reviewChanged?1:0,notes,id,current.updated_at??null,
+    ),
     c.env.DB.prepare(
       "INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0",
-    ).bind(crypto.randomUUID(),actor.id,'source_registry_reviewed','source_registry',id,JSON.stringify({status,automation_allowed:automationAllowed})),
+    ).bind(crypto.randomUUID(),actor.id,action,'source_registry',id,JSON.stringify({
+      status,automation_allowed:automationAllowed,rate_limit_per_minute:rateLimit,daily_limit:dailyLimit,
+      review_changed:reviewChanged,adapter_disabled_by_zero_quota:dailyLimit===0,
+    })),
   ]);
-  if ((reviewWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SOURCE_REVIEW_CONFLICT'},409);
-  return c.json({success:true,status,automation_allowed:automationAllowed});
+  if ((reviewWrites[0]?.meta?.changes ?? 0) === 0) return c.json({error:'SOURCE_UPDATE_CONFLICT'},409);
+  return c.json({
+    success:true,status,automation_allowed:automationAllowed,
+    rate_limit_per_minute:rateLimit,daily_limit:dailyLimit,
+    adapter_enabled:dailyLimit>0?Number(current.adapter_enabled)===1:false,
+  });
 });
 
 api.patch('/compliance/sources/:id/scout-adapter', async (c) => {
