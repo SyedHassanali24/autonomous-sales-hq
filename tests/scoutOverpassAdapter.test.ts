@@ -53,6 +53,7 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     const query=buildScoutOverpassQuery();
     expect(query).toContain('[out:json][timeout:20];');
     expect(query).toContain('nwr["amenity"~"^(restaurant|cafe)$"]["name"]');
+    expect(query).toContain('(24.759555817,66.652885437,25.6510581344,67.5849169905);');
     expect(query).toContain('convert scout_candidate');
     expect(query).toContain('::id=id()');
     expect(query).toContain('osm_type=type()');
