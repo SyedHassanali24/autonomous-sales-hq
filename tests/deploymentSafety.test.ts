@@ -11,14 +11,19 @@ describe('deployment workflow safety gates', () => {
     expect(productionWorkflow).not.toMatch(/^\s*pull_request:/m);
   });
 
-  it('requires the approved merged release commit to be the exact current main HEAD and rechecks immediately before upload', () => {
+  it('requires the approved merged release commit and rechecks approval plus current main immediately before upload', () => {
     expect(productionWorkflow).toContain('/git/ref/heads/main');
     expect(productionWorkflow).toContain(".object.sha == $commit");
     expect(productionWorkflow).toContain('Verified the approved release commit is the exact current main HEAD; stale releases are rejected.');
-    const finalCheck = productionWorkflow.indexOf('Recheck approved commit is still current main before upload');
+    const finalCheck = productionWorkflow.indexOf('Recheck independent approval and exact merged commit immediately before upload');
     const deploy = productionWorkflow.indexOf('      - name: Deploy Worker');
     expect(finalCheck).toBeGreaterThan(-1);
     expect(deploy).toBeGreaterThan(finalCheck);
+    const finalGate = productionWorkflow.slice(finalCheck,deploy);
+    expect(finalGate).toContain('/pulls/$RELEASE_PR_NUMBER/reviews?per_page=100&page=$page');
+    expect(finalGate).toContain('node scripts/check-independent-pr-approval.mjs');
+    expect(finalGate).toContain('.merge_commit_sha == $commit');
+    expect(finalGate).toContain('.object.sha == $commit');
     expect(productionWorkflow).not.toContain('/compare/$SOURCE_COMMIT...main');
   });
 
