@@ -78,16 +78,18 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
       {status:'blocked'},{automation_allowed:0},{access_method:'manual_research'},
       {source_type:'directory'},{base_url:'https://overpass-api.de/api/interpreter'},
       {terms_url:'https://example.test/terms'},{approved_by_member_id:null},
-      {reviewed_at:null},{review_notes:''},{daily_limit:0},{daily_limit:1001},
-      {rate_limit_per_minute:0},{rate_limit_per_minute:61},
+      {reviewed_at:null},{review_notes:''},{daily_limit:0},{daily_limit:11},{daily_limit:1001},
+      {rate_limit_per_minute:0},{rate_limit_per_minute:2},{rate_limit_per_minute:61},
     ] as Partial<ScoutOverpassSource>[]) {
       expect(isScoutOverpassSource(makeSource(override))).toBe(false);
     }
   });
 
-  it('accepts the exact documented quota boundaries and rejects non-integer or non-finite quotas',()=>{
+  it('accepts the enforced runtime quota boundaries and rejects non-integer or non-finite quotas',()=>{
     expect(isScoutOverpassSource(makeSource({rate_limit_per_minute:1,daily_limit:1}))).toBe(true);
-    expect(isScoutOverpassSource(makeSource({rate_limit_per_minute:60,daily_limit:1000}))).toBe(true);
+    expect(isScoutOverpassSource(makeSource({rate_limit_per_minute:1,daily_limit:10}))).toBe(true);
+    expect(isScoutOverpassSource(makeSource({rate_limit_per_minute:2,daily_limit:10}))).toBe(false);
+    expect(isScoutOverpassSource(makeSource({rate_limit_per_minute:1,daily_limit:11}))).toBe(false);
 
     for(const override of [
       {rate_limit_per_minute:1.5},{rate_limit_per_minute:Number.NaN},
