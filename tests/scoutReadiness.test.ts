@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildScoutSourceReadiness, type ScoutSourceRecord } from '../src/shared/scout';
 
 const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+const sourceContract = readFileSync(new URL('../docs/SCOUT_APPROVED_SOURCE_ADAPTER_CONTRACT.md', import.meta.url), 'utf8');
 
 const makeSource=(overrides:Partial<ScoutSourceRecord> = {}):ScoutSourceRecord=>({
   id:'source-1',
@@ -112,5 +113,7 @@ describe('SCOUT daily quota calendar boundary', () => {
     const route = worker.slice(routeStart, routeEnd);
     expect(route).toContain('const usageDate=karachiDateOnly(now);');
     expect(route).not.toContain('nowIso.slice(0,10)');
+    expect(sourceContract).toContain('ten requests per Asia/Karachi calendar day per source');
+    expect(sourceContract).not.toContain('ten requests per UTC day per source');
   });
 });
