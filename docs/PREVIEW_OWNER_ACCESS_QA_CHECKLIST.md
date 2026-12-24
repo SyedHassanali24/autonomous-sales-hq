@@ -17,7 +17,15 @@ Before opening the browser, retain the successful manual Preview workflow summar
 
 Stop if any identity, binding, source SHA, or environment value differs. Do not try Production URLs as a workaround.
 
-## 2. Owner sign-in and read-only checks
+## 2. Cloudflare Access policy confirmation
+
+A read-only Cloudflare account inspection on 24 December 2026 found the Preview Access application named `Autonomous Sales HQ Previews — Owner Only`, with the dedicated Preview audience and a single Allow policy named `Allow only workspace owner`. Its Include rule is one exact-email selector; it has no Everyone selector, and its Exclude and Require lists are empty.
+
+Before browser QA, inspect the Preview app's policy in Cloudflare and confirm its exact email value matches the intended Owner login identity. Do not assume the policy name proves the configured email is correct. Do not copy that email into public notes or screenshots. Also verify that the app's allowed identity provider is the intended one.
+
+**Policy-maintenance note:** the live policy currently reports `reusable=false`, which Cloudflare documents as an older app-scoped (legacy) policy. It is not itself an access bypass. Do not convert it, replace it, or alter its selector as part of this QA; that requires separate explicit approval and a planned policy transition. See Cloudflare's current [Policy Management](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/policy-management/) documentation. The Production Access application also has a separate app-scoped legacy policy and must remain untouched.
+
+## 3. Owner sign-in and read-only checks
 
 1. Open the exact stable Preview URL from the successful workflow summary in a fresh browser profile.
 2. Complete the Cloudflare Access login with the Owner identity that is explicitly allowed by the Preview Access application.
@@ -31,7 +39,7 @@ Stop if any identity, binding, source SHA, or environment value differs. Do not 
 
 A successful `/health` response alone is not proof that Owner authentication works. The Owner `/api/auth/me` response is a separate required check.
 
-## 3. Non-Owner denial at the Access edge
+## 4. Non-Owner denial at the Access edge
 
 The current Preview Access policy is intended to allow the Owner only.
 
@@ -44,7 +52,7 @@ Do not broaden the Preview Access policy just to make this test pass. If the int
 
 Application role checks are also covered by the automated Worker HTTP integration suite: authenticated non-Owner roles are denied Owner-only operations. The edge-denial check above independently confirms the Preview Access application policy.
 
-## 4. Safety checks — no writes
+## 5. Safety checks — no writes
 
 During this QA, use GET/read-only views only. Do **not**:
 
@@ -56,7 +64,7 @@ During this QA, use GET/read-only views only. Do **not**:
 
 Keep global scheduler and outbound pauses enabled. This checklist does not grant authority to enable anything.
 
-## 5. Record evidence without secrets
+## 6. Record evidence without secrets
 
 Record only:
 
@@ -69,7 +77,7 @@ Record only:
 
 Never capture or paste Access JWTs, cookies, authorization headers, API tokens, or secret values. A screenshot must not expose them.
 
-## 6. Pass criteria
+## 7. Pass criteria
 
 Preview Owner-access QA passes only when all of the following are true:
 

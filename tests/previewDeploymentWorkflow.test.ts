@@ -32,6 +32,26 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
   });
 
+  it('rechecks the exact PR head after dry-run and immediately before the only Preview upload', () => {
+    const dryRun = previewWorkflow.indexOf('- name: Dry-run isolated Worker Preview deployment');
+    const finalPrCheck = previewWorkflow.indexOf('- name: Recheck exact PR #30 head immediately before Preview upload');
+    const deploy = previewWorkflow.indexOf('- name: Deploy isolated Worker Preview only');
+    expect(dryRun).toBeGreaterThan(-1);
+    expect(finalPrCheck).toBeGreaterThan(dryRun);
+    expect(deploy).toBeGreaterThan(finalPrCheck);
+
+    const finalPrCheckBlock = previewWorkflow.slice(finalPrCheck, deploy);
+    expect(finalPrCheckBlock).toContain('/pulls/30');
+    expect(finalPrCheckBlock).toContain('.head.sha == $commit');
+    expect(finalPrCheckBlock).toContain('(.head.repo.full_name // "") == .base.repo.full_name');
+
+    const actualPreviewDeploys = previewWorkflow.match(
+      /npx cf previews deploy --preview-name harbour-table-demo(?! --dry-run)/g,
+    ) ?? [];
+    expect(actualPreviewDeploys).toHaveLength(1);
+    expect(previewWorkflow).not.toMatch(/^\s*npx\s+(wrangler|cf)\s+deploy\b/m);
+  });
+
   it('pins deployment to the exact open, unmerged PR #30 candidate head', () => {
     expect(previewWorkflow).toContain('/pulls/30');
     expect(previewWorkflow).toContain('.state == "open"');
