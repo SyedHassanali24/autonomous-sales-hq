@@ -110,6 +110,39 @@ function instrumentD1Batch(db:D1Database, options:D1BatchInstrumentation):D1Data
   }) as D1Database;
 }
 
+function instrumentSourceRegistryReadBarrier(db:D1Database,requiredReads=2):D1Database {
+  let readCount=0;
+  let release!:()=>void;
+  const barrier=new Promise<void>(resolve=>{release=resolve;});
+  return new Proxy(db,{
+    get(target,property) {
+      if(property==='prepare') {
+        return (...args:unknown[]) => {
+          const statement=Reflect.apply(target.prepare,target,args) as D1PreparedStatement;
+          if(typeof args[0]!=='string'||args[0].trim()!=='SELECT * FROM source_registry WHERE id=?') return statement;
+          return new Proxy(statement,{
+            get(inner,method) {
+              if(method==='first') {
+                return async (...parameters:unknown[]) => {
+                  const snapshot=await Reflect.apply(inner.first,inner,parameters) as unknown;
+                  readCount++;
+                  if(readCount>=requiredReads) release();
+                  await barrier;
+                  return snapshot;
+                };
+              }
+              const value=Reflect.get(inner,method,inner);
+              return typeof value==='function'?value.bind(inner):value;
+            },
+          }) as D1PreparedStatement;
+        };
+      }
+      const value=Reflect.get(target,property,target);
+      return typeof value==='function'?value.bind(target):value;
+    },
+  }) as D1Database;
+}
+
 async function directApiRequest(
   path: string,
   options: ApiRequestOptions = {},
@@ -2605,15 +2638,17 @@ describe('Worker HTTP Access and sale routes', () => {
 
     // Competing Owner edits must not silently overwrite one another when both
     // requests read the same one-second updated_at timestamp.
+    const [quotaRaceTokenOne,quotaRaceTokenTwo]=await Promise.all([
+      accessToken('owner-http@test.invalid'),accessToken('owner-http@test.invalid'),
+    ]);
+    const sourceReadBarrier=instrumentSourceRegistryReadBarrier(testDatabase,2);
     const competingQuotaEdits=await Promise.all([
-      apiRequest('/compliance/sources/'+apiSource.id,{
-        method:'PATCH',token:await accessToken('owner-http@test.invalid'),
-        body:{rate_limit_per_minute:9,daily_limit:81},
-      }),
-      apiRequest('/compliance/sources/'+apiSource.id,{
-        method:'PATCH',token:await accessToken('owner-http@test.invalid'),
-        body:{rate_limit_per_minute:10,daily_limit:82},
-      }),
+      directApiRequest('/compliance/sources/'+apiSource.id,{
+        method:'PATCH',token:quotaRaceTokenOne,body:{rate_limit_per_minute:9,daily_limit:81},
+      },()=>sourceReadBarrier),
+      directApiRequest('/compliance/sources/'+apiSource.id,{
+        method:'PATCH',token:quotaRaceTokenTwo,body:{rate_limit_per_minute:10,daily_limit:82},
+      },()=>sourceReadBarrier),
     ]);
     expect(competingQuotaEdits.map(response=>response.status).sort()).toEqual([200,409]);
     const quotaAfterRace=await db.prepare(
