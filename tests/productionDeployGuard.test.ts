@@ -46,7 +46,7 @@ describe('production deployment workflow safety', () => {
     expect(approvalBlock).toContain('node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$pr_head_sha"');
     expect(approvalBlock).toContain('Review approvals must target the PR head SHA; the merge commit is verified separately.');
     expect(approvalBlock).toContain('if [ "$review_count" -lt 100 ]; then');
-    expect(approvalBlock).toContain('bot reviews, stale-head approvals');
+    expect(approvalBlock).toContain('any reviewer whose latest submitted state is CHANGES_REQUESTED blocks release.');
   });
 
   it('allows the deploy job to run only for the main branch', () => {
