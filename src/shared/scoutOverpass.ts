@@ -81,6 +81,26 @@ export function buildScoutOverpassQuery(): string {
   ].join('\n');
 }
 
+/**
+ * Match the SCOUT endpoint using the same URL canonicalization as source
+ * registration: HTTPS without credentials, trailing path slashes removed,
+ * and query/hash ignored. The Owner UI uses this so quota hints stay aligned
+ * with the Worker even when a URL is pasted in a semantically equivalent form.
+ */
+export function isScoutOverpassRegistryUrl(value: unknown): boolean {
+  const normalized = normalizeCredentialFreeHttpsUrl(value);
+  if (!normalized) return false;
+  try {
+    const url = new URL(normalized);
+    url.pathname = url.pathname.replace(/\\/+$/,'');
+    url.search = '';
+    url.hash = '';
+    return url.toString() === SCOUT_OVERPASS_ENDPOINT;
+  } catch {
+    return false;
+  }
+}
+
 export function isScoutOverpassSource(source: ScoutOverpassSource): boolean {
   return source.adapter_id === SCOUT_OVERPASS_ADAPTER_ID &&
     source.adapter_enabled === 1 &&
