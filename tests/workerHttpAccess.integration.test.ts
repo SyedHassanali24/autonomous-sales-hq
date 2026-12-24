@@ -5360,12 +5360,18 @@ describe('Worker HTTP Access and sale routes', () => {
       "(SELECT COUNT(*) FROM lead_events) AS lead_events,"+
       "(SELECT COUNT(*) FROM audit_log WHERE action='scout_candidate_imported') AS import_audits",
     ).first();
-    for (const candidateId of ['candidate-existing-domain','candidate-existing-name']) {
+    for (const [candidateId,existingBusinessId] of [
+      ['candidate-existing-domain','business-existing-domain'],
+      ['candidate-existing-name','business-existing-name'],
+    ] as const) {
       const duplicateImport=await apiRequest(`/agents/scout/candidates/${candidateId}/import`,{
         method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
       });
       expect(duplicateImport.status).toBe(409);
-      expect(await duplicateImport.json()).toMatchObject({error:'SCOUT_IMPORT_DUPLICATE_REVIEW_REQUIRED'});
+      expect(await duplicateImport.json()).toMatchObject({
+        error:'SCOUT_IMPORT_DUPLICATE_REVIEW_REQUIRED',
+        existing_business_id:existingBusinessId,
+      });
       expect(await testDatabase.prepare(
         'SELECT review_status,imported_business_id FROM scout_candidates WHERE id=?',
       ).bind(candidateId).first()).toEqual({review_status:'verified',imported_business_id:null});
