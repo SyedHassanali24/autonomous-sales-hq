@@ -5417,6 +5417,30 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(operatorImport.status).toBe(403);
 
+    const importFailureBefore=await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM businesses) AS businesses,"+
+      "(SELECT COUNT(*) FROM sources) AS sources,"+
+      "(SELECT COUNT(*) FROM lead_events) AS lead_events,"+
+      "(SELECT COUNT(*) FROM audit_log WHERE action='scout_candidate_imported') AS import_audits",
+    ).first<{
+      businesses:number;sources:number;lead_events:number;import_audits:number;
+    }>();
+    const failedImport=await directApiRequest('/agents/scout/candidates/candidate-review/import',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    },db=>instrumentD1Batch(db,{failOnBatch:1}));
+    expect(failedImport.status).toBe(500);
+    expect(await failedImport.json()).toMatchObject({error:'SCOUT_CANDIDATE_IMPORT_WRITE_FAILED'});
+    const afterFailedImport=await testDatabase.prepare(
+      "SELECT (SELECT COUNT(*) FROM businesses) AS businesses,"+
+      "(SELECT COUNT(*) FROM sources) AS sources,"+
+      "(SELECT COUNT(*) FROM lead_events) AS lead_events,"+
+      "(SELECT COUNT(*) FROM audit_log WHERE action='scout_candidate_imported') AS import_audits",
+    ).first();
+    expect(afterFailedImport).toEqual(importFailureBefore);
+    expect(await testDatabase.prepare(
+      'SELECT review_status,imported_business_id FROM scout_candidates WHERE id=?',
+    ).bind('candidate-review').first()).toEqual({review_status:'verified',imported_business_id:null});
+
     const [firstImportAttempt,secondImportAttempt]=await Promise.all([
       apiRequest('/agents/scout/candidates/candidate-review/import',{
         method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
