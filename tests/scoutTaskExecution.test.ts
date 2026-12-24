@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 const scout = readFileSync(new URL('../src/shared/scout.ts', import.meta.url), 'utf8');
 const policy = readFileSync(new URL('../src/shared/taskPolicy.ts', import.meta.url), 'utf8');
+const quota = readFileSync(new URL('../src/shared/scoutQuota.ts', import.meta.url), 'utf8');
 
 describe('SCOUT scheduled source-registry readiness digest', () => {
   const loaderStart = worker.indexOf('async function loadScoutSourceReadiness');
@@ -60,10 +61,10 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
     const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
     const routeEnd=worker.indexOf("api.post('/agents/scout/candidates/:id/review'",routeStart);
     const route=worker.slice(routeStart,routeEnd);
-    expect(route).toContain('INSERT INTO scout_source_daily_usage');
-    expect(route).toContain('request_count<?');
-    expect(route).toContain('last_requested_at<=?');
-    expect(route).toContain('last_requested_at<=?');
+    expect(route).toContain('SCOUT_QUOTA_RESERVATION_SQL');
+    expect(quota).toContain('INSERT INTO scout_source_daily_usage');
+    expect(quota).toContain('request_count<?');
+    expect(quota).toContain('last_requested_at<=?');
     expect(route).toContain("Math.min(10,sourceRow.daily_limit)");
     expect(route).toContain('SCOUT_MINUTE_QUOTA_EXHAUSTED');
     expect(route).toContain('SCOUT_DAILY_QUOTA_EXHAUSTED');
