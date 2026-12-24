@@ -1,6 +1,6 @@
 # Preview D1 — migration 0011 SCOUT owner-approval runbook
 
-**Status — prepared only, 23 December 2026. NOT approved, NOT executed, NOT verified on Preview. Fresh live read-only checks confirm migrations 0001–0010 are present with exact Git blob checksums; migration 0011 and its schema objects are absent.**
+**Status — prepared only, live read-only preflight repeated 24 December 2026. NOT approved, NOT executed, NOT applied to Preview.** Cloudflare confirmed Preview D1 name `autonomous-sales-hq-preview` and UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`. The exact ledger contains migrations 0001–0010 with checksums matching the candidate migration artifacts; 0011 is absent. Both target `source_registry` columns, all three SCOUT tables and all four named indexes are absent. Every live preflight SELECT/PRAGMA reported `rows_written=0`.
 
 Applies only to isolated Preview D1:
 - Name: `autonomous-sales-hq-preview`
@@ -30,7 +30,7 @@ Before any write, obtain separate and explicit Owner approvals for:
 
 Also re-fetch the migration file from the exact Owner-approved source commit immediately before execution and confirm its Git blob SHA is exactly `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`. If the blob differs, stop and regenerate this runbook against the exact approved artifact. If any schema object or ledger row already exists, stop and inspect; do not blindly replay ALTER or CREATE statements.
 
-Fresh live read-only verification on 23 December 2026 confirms Preview migrations 0001–0010 are present exactly once and all ten stored checksums match the current Git blob SHAs of their migration files. The 0002–0009 ledger reconciliation and migration 0010 were completed previously. Do not repeat or alter those rows, do not replay migration 0010, and do not include them in this operation. Repeat the read-only ledger preflight immediately before migration 0011; if any row or checksum differs, stop and investigate rather than silently reconciling it.
+Fresh live read-only verification repeated on 24 December 2026 confirms Preview migrations 0001–0010 are present exactly once and all ten stored checksums match their current candidate migration artifacts. The preflight returned 10 ledger rows; `source_registry` has 15 columns and neither SCOUT adapter column; none of the three target tables or four target indexes exists. The existing 0002–0009 ledger reconciliation and migration 0010 were completed previously. Do not repeat or alter those rows, do not replay migration 0010, and do not include them in this operation. Repeat this read-only ledger/schema preflight immediately before any migration 0011 write; if any row or checksum differs, stop and investigate rather than silently reconciling it.
 
 ## Reviewed migration content
 
