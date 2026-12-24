@@ -5315,6 +5315,12 @@ describe('Worker HTTP Access and sale routes', () => {
       testDatabase.prepare(
         "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-domain-race-two','source-osm-review','osm_overpass_private_coffee_v1','node/996','node','Shared Domain Cafe Two','cafe','Clifton','https://shared-domain-race.example.test',24.86,67.06,'https://www.openstreetmap.org/node/996','https://www.openstreetmap.org/copyright','2026-12-22T10:05:00.000Z','2026-12-22T10:05:00.000Z','unverified')",
       ),
+      testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-name-race-one','source-osm-review','osm_overpass_private_coffee_v1','node/997','node','Shared Name Cafe','cafe','Clifton','https://shared-name-one.example.test',24.86,67.07,'https://www.openstreetmap.org/node/997','https://www.openstreetmap.org/copyright','2026-12-22T10:06:00.000Z','2026-12-22T10:06:00.000Z','unverified')",
+      ),
+      testDatabase.prepare(
+        "INSERT INTO scout_candidates(id,source_id,adapter_id,provider_id,provider_type,name,amenity,suburb,website_url,latitude,longitude,source_url,attribution_url,first_seen_at,last_seen_at,review_status) VALUES('candidate-name-race-two','source-osm-review','osm_overpass_private_coffee_v1','node/998','node',' shared name cafe ','cafe','Clifton','https://shared-name-two.example.test',24.86,67.08,'https://www.openstreetmap.org/node/998','https://www.openstreetmap.org/copyright','2026-12-22T10:07:00.000Z','2026-12-22T10:07:00.000Z','unverified')",
+      ),
     ]);
 
     const before=await testDatabase.prepare(
@@ -5559,6 +5565,49 @@ describe('Worker HTTP Access and sale routes', () => {
       "SELECT COUNT(*) AS count FROM audit_log WHERE action='scout_candidate_imported' AND metadata_json LIKE '%candidate-domain-race-%'",
     ).first<{count:number}>();
     expect(domainRaceAudit?.count).toBe(1);
+
+    for (const [candidateId,evidencePath,note] of [
+      ['candidate-name-race-one','/about','Independently verified the first same-name listing from its own business source.'],
+      ['candidate-name-race-two','/contact','Independently verified the second same-name listing from its own business source.'],
+    ] as const) {
+      const reviewed=await apiRequest(`/agents/scout/candidates/${candidateId}/review`,{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),
+        body:{
+          review_status:'verified',
+          review_note:note,
+          verification_url:`https://shared-name-${candidateId.endsWith('one')?'one':'two'}.example.test${evidencePath}`,
+        },
+      });
+      expect(reviewed.status).toBe(200);
+    }
+    const [nameImportOne,nameImportTwo]=await Promise.all([
+      apiRequest('/agents/scout/candidates/candidate-name-race-one/import',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+      }),
+      apiRequest('/agents/scout/candidates/candidate-name-race-two/import',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+      }),
+    ]);
+    expect([nameImportOne.status,nameImportTwo.status].sort()).toEqual([201,409]);
+    const nameImportConflict=nameImportOne.status===409?nameImportOne:nameImportTwo;
+    expect(await nameImportConflict.json()).toMatchObject({
+      error:expect.stringMatching(/^SCOUT_IMPORT_DUPLICATE_REVIEW_REQUIRED$|^SCOUT_CANDIDATE_IMPORT_CONFLICT$/),
+    });
+    const normalizedNameBusinesses=await testDatabase.prepare(
+      "SELECT id,name FROM businesses WHERE normalized_name='shared name cafe' AND city='Karachi' AND country_code='PK'",
+    ).all<{id:string;name:string}>();
+    expect(normalizedNameBusinesses.results).toHaveLength(1);
+    const nameRaceCandidates=await testDatabase.prepare(
+      'SELECT id,imported_business_id FROM scout_candidates WHERE id IN (?,?) ORDER BY id',
+    ).bind('candidate-name-race-one','candidate-name-race-two').all<{
+      id:string;imported_business_id:string|null;
+    }>();
+    expect(nameRaceCandidates.results?.filter(candidate=>candidate.imported_business_id)).toHaveLength(1);
+    expect(nameRaceCandidates.results?.filter(candidate=>!candidate.imported_business_id)).toHaveLength(1);
+    const nameRaceAudit=await testDatabase.prepare(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='scout_candidate_imported' AND (metadata_json LIKE '%candidate-name-race-one%' OR metadata_json LIKE '%candidate-name-race-two%')",
+    ).first<{count:number}>();
+    expect(nameRaceAudit?.count).toBe(1);
 
     const repeatedImport=await apiRequest('/agents/scout/candidates/candidate-review/import',{
       method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
