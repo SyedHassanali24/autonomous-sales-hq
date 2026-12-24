@@ -41,7 +41,19 @@ A further read-only reconciliation on 24 December 2026 compared the exact-email 
 
 A successful `/health` response alone is not proof that Owner authentication works. The Owner `/api/auth/me` response is a separate required check.
 
-## 4. Non-Owner denial at the Access edge
+## 4. Owner UI — SCOUT quota presentation (read-only)
+
+Only after the exact-current-head Preview is deployed and the Owner is signed in:
+
+1. Open Compliance → Source Registry and inspect the Owner-only registration form.
+2. Enter the exact SCOUT endpoint `https://overpass.private.coffee/api/interpreter` in Base URL, but **do not submit the form**.
+3. Confirm the form displays/prefills a rate limit of **1 request per minute** and a daily item limit of **10**; labels/help text must identify the SCOUT safety ceiling.
+4. If an exact SCOUT source row is already present, inspect its displayed rate/daily values and the Owner quota editor's maximums. Do not change or save them.
+5. Confirm the ordinary non-SCOUT source form still advertises its generic configuration range (up to 60/minute and 1,000/day) without implying those values apply to SCOUT.
+
+This section is presentation QA only. Do not click Register, Save quotas, Approve API automation, Enable SCOUT adapter, or Run SCOUT. Do not send any provider request. If the endpoint selection fails to show 1/10, record the screen and stop; do not attempt to correct live data during QA.
+
+## 5. Non-Owner denial at the Access edge
 
 The current Preview Access policy is intended to allow the Owner only.
 
@@ -54,7 +66,7 @@ Do not broaden the Preview Access policy just to make this test pass. If the int
 
 Application role checks are also covered by the automated Worker HTTP integration suite: authenticated non-Owner roles are denied Owner-only operations. The edge-denial check above independently confirms the Preview Access application policy.
 
-## 5. Safety checks — no writes
+## 6. Safety checks — no writes
 
 During this QA, use GET/read-only views only. Do **not**:
 
@@ -66,7 +78,7 @@ During this QA, use GET/read-only views only. Do **not**:
 
 Keep global scheduler and outbound pauses enabled. This checklist does not grant authority to enable anything.
 
-## 6. Record evidence without secrets
+## 7. Record evidence without secrets
 
 Record only:
 
@@ -79,7 +91,7 @@ Record only:
 
 Never capture or paste Access JWTs, cookies, authorization headers, API tokens, or secret values. A screenshot must not expose them.
 
-## 7. Pass criteria
+## 8. Pass criteria
 
 Preview Owner-access QA passes only when all of the following are true:
 
