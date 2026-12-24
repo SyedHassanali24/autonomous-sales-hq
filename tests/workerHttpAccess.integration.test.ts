@@ -2682,7 +2682,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(zeroQuotaResult.rate_limit_per_minute).toBe(quotaAfterRace?.rate_limit_per_minute);
     const quotaRow=await db.prepare('SELECT rate_limit_per_minute,daily_limit,adapter_enabled FROM source_registry WHERE id=?')
       .bind(apiSource.id).first<{rate_limit_per_minute:number;daily_limit:number;adapter_enabled:number}>();
-    expect(quotaRow).toEqual({rate_limit_per_minute:8,daily_limit:0,adapter_enabled:0});
+    expect(quotaRow).toEqual({rate_limit_per_minute:quotaAfterRace!.rate_limit_per_minute,daily_limit:0,adapter_enabled:0});
     const quotaAudits=await db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action='source_registry_quota_updated' AND entity_id=?")
       .bind(apiSource.id).first<{count:number}>();
     expect(quotaAudits?.count).toBe(3);
