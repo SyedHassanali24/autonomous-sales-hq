@@ -1,19 +1,21 @@
 # Owner Decision Packet — Restaurant Digital Starter
 
-**Workspace:** NEXORA Sales HQ  
-**Recorded agency label:** Brandwala Digital Studio (not yet verified)  
+**Workspace:** Brandwala Digital Studio · Sales HQ  
+**Recorded agency label:** Brandwala Digital Studio (legal identity not verified)  
 **Purpose:** collect owner decisions needed before any customer-facing quote.  
 **Status:** internal only / approval pending / no customer outreach authorized.
 
-## 1. Live system facts checked on 2026-12-15
+## 1. Live system facts checked on 2026-12-24
 
-- Agency profile display name is Brandwala Digital Studio; legal name and website are blank; identity_verified is false.
-- Agency email and phone are populated in the profile but ownership has not been verified.
-- All five service records remain draft and have no price range.
-- Restaurant Digital Starter exists as a draft package with a PKR 45,000 planning placeholder and a 10–14 working-day placeholder.
-- Package description and scope explicitly state internal draft only, not approved or publishable.
-- Ten specialist agents remain paused and global outbound remains paused.
-- Existing prospect records do not prove customer need, decision-maker authority, contact permission or proposal request.
+This section reflects a read-only Production and isolated Preview audit. Every successful D1 query reported `rows_written=0`; no CRM or database state was changed.
+
+- Production has five business records and five contact records; contact permissions, discovery records, conversations, proposals and deals are all zero.
+- Five service records are Draft with no published prices or delivery windows. One Restaurant Digital Starter package is Draft at PKR 45,000 / 10–14 working days; these are planning placeholders, not an approved quote or delivery promise.
+- Agency profile display name is Brandwala Digital Studio; legal name and website are blank; `identity_verified=0`. The profile does not establish ownership of the agency email or phone.
+- All ten seeded roles are paused/disabled; `agents_globally_paused=true`, `outbound_globally_paused=true`, `automation_mode="assisted"`; task count is zero.
+- Production migration ledger is `0001`–`0009`. Isolated Preview ledger is `0001`–`0010`; SCOUT migration `0011` remains unapplied.
+- Native Preview deployment #7 is an older source build, not the current PR #30 candidate. Current PR #30 remains Draft/open/unmerged; candidate code is not live on Preview or Production.
+- No first sale, customer consent, accepted scope, active offer or verified payment is recorded.
 
 ## 2. Decision A — customer-facing agency identity
 
@@ -24,7 +26,7 @@ Owner must confirm:
 - Ownership/access verification for business email and phone/WhatsApp.
 - Whether an official agency website is required before selling; if yes, provide the real controlled URL.
 
-Do not treat the workspace label NEXORA Sales HQ as the agency trading identity unless owner explicitly chooses it.
+Do not treat the Sales HQ workspace label as proof of legal/trading identity. Owner must confirm the exact name and documentary basis that may appear on customer-facing proposals or invoices.
 
 ## 3. Decision B — package scope and acceptance criteria
 
@@ -78,7 +80,8 @@ Do not retain 10–14 working days as a promise unless it is supported by this c
 - Confirm applicable service-tax classification for the actual service and customer location.
 - Confirm invoice wording and whether any tax registration or collection requirement applies.
 - Do not assume a tax rate, tax exemption or tax-inclusive amount.
-- Record adviser/source, date and evidence before package activation.
+- SRB's public notification register lists No. SRB-OPS/T&P/66/2026 dated 23 December 2026; its text and relevance to the Rule 42I discussion are not verified in this packet. Obtain and review it before relying on the 17 December desk research.
+- Record the adviser/source, date and evidence before package activation.
 
 ## 7. Final activation gate
 
