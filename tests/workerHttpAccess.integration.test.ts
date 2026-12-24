@@ -2716,6 +2716,44 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(tasks?.count).toBe(0);
   });
 
+  it('enforces the actual 1-per-minute and 10-per-day ceiling for the exact SCOUT provider', async () => {
+    const db=testDatabase;
+    await db.prepare(
+      "INSERT INTO source_registry(id,name,base_url,source_type,terms_url,access_method,status,automation_allowed,rate_limit_per_minute,daily_limit) VALUES(?,?,?,?,?,?,'under_review',0,1,10)",
+    ).bind(
+      'scout-quota-http', 'SCOUT Overpass', 'https://overpass.private.coffee/api/interpreter',
+      'open_dataset', 'https://overpass.private.coffee/', 'documented_api',
+    ).run();
+
+    const overMinute=await apiRequest('/compliance/sources/scout-quota-http',{
+      method:'PATCH',token:await accessToken('owner-http@test.invalid'),
+      body:{rate_limit_per_minute:2,daily_limit:10},
+    });
+    expect(overMinute.status).toBe(400);
+    expect(await overMinute.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
+
+    const overDaily=await apiRequest('/compliance/sources/scout-quota-http',{
+      method:'PATCH',token:await accessToken('owner-http@test.invalid'),
+      body:{rate_limit_per_minute:1,daily_limit:11},
+    });
+    expect(overDaily.status).toBe(400);
+    expect(await overDaily.json()).toMatchObject({error:'INVALID_SOURCE_QUOTA'});
+
+    const validQuota=await apiRequest('/compliance/sources/scout-quota-http',{
+      method:'PATCH',token:await accessToken('owner-http@test.invalid'),
+      body:{rate_limit_per_minute:1,daily_limit:8},
+    });
+    expect(validQuota.status).toBe(200);
+    expect(await validQuota.json()).toMatchObject({
+      success:true,status:'under_review',automation_allowed:false,
+      rate_limit_per_minute:1,daily_limit:8,adapter_enabled:false,
+    });
+    const saved=await db.prepare(
+      'SELECT rate_limit_per_minute,daily_limit,adapter_enabled FROM source_registry WHERE id=?',
+    ).bind('scout-quota-http').first();
+    expect(saved).toEqual({rate_limit_per_minute:1,daily_limit:8,adapter_enabled:0});
+  });
+
   it('blocks approval of a legacy source with an embedded credential in its base URL', async () => {
     const db = testDatabase;
     await db.prepare(
