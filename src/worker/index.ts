@@ -21,6 +21,7 @@ import {
   isScoutOverpassSource,
   SCOUT_OSM_ATTRIBUTION_URL,
   SCOUT_OVERPASS_ADAPTER_ID,
+  SCOUT_OVERPASS_ENDPOINT,
   type ScoutOverpassSource,
 } from '../shared/scoutOverpass';
 import { buildLensEvidenceDigest, type LensSourceRecord } from '../shared/lensDigest';
