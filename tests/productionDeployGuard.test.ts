@@ -198,6 +198,23 @@ describe('production deployment workflow safety', () => {
     );
   });
 
+  it('smoke-tests Production health and confirms the database plus both safety pauses after deployment', () => {
+    const settingsStep = deployWorkflow.indexOf('Verify deployed Production settings and rate-limit bindings through Cloudflare API');
+    const healthStep = deployWorkflow.indexOf('Smoke-test Production health and confirm safety pauses');
+    expect(settingsStep).toBeGreaterThan(-1);
+    expect(healthStep).toBeGreaterThan(settingsStep);
+
+    const healthBlock = deployWorkflow.slice(healthStep);
+    expect(healthBlock).toContain('https://autonomous-sales-hq.eastwala12.workers.dev');
+    expect(healthBlock).toContain('$PRODUCTION_URL/health');
+    expect(healthBlock).toContain('.environment == "production"');
+    expect(healthBlock).toContain('.database == "ready"');
+    expect(healthBlock).toContain('.outbound == "paused"');
+    expect(healthBlock).toContain('.agents == "disabled"');
+    expect(healthBlock).toContain('Worker version and bindings are verified, but owner-authenticated browser health QA remains pending.');
+    expect(healthBlock).toContain('301|302|303|307|308|401|403)');
+  });
+
   it('keeps production deployment behind a dry run and does not auto-apply D1 migrations', () => {
     expect(deployWorkflow).toContain('npx cf deploy --prebuilt --dry-run');
     expect(deployWorkflow).toContain('npx cf deploy --prebuilt');
