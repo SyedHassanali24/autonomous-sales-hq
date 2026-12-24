@@ -5,6 +5,18 @@
 **Purpose:** give the owner and tax adviser a source-based question list before the Restaurant Digital Starter is activated or quoted.  
 **Status:** preliminary desk research only — not a tax opinion, classification ruling, registration decision or approved invoice treatment.
 
+## Current-law verification caveat — 24 December 2026
+
+The analysis below is dated **16 December 2026** and must be read as historical preliminary research, not a current-law clearance. On 24 December, the SRB official Notifications register listed **No. SRB-OPS/T&P/66/2026 dated 23 December 2026**, but the accessible register/search result displayed only the generic subject “NOTIFICATION”; the notification's text was not retrieved or reviewed here. Its effect on Rule 42I, CPC classification, registration or invoice treatment is therefore unknown. Do not infer that it is irrelevant or that it amends Rule 42I.
+
+The SRB Acts, Rules & Amendments page continued to label the consolidated 2011 Rules as amended up to 1 July 2026 during this check. That does not establish that no later notification changes their operation. Before relying on any 15% standard-rate or optional 3% Rule 42I statement below, obtain and review Notification 66/2026 and ask a qualified SRB adviser to confirm the current position against Brandwala's legal form and exact deliverables.
+
+- [SRB Notifications register](https://www.srb.gos.pk/srb/notification/) — lists No. SRB-OPS/T&P/66/2026 dated 23 December 2026.
+- [SRB Acts, Rules & Amendments](https://www.srb.gos.pk/srb/acts-rules-amendments/) — consolidated Act/Rules listing.
+
+No tax registration, election, rate, exemption or invoice treatment has been selected for Brandwala.
+
+
 ## Why the offer remains blocked
 
 The live agency profile is not identity-verified and its legal name is not recorded. The Restaurant Digital Starter remains a draft. Its PKR 45,000 price and 10–14 working-day delivery entry are planning placeholders only. Do not issue a binding quote, invoice or tax statement from this note.
