@@ -68,14 +68,30 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow).toContain("if [ -z \"$(printf '%s' \"$RELEASE_REFERENCE\" | tr -d '[:space:]')\" ] || [ \"${#RELEASE_REFERENCE}\" -gt 200 ]; then");
     expect(deployWorkflow).toContain('A non-empty release reference of at most 200 characters is required.');
   });
-  it('requires the approved release commit to be the exact current main HEAD and rechecks before upload', () => {
-    expect(deployWorkflow).toContain('/git/ref/heads/main');
-    expect(deployWorkflow).toContain('.object.sha == $commit');
-    expect(deployWorkflow).toContain('Verified the approved release commit is the exact current main HEAD; stale releases are rejected.');
-    const finalCheck = deployWorkflow.indexOf('Recheck approved commit is still current main before upload');
+  it('rechecks the latest independent human approval and exact merged commit immediately before upload', () => {
+    const dryRun = deployWorkflow.indexOf('npx cf deploy --prebuilt --dry-run');
+    const finalCheck = deployWorkflow.indexOf('Recheck independent approval and exact merged commit immediately before upload');
     const deploy = deployWorkflow.indexOf('      - name: Deploy Worker');
-    expect(finalCheck).toBeGreaterThan(-1);
+    expect(dryRun).toBeGreaterThan(-1);
+    expect(finalCheck).toBeGreaterThan(dryRun);
     expect(deploy).toBeGreaterThan(finalCheck);
+
+    const finalGate = deployWorkflow.slice(finalCheck, deploy);
+    expect(finalGate).toContain('/pulls/$RELEASE_PR_NUMBER');
+    expect(finalGate).toContain('.state == "closed"');
+    expect(finalGate).toContain('.merged == true');
+    expect(finalGate).toContain('.merge_commit_sha == $commit');
+    expect(finalGate).toContain('.base.repo.full_name == $repository');
+    expect(finalGate).toContain('.head.repo.full_name == $repository');
+    expect(finalGate).toContain('/pulls/$RELEASE_PR_NUMBER/reviews?per_page=100&page=$page');
+    expect(finalGate).toContain('pr_head_sha="$(jq -er \' .head.sha\' <<< "$pr_json")"'.replace(" .head", ".head"));
+    expect(finalGate).toContain('node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$pr_head_sha"');
+    expect(finalGate).toContain('The latest independent human approval is no longer valid');
+    expect(finalGate).toContain('/git/ref/heads/main');
+    expect(finalGate).toContain('.object.sha == $commit');
+    expect(finalGate.indexOf('node scripts/check-independent-pr-approval.mjs')).toBeLessThan(
+      finalGate.lastIndexOf('/git/ref/heads/main'),
+    );
   });
 
   it('checks out and verifies the exact approved production commit before building', () => {
