@@ -5377,10 +5377,20 @@ describe('Worker HTTP Access and sale routes', () => {
     });
     expect(operatorImport.status).toBe(403);
 
-    const imported=await apiRequest('/agents/scout/candidates/candidate-review/import',{
-      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    const [firstImportAttempt,secondImportAttempt]=await Promise.all([
+      apiRequest('/agents/scout/candidates/candidate-review/import',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+      }),
+      apiRequest('/agents/scout/candidates/candidate-review/import',{
+        method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+      }),
+    ]);
+    expect([firstImportAttempt.status,secondImportAttempt.status].sort()).toEqual([201,409]);
+    const imported=firstImportAttempt.status===201?firstImportAttempt:secondImportAttempt;
+    const competingImport=firstImportAttempt.status===409?firstImportAttempt:secondImportAttempt;
+    expect(await competingImport.json()).toMatchObject({
+      error:expect.stringMatching(/^SCOUT_CANDIDATE_ALREADY_IMPORTED$|^SCOUT_CANDIDATE_IMPORT_CONFLICT$/),
     });
-    expect(imported.status).toBe(201);
     const importedBody=await imported.json() as {business_id:string;business:{name:string;industry:string;city:string;website_url:string|null}};
     expect(importedBody.business).toEqual({
       name:'Harbour Cafe',industry:'Cafe',city:'Karachi',website_url:'https://harbour-cafe.example.test',
