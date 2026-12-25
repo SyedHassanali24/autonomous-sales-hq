@@ -2,7 +2,7 @@
 
 ## Architecture
 
-Authentication is delegated to Cloudflare Access. The Worker reads the identity that Cloudflare Access has already validated via ctx.access.getIdentity(). D1 stores workspace membership, display name, role and status; this project does not store passwords or create a second session cookie.
+Authentication is delegated to Cloudflare Access, which remains the edge identity gate. The Worker accepts the identity through `ctx.access.getIdentity()` when the runtime supplies that API. In the current Static Assets routing, the internal router does not forward `ctx.access`, so the Worker instead reads the edge-issued `cf-access-jwt-assertion` header and verifies its RS256 signature against the issuer's Cloudflare Access JWKS. The verifier checks the configured issuer, application audience, expiry and not-before time; missing, malformed, mismatched or unverifiable tokens are rejected. The Worker does not trust a browser-supplied email. D1 then checks that the identity email maps to an active workspace member and applies the stored role. This project does not store passwords or create a second session cookie.
 
 The application fails closed:
 - No Access identity → HTTP 401.
@@ -62,13 +62,15 @@ A production self-hosted Access application named `Autonomous Sales HQ — Owner
 
 The Worker accepts optional environment bindings `ACCESS_ISSUER` and `ACCESS_AUDIENCE` for Cloudflare Access JWT validation. If either is omitted, the existing production constants remain the fallback, preserving the current production identity configuration.
 
-For an isolated preview:
-1. Create a separately named preview Worker with its own hostname.
-2. Create a separate Cloudflare Access self-hosted application for that preview hostname.
+For the current Harbour Table isolated Preview:
+1. Use the named native Cloudflare Worker Preview `harbour-table-demo` on the existing `autonomous-sales-hq` Worker script; this is a separate Preview deployment/hostname, not a second Worker script.
+2. Keep a separate Cloudflare Access self-hosted application for the Preview hostname. Do not reuse or repurpose the Production Access application.
 3. Restrict its Allow policy to the owner's exact email; do not use Everyone.
-4. Set preview-only `ACCESS_ISSUER` to that Access application's team issuer URL and `ACCESS_AUDIENCE` to its application audience tag.
-5. Create and bind a separate D1 database. Never bind preview to the production database.
-6. Verify that the preview rejects JWTs from production and production rejects preview JWTs.
-7. Complete owner bootstrap only after confirming the preview Access application and database are isolated.
+4. Set Preview-only `ACCESS_ISSUER` to that Access application's team issuer URL and `ACCESS_AUDIENCE` to its application audience tag.
+5. Keep the dedicated Preview D1 database and Preview-only rate-limit namespaces. Never bind Preview to Production D1 or Production rate-limit namespaces.
+6. Verify that Preview rejects Production JWTs and Production rejects Preview JWTs.
+7. Complete Owner login/non-Owner denial checks before any Preview candidate is treated as browser-QA approved.
+
+For a future, separately hosted Worker, provision its own hostname, Access application, issuer/audience, D1 database and rate-limit namespaces using the same isolation rules.
 
 Do not set preview bindings on the production Worker. Do not copy production member rows or secrets into preview. Keep agents and outbound disabled in every preview environment.

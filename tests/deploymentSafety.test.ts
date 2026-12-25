@@ -5,6 +5,7 @@ const productionWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml
 const previewWorkflow = readFileSync(new URL('../.github/workflows/preview-harbour-table.yml', import.meta.url), 'utf8');
 const workerSource = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 const previewOwnerQa = readFileSync(new URL('../docs/PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md', import.meta.url), 'utf8');
+const authAccessDoc = readFileSync(new URL('../docs/AUTHENTICATION_AND_TEAM_ACCESS.md', import.meta.url), 'utf8');
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
 describe('deployment workflow safety gates', () => {
@@ -81,6 +82,20 @@ describe('deployment workflow safety gates', () => {
     expect(previewWorkflow).toContain('"$PREVIEW_URL/api/health"');
     expect(productionWorkflow).not.toContain('"$PRODUCTION_URL/health"');
     expect(previewWorkflow).not.toContain('"$PREVIEW_URL/health"');
+  });
+
+  it('documents the Worker Access identity paths and the native isolated Preview topology', () => {
+    expect(workerSource).toContain('access.getIdentity()');
+    expect(workerSource).toContain("request.headers.get('cf-access-jwt-assertion')");
+    expect(workerSource).toContain('verifyCloudflareAccessJwt(token');
+    expect(authAccessDoc).toContain('`ctx.access.getIdentity()`');
+    expect(authAccessDoc).toContain('`cf-access-jwt-assertion`');
+    expect(authAccessDoc).toContain('RS256');
+    expect(authAccessDoc).toContain('configured issuer');
+    expect(authAccessDoc).toContain('application audience');
+    expect(authAccessDoc).toContain('harbour-table-demo');
+    expect(authAccessDoc).toContain('not a second Worker script');
+    expect(authAccessDoc).not.toContain('Create a separately named preview Worker');
   });
 
   it('keeps operator documentation on the mounted /api/health route', () => {
