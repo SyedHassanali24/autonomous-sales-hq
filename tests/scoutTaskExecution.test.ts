@@ -57,6 +57,32 @@ describe('SCOUT scheduled source-registry readiness digest', () => {
     expect(route.lastIndexOf("settingValue(c.env.DB,'agents_globally_paused')")).toBeLessThan(route.indexOf('fetchScoutOverpassCandidates(fetch)'));
   });
 
+  it('requires independent public HTTPS evidence and one-time Owner review before verifying a candidate',()=>{
+    const reviewStart=worker.indexOf("api.post('/agents/scout/candidates/:id/review'");
+    const reviewEnd=worker.indexOf("api.post('/agents/scout/candidates/:id/import'",reviewStart);
+    const review=worker.slice(reviewStart,reviewEnd);
+    expect(review).toContain("actor.role!=='owner'");
+    expect(review).toContain("reviewStatus!=='verified' && reviewStatus!=='rejected'");
+    expect(review).toContain('normalizeIndependentScoutEvidenceUrl(body.verification_url)');
+    expect(review).toContain("review_status='unverified'");
+    expect(review).toContain("'scout_candidate_reviewed'");
+    expect(review).toContain('review_note:reviewNote');
+  });
+
+  it('revalidates the stored independent evidence before Owner-only CRM import',()=>{
+    const importStart=worker.indexOf("api.post('/agents/scout/candidates/:id/import'");
+    const importEnd=worker.indexOf("api.get('/proposals'",importStart);
+    const route=worker.slice(importStart,importEnd);
+    expect(route).toContain("actor.role!=='owner'");
+    expect(route).toContain("candidate.review_status!=='verified'");
+    expect(route).toContain('normalizeIndependentScoutEvidenceUrl(reviewEvidence.verification_url)');
+    expect(route).toContain("INSERT INTO businesses");
+    expect(route).toContain("INSERT INTO sources");
+    expect(route).toContain('contact_permissions_created:0');
+    expect(route).toContain('outbound_messages:0');
+    expect(route).not.toMatch(/INSERT INTO (contacts|contact_permissions|messages|proposals)/);
+  });
+
   it('preserves specific provider response-body and stream-read failure codes in run history',()=>{
     const routeStart=worker.indexOf("api.post('/agents/scout/sources/:id/run'");
     const routeEnd=worker.indexOf("api.post('/agents/scout/candidates/:id/review'",routeStart);

@@ -4,6 +4,7 @@ import {
   fetchScoutOverpassCandidates,
   isScoutOverpassSource,
   isScoutOverpassRegistryUrl,
+  normalizeIndependentScoutEvidenceUrl,
   parseScoutOverpassJsonResponse,
   SCOUT_OSM_ATTRIBUTION_URL,
   SCOUT_OVERPASS_ADAPTER_ID,
@@ -70,6 +71,30 @@ describe('SCOUT OpenStreetMap Overpass adapter',()=>{
     }
     expect(query).not.toContain('[out:csv');
     expect(SCOUT_OVERPASS_MAX_RESULTS).toBe(50);
+  });
+
+  it('accepts only public credential-free HTTPS URLs independent of the SCOUT provider',()=>{
+    expect(normalizeIndependentScoutEvidenceUrl('https://business.example.com/about')).toBe('https://business.example.com/about');
+    expect(normalizeIndependentScoutEvidenceUrl('HTTPS://WWW.BRANDWALA.COM/contact')).toBe('https://www.brandwala.com/contact');
+
+    for(const value of [
+      'http://business.example.com/about',
+      'https://user:secret@business.example.com/about',
+      'https://localhost/about',
+      'https://127.0.0.1/about',
+      'https://10.0.0.1/about',
+      'https://[::1]/about',
+      'https://service.internal/about',
+      'https://business.example.test/about',
+      'https://openstreetmap.org/node/101',
+      'https://www.openstreetmap.org/node/101',
+      'https://overpass.private.coffee/about',
+      'https://api.overpass.private.coffee/about',
+      'not a URL',
+      null,
+    ]) {
+      expect(normalizeIndependentScoutEvidenceUrl(value)).toBeNull();
+    }
   });
 
   it('matches SCOUT endpoint using the same URL normalization as source registration',()=>{

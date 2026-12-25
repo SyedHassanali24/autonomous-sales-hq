@@ -1,4 +1,5 @@
 import { normalizeCredentialFreeHttpsUrl } from './sources';
+import { isPublicHostname } from './publicHostname';
 
 export const SCOUT_OVERPASS_ADAPTER_ID = 'osm_overpass_private_coffee_v1';
 export const SCOUT_OVERPASS_ENDPOINT = 'https://overpass.private.coffee/api/interpreter';
@@ -98,6 +99,28 @@ export function isScoutOverpassRegistryUrl(value: unknown): boolean {
     return url.toString() === SCOUT_OVERPASS_ENDPOINT;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Validate Owner-supplied independent evidence references before they can
+ * verify or import a SCOUT candidate. Evidence links are references only; the
+ * Worker never fetches them. Still reject private/special-use hosts and the
+ * provider's own data pages so the record points to a public independent source.
+ */
+export function normalizeIndependentScoutEvidenceUrl(value: unknown): string | null {
+  const normalized = normalizeCredentialFreeHttpsUrl(value);
+  if (!normalized) return null;
+  try {
+    const hostname = new URL(normalized).hostname.toLowerCase().replace(/\.$/, '');
+    if (!isPublicHostname(hostname)) return null;
+    if (hostname === 'openstreetmap.org' || hostname.endsWith('.openstreetmap.org') ||
+        hostname === 'overpass.private.coffee' || hostname.endsWith('.overpass.private.coffee')) {
+      return null;
+    }
+    return normalized;
+  } catch {
+    return null;
   }
 }
 

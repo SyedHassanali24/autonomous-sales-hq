@@ -20,6 +20,7 @@ import {
   fetchScoutOverpassCandidates,
   isScoutOverpassSource,
   isScoutOverpassRegistryUrl,
+  normalizeIndependentScoutEvidenceUrl,
   SCOUT_OSM_ATTRIBUTION_URL,
   SCOUT_OVERPASS_ADAPTER_ID,
   SCOUT_OVERPASS_ENDPOINT,
@@ -2195,13 +2196,8 @@ api.post('/agents/scout/candidates/:id/review', async (c) => {
     if(typeof body.verification_url!=='string' || body.verification_url.length>1000) {
       return c.json({error:'SCOUT_INDEPENDENT_EVIDENCE_REQUIRED'},400);
     }
-    verificationUrl=normalizeCredentialFreeHttpsUrl(body.verification_url);
-    if(!verificationUrl) return c.json({error:'SCOUT_EVIDENCE_URL_MUST_BE_HTTPS'},400);
-    const evidenceHost=new URL(verificationUrl).hostname.toLowerCase().replace(/\.$/,'');
-    if(evidenceHost==='openstreetmap.org' || evidenceHost.endsWith('.openstreetmap.org') ||
-      evidenceHost==='overpass.private.coffee' || evidenceHost.endsWith('.overpass.private.coffee')) {
-      return c.json({error:'SCOUT_EVIDENCE_MUST_BE_INDEPENDENT'},400);
-    }
+    verificationUrl=normalizeIndependentScoutEvidenceUrl(body.verification_url);
+    if(!verificationUrl) return c.json({error:'SCOUT_EVIDENCE_URL_MUST_BE_PUBLIC_AND_INDEPENDENT'},400);
   }
 
   const candidate=await c.env.DB.prepare(
@@ -2264,13 +2260,13 @@ api.post('/agents/scout/candidates/:id/import', async (c) => {
   let reviewEvidence:{verification_url?:unknown;review_note?:unknown;review_status?:unknown}|null=null;
   try { reviewEvidence=review?JSON.parse(review.metadata_json) as {verification_url?:unknown;review_note?:unknown;review_status?:unknown}:null; }
   catch { reviewEvidence=null; }
-  if(!reviewEvidence || reviewEvidence.review_status!=='verified' ||
-    typeof reviewEvidence.verification_url!=='string' ||
-    !normalizeCredentialFreeHttpsUrl(reviewEvidence.verification_url) ||
+  const verificationUrl=typeof reviewEvidence?.verification_url==='string'
+    ? normalizeIndependentScoutEvidenceUrl(reviewEvidence.verification_url)
+    : null;
+  if(!reviewEvidence || reviewEvidence.review_status!=='verified' || !verificationUrl ||
     typeof reviewEvidence.review_note!=='string' || reviewEvidence.review_note.trim().length<12) {
     return c.json({error:'SCOUT_INDEPENDENT_REVIEW_EVIDENCE_MISSING'},409);
   }
-  const verificationUrl=normalizeCredentialFreeHttpsUrl(reviewEvidence.verification_url);
   if(!verificationUrl || !candidate.name.trim() || candidate.name.trim().length>120) {
     return c.json({error:'SCOUT_CANDIDATE_DATA_INVALID'},409);
   }
