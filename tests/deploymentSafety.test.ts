@@ -108,7 +108,7 @@ describe('deployment workflow safety gates', () => {
     expect(previewProvisioning).toContain('`GET /api/health`');
     expect(previewProvisioning).not.toContain('health probe is `GET /health`');
     expect(previewProvisioning).toContain('four separate Owner attestations');
-    expect(previewProvisioning).toContain('migration 0011 requires separate Preview-only approval');
+    expect(previewProvisioning).toContain('Migration 0011 requires separate Preview-only approval and verification');
   });
 
   it('keeps operator documentation on the mounted /api/health route', () => {
