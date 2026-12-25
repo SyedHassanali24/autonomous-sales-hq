@@ -6,6 +6,7 @@ const previewWorkflow = readFileSync(new URL('../.github/workflows/preview-harbo
 const workerSource = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 const previewOwnerQa = readFileSync(new URL('../docs/PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md', import.meta.url), 'utf8');
 const authAccessDoc = readFileSync(new URL('../docs/AUTHENTICATION_AND_TEAM_ACCESS.md', import.meta.url), 'utf8');
+const previewProvisioning = readFileSync(new URL('../docs/ISOLATED_PREVIEW_PROVISIONING.md', import.meta.url), 'utf8');
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
 describe('deployment workflow safety gates', () => {
@@ -96,6 +97,17 @@ describe('deployment workflow safety gates', () => {
     expect(authAccessDoc).toContain('harbour-table-demo');
     expect(authAccessDoc).toContain('not a second Worker script');
     expect(authAccessDoc).not.toContain('Create a separately named preview Worker');
+  });
+
+  it('keeps the isolated Preview runbook current and uses the mounted health route', () => {
+    expect(previewProvisioning).toContain('re-verified 25 December 2026');
+    expect(previewProvisioning).toContain('`491dc9c81f2aca36d67c6a9dfafa4b1a8b3f742b`');
+    expect(previewProvisioning).toContain('CI #1445');
+    expect(previewProvisioning).toContain('682/682 tests');
+    expect(previewProvisioning).toContain('`GET /api/health`');
+    expect(previewProvisioning).not.toContain('health probe is `GET /health`');
+    expect(previewProvisioning).toContain('four separate Owner attestations');
+    expect(previewProvisioning).toContain('migration 0011 requires separate Preview-only approval');
   });
 
   it('keeps operator documentation on the mounted /api/health route', () => {
