@@ -5946,7 +5946,7 @@ describe('Worker HTTP Access and sale routes', () => {
         body:{
           review_status:'verified',
           review_note:note,
-          verification_url:`https://shared-domain-race.example.test${evidencePath}`,
+          verification_url:`https://shared-domain-race.example.com${evidencePath}`,
         },
       });
       expect(reviewed.status).toBe(200);
@@ -5990,7 +5990,7 @@ describe('Worker HTTP Access and sale routes', () => {
         body:{
           review_status:'verified',
           review_note:note,
-          verification_url:`https://shared-name-${candidateId.endsWith('one')?'one':'two'}.example.test${evidencePath}`,
+          verification_url:`https://shared-name-${candidateId.endsWith('one')?'one':'two'}.example.com${evidencePath}`,
         },
       });
       expect(reviewed.status).toBe(200);
