@@ -88,7 +88,8 @@ describe('integrated Preview deployment workflow safety', () => {
 
   it('does not apply migrations and verifies the deployed Preview health payload', () => {
     expect(previewWorkflow).not.toMatch(/d1\s+migrations\s+apply/i);
-    expect(previewWorkflow).toContain('"$PREVIEW_URL/health"');
+    expect(previewWorkflow).toContain('"$PREVIEW_URL/api/health"');
+    expect(previewWorkflow).not.toContain('"$PREVIEW_URL/health"');
     expect(previewWorkflow).toContain('.environment == "preview"');
     expect(previewWorkflow).toContain('.outbound == "paused"');
     expect(previewWorkflow).toContain('.agents == "disabled"');
