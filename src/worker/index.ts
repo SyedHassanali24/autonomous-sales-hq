@@ -2197,7 +2197,7 @@ api.post('/agents/scout/candidates/:id/review', async (c) => {
       return c.json({error:'SCOUT_INDEPENDENT_EVIDENCE_REQUIRED'},400);
     }
     verificationUrl=normalizeIndependentScoutEvidenceUrl(body.verification_url);
-    if(!verificationUrl) return c.json({error:'SCOUT_EVIDENCE_URL_MUST_BE_PUBLIC_AND_INDEPENDENT'},400);
+    if(!verificationUrl) return c.json({error:'SCOUT_EVIDENCE_MUST_BE_INDEPENDENT',message:'Use a public, credential-free HTTPS business source independent of the provider.'},400);
   }
 
   const candidate=await c.env.DB.prepare(

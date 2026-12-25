@@ -5670,8 +5670,8 @@ describe('Worker HTTP Access and sale routes', () => {
     ).first<{businesses:number;contacts:number;permissions:number;tasks:number;messages:number}>();
 
     for (const [candidateId,evidenceUrl,note] of [
-      ['candidate-existing-domain','https://evidence-existing-domain.example.test/business','Independently checked the business against a separate source before import.'],
-      ['candidate-existing-name','https://evidence-existing-name.example.test/business','Independently checked the business identity against a separate source.'],
+      ['candidate-existing-domain','https://evidence-existing-domain.example.com/business','Independently checked the business against a separate source before import.'],
+      ['candidate-existing-name','https://evidence-existing-name.example.com/business','Independently checked the business identity against a separate source.'],
     ] as const) {
       const reviewed=await apiRequest(`/agents/scout/candidates/${candidateId}/review`,{
         method:'POST',token:await accessToken('owner-http@test.invalid'),
@@ -5712,7 +5712,7 @@ describe('Worker HTTP Access and sale routes', () => {
 
     const operatorReview=await apiRequest('/agents/scout/candidates/candidate-review/review',{
       method:'POST',token:await accessToken('operator-http@test.invalid'),
-      body:{review_status:'verified',review_note:'Checked independently',verification_url:'https://harbour-cafe.example.test/about'},
+      body:{review_status:'verified',review_note:'Checked independently',verification_url:'https://harbour-cafe.example.com/about'},
     });
     expect(operatorReview.status).toBe(403);
     expect(await operatorReview.json()).toMatchObject({error:'OWNER_REQUIRED'});
@@ -5725,7 +5725,7 @@ describe('Worker HTTP Access and sale routes', () => {
       body:{
         review_status:'verified',
         review_note:'Independently confirmed this candidate using a separate business source.',
-        verification_url:'https://review-failure-cafe.example.test/about',
+        verification_url:'https://review-failure-cafe.example.com/about',
       },
     });
     expect(reviewWriteFailure.status).toBe(500);
@@ -5746,7 +5746,7 @@ describe('Worker HTTP Access and sale routes', () => {
         body:{
           review_status:'verified',
           review_note:'Independently confirmed this candidate using a separate business source.',
-          verification_url:'https://review-race-cafe.example.test/about',
+          verification_url:'https://review-race-cafe.example.com/about',
         },
       }),
       apiRequest('/agents/scout/candidates/candidate-review-race/review',{
@@ -5812,7 +5812,7 @@ describe('Worker HTTP Access and sale routes', () => {
       body:{
         review_status:'verified',
         review_note:'Independently confirmed the cafe name and Clifton location on its official business page.',
-        verification_url:'https://harbour-cafe.example.test/about',
+        verification_url:'https://harbour-cafe.example.com/about',
       },
     });
     expect(verified.status).toBe(200);
@@ -5823,7 +5823,7 @@ describe('Worker HTTP Access and sale routes', () => {
       body:{
         review_status:'verified',
         review_note:'Independently confirmed the cafe name and Clifton location on its official business page.',
-        verification_url:'https://harbour-cafe.example.test/about',
+        verification_url:'https://harbour-cafe.example.com/about',
       },
     });
     expect(repeatedReview.status).toBe(409);
@@ -5898,7 +5898,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await testDatabase.prepare(
       'SELECT source_url,status FROM sources WHERE business_id=?',
     ).bind(importedBody.business_id).first()).toEqual({
-      source_url:'https://harbour-cafe.example.test/about',status:'verified',
+      source_url:'https://harbour-cafe.example.com/about',status:'verified',
     });
 
     const websiteLessReview=await apiRequest('/agents/scout/candidates/candidate-no-website/review',{
@@ -5906,7 +5906,7 @@ describe('Worker HTTP Access and sale routes', () => {
       body:{
         review_status:'verified',
         review_note:'Independently verified this cafe identity and location; no public website was found.',
-        verification_url:'https://independent-directory.example.test/website-unknown-cafe',
+        verification_url:'https://independent-directory.example.com/website-unknown-cafe',
       },
     });
     expect(websiteLessReview.status).toBe(200);
@@ -5929,7 +5929,7 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(await testDatabase.prepare(
       'SELECT source_url,status FROM sources WHERE business_id=?',
     ).bind(websiteLessBody.business_id).first()).toEqual({
-      source_url:'https://independent-directory.example.test/website-unknown-cafe',status:'verified',
+      source_url:'https://independent-directory.example.com/website-unknown-cafe',status:'verified',
     });
     expect(await testDatabase.prepare(
       'SELECT review_status,imported_business_id FROM scout_candidates WHERE id=?',
