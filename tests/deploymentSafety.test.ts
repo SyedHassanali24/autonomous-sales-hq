@@ -99,11 +99,12 @@ describe('deployment workflow safety gates', () => {
     expect(authAccessDoc).not.toContain('Create a separately named preview Worker');
   });
 
-  it('keeps the isolated Preview runbook current and uses the mounted health route', () => {
+  it('keeps stable Preview release safety facts explicit without pinning a changing CI snapshot', () => {
     expect(previewProvisioning).toContain('re-verified 25 December 2026');
-    expect(previewProvisioning).toContain('`491dc9c81f2aca36d67c6a9dfafa4b1a8b3f742b`');
-    expect(previewProvisioning).toContain('CI #1445');
-    expect(previewProvisioning).toContain('682/682 tests');
+    expect(previewProvisioning).toContain('PR #30 remains Draft, open and unmerged');
+    expect(previewProvisioning).toContain('current integration candidate has not been deployed');
+    expect(previewProvisioning).toContain('migration 0011 and its three SCOUT tables/four indexes are absent');
+    expect(previewProvisioning).toContain('CI status is not pinned here because it changes with each commit');
     expect(previewProvisioning).toContain('`GET /api/health`');
     expect(previewProvisioning).not.toContain('health probe is `GET /health`');
     expect(previewProvisioning).toContain('four separate Owner attestations');
