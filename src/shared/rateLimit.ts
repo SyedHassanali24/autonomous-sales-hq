@@ -13,8 +13,8 @@ export async function isRateLimited(
   key: string,
   bindingRequired = false,
 ): Promise<boolean> {
-  if (!binding) return bindingRequired;
   if (!key) return true;
+  if (!binding) return bindingRequired;
   try {
     const result = await binding.limit({ key });
     return result.success !== true;
