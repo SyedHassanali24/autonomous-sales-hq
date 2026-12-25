@@ -206,7 +206,8 @@ describe('production deployment workflow safety', () => {
 
     const healthBlock = deployWorkflow.slice(healthStep);
     expect(healthBlock).toContain('https://autonomous-sales-hq.eastwala12.workers.dev');
-    expect(healthBlock).toContain('$PRODUCTION_URL/health');
+    expect(healthBlock).toContain('$PRODUCTION_URL/api/health');
+    expect(healthBlock).not.toContain('$PRODUCTION_URL/health');
     expect(healthBlock).toContain('.environment == "production"');
     expect(healthBlock).toContain('.database == "ready"');
     expect(healthBlock).toContain('.outbound == "paused"');

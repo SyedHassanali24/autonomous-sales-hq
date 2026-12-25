@@ -693,7 +693,7 @@ jobs:
           fi
           echo "Cloudflare confirms the exact checked-out source via tag/message, workflow provenance, Preview D1, APP_ENV, Access audience, isolated rate-limit namespaces and expected bindings."
 
-      - name: Probe unauthenticated Preview health endpoint
+      - name: Probe unauthenticated Preview API health endpoint
         id: health
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
@@ -702,7 +702,7 @@ jobs:
           status="$(curl --silent --show-error --max-time 20 \
             --output "$RUNNER_TEMP/preview-health.json" \
             --write-out '%{http_code}' \
-            "$PREVIEW_URL/health")"
+            "$PREVIEW_URL/api/health")"
           case "$status" in
             200)
               jq -e '
@@ -712,7 +712,7 @@ jobs:
                 .agents == "disabled"
               ' "$RUNNER_TEMP/preview-health.json" > /dev/null
               result="passed"
-              echo "Preview /health returned the expected preview-safe payload."
+              echo "Preview /api/health returned the expected preview-safe payload."
               ;;
             301|302|303|307|308|401|403)
               result="access-gated"

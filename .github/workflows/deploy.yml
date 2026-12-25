@@ -676,7 +676,7 @@ jobs:
           status="$(curl --silent --show-error --max-time 20 \
             --output "$response_file" \
             --write-out '%{http_code}' \
-            "$PRODUCTION_URL/health")"
+            "$PRODUCTION_URL/api/health")"
 
           case "$status" in
             200)

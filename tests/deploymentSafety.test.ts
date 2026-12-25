@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const productionWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
 const previewWorkflow = readFileSync(new URL('../.github/workflows/preview-harbour-table.yml', import.meta.url), 'utf8');
+const workerSource = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 
 describe('deployment workflow safety gates', () => {
   it('keeps Production deployment manual-only with no push or pull-request trigger', () => {
@@ -68,6 +69,16 @@ describe('deployment workflow safety gates', () => {
     expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.namespace_id == "91812003"');
     expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.simple.limit == 300');
     expect(previewWorkflow).toContain('"EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"');
+  });
+
+  it('probes health through the mounted /api route in both release workflows', () => {
+    expect(workerSource).toContain("api.get('/health'");
+    expect(workerSource).toContain("if (url.pathname.startsWith('/api/'))");
+    expect(workerSource).toContain("const path = url.pathname.slice(4) || '/'");
+    expect(productionWorkflow).toContain('"$PRODUCTION_URL/api/health"');
+    expect(previewWorkflow).toContain('"$PREVIEW_URL/api/health"');
+    expect(productionWorkflow).not.toContain('"$PRODUCTION_URL/health"');
+    expect(previewWorkflow).not.toContain('"$PREVIEW_URL/health"');
   });
 
   it('checks the dedicated Preview D1, Access audience, environment and disabled Cron', () => {
