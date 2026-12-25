@@ -1,7 +1,7 @@
 > **Current verified release state — 25 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged** at exact candidate HEAD `de6eb892adb7b4d3bd015373b0f4f3a27d50d6df`; it has 1,212 commits and 149 changed files. GitHub reports mergeable. Formal human reviews: **0**; requested reviewers: **0**; inline review threads: **0**.
-> - Exact-head CI [#1442](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51758652485) passed on that exact SHA: **80/80 test files, 680/680 tests, 0 npm audit vulnerabilities**, TypeScript/Worker type generation and Cloudflare Worker build all passed.
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged**. The last fully CI-verified PR head before this documentation-only status refresh was `682a4fb3c2c4851f9158943f94dcb31f65e2075e`. GitHub reports mergeable; formal human reviews: **0**; requested reviewers: **0**; inline review threads: **0**.
+> - Exact-head CI [#1443](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51759458925) completed successfully on that exact SHA: **80/80 test files, 680/680 tests, 0 npm audit vulnerabilities**, TypeScript/Worker type generation and Cloudflare Worker build all passed.
 > - The candidate branch probes the mounted API health route `/api/health` in both release workflows. The Owner Preview QA checklist uses the same route; do not test the unmounted root `/health` path.
 > - The current PR #30 candidate is **not deployed** to Preview or Production. Native Preview deployment #7 still runs older source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a`; Production remains on its existing deployment/version. A successful CI run is not a deployment or a live health check.
 > - Preview D1 remains at migrations 0001–0010; Production D1 remains at 0001–0009. Migration 0011 and SCOUT adapter schema remain absent from both. Preview has `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`; Production does not yet have that column. The recorded D1 audit used SELECT/PRAGMA only and reported `rows_written=0`.
@@ -16,7 +16,7 @@
 |---|---|---|
 | Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
 | Isolated Preview | Native Preview `harbour-table-demo` (ID `c2125407bcb34ffc87372dca4f1154bc`) on Worker `autonomous-sales-hq`; D1 `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`) | Preview exists; latest deployment #7 source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a` is older than current PR #30 head. D1 schema is 0001–0010; Owner browser QA is pending. |
-| Current candidate branch | PR #30 `integration/sales-hq-owner-review-candidate`; exact candidate HEAD `de6eb892adb7b4d3bd015373b0f4f3a27d50d6df` | Exact-head CI #1442 passed (80 files / 680 tests; zero npm audit vulnerabilities; type-check and Worker build passed). Candidate is not deployed to Preview or Production. Preview migration 0011 and a separate Preview deployment approval remain release gates. |
+| Current candidate branch | PR #30 `integration/sales-hq-owner-review-candidate`; last fully CI-verified PR head before this documentation-only status refresh: `682a4fb3c2c4851f9158943f94dcb31f65e2075e` | Exact-head CI #1443 passed (80 files / 680 tests; zero npm audit vulnerabilities; type-check and Worker build passed). The follow-up is documentation-only and must pass its own CI. Candidate is not deployed to Preview or Production. Preview migration 0011 and a separate Preview deployment approval remain release gates. |
 
 Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
