@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 const productionWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
 const previewWorkflow = readFileSync(new URL('../.github/workflows/preview-harbour-table.yml', import.meta.url), 'utf8');
 const workerSource = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+const previewOwnerQa = readFileSync(new URL('../docs/PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md', import.meta.url), 'utf8');
+const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
 describe('deployment workflow safety gates', () => {
   it('keeps Production deployment manual-only with no push or pull-request trigger', () => {
@@ -79,6 +81,15 @@ describe('deployment workflow safety gates', () => {
     expect(previewWorkflow).toContain('"$PREVIEW_URL/api/health"');
     expect(productionWorkflow).not.toContain('"$PRODUCTION_URL/health"');
     expect(previewWorkflow).not.toContain('"$PREVIEW_URL/health"');
+  });
+
+  it('keeps operator documentation on the mounted /api/health route', () => {
+    expect(previewOwnerQa).toContain('`/api/health`');
+    expect(previewOwnerQa).not.toContain('`/health`');
+    expect(previewOwnerQa).toContain('Preview `/api/health`');
+    expect(previewOwnerQa).not.toContain('Preview `/health`');
+    expect(readme).toContain('mounted `/api/health` route');
+    expect(readme).not.toContain('Production `/health`');
   });
 
   it('checks the dedicated Preview D1, Access audience, environment and disabled Cron', () => {

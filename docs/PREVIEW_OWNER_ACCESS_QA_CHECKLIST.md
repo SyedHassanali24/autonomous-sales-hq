@@ -33,13 +33,13 @@ A further read-only reconciliation on 24 December 2026 compared the exact-email 
 2. Complete the Cloudflare Access login with the Owner identity that is explicitly allowed by the Preview Access application.
 3. Confirm that the Sales HQ application loads and that the signed-in workspace identity resolves to the Owner role.
 4. Open these read-only routes in the same authenticated profile:
-   - `/health` — expect HTTP 200 and JSON showing `environment: "preview"`, `database: "ready"`, `outbound: "paused"`, and `agents: "disabled"`.
+   - `/api/health` — expect HTTP 200 and JSON showing `environment: "preview"`, `database: "ready"`, `outbound: "paused"`, and `agents: "disabled"`.
    - `/api/auth/me` — expect HTTP 200 and `member.role: "owner"`.
    - `/api/agents/scout/candidates?limit=1` — expect HTTP 200. An empty candidate list is acceptable; this is only a read.
    - `/api/agents/scout/runs` — expect HTTP 200. An empty run list is acceptable; this is only a read.
 5. Refresh the app once and confirm the Owner identity remains valid. Do not change workspace settings or team membership as part of this QA.
 
-A successful `/health` response alone is not proof that Owner authentication works. The Owner `/api/auth/me` response is a separate required check.
+A successful `/api/health` response alone is not proof that Owner authentication works. The Owner `/api/auth/me` response is a separate required check.
 
 ## 4. Owner UI — SCOUT quota presentation (read-only)
 
@@ -84,7 +84,7 @@ Record only:
 
 - Preview deployment ID, stable Preview URL, exact source SHA, and workflow run URL;
 - timestamp in Asia/Karachi;
-- `/health` HTTP status and the four expected JSON values;
+- `/api/health` HTTP status and the four expected JSON values;
 - `/api/auth/me` HTTP status and role (do not copy the person's email into a public report);
 - non-Owner edge result (blocked/challenged before app load);
 - whether the UI loaded and refreshed successfully.
@@ -97,7 +97,7 @@ Preview Owner-access QA passes only when all of the following are true:
 
 - exact deployment/source/binding identity is verified;
 - the Owner completes Access login and `/api/auth/me` returns `200` with role `owner`;
-- Preview `/health` reports the Preview environment, ready database, paused outbound, and disabled agents;
+- Preview `/api/health` reports the Preview environment, ready database, paused outbound, and disabled agents;
 - a non-Owner identity is blocked by the Owner-only Access policy before application access;
 - the application remains usable after refresh; and
 - no deployment, migration, agent activation, provider request, database mutation, or outbound message occurred during QA.
