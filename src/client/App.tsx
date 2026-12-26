@@ -6,7 +6,7 @@ import { contactSupportsPermissionChannel } from '../shared/permissions';
 import { buildFieldVisitCard, selectLatestFieldVisitInspection } from '../shared/fieldVisitCard';
 import { formatKarachiDateTimeLocal, parseKarachiDateTimeLocal } from '../shared/karachiDateTime';
 import { canViewDemoLab } from '../shared/roleAccess';
-import { isScoutOverpassRegistryUrl } from '../shared/scoutOverpass';
+import { isScoutOverpassRegistryUrl, SCOUT_OSM_ATTRIBUTION_URL } from '../shared/scoutOverpass';
 import HarbourTableDemo from './HarbourTableDemo';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
@@ -1640,7 +1640,7 @@ export default function App() {
                 <span className="status-chip draft">{candidate.review_status}</span>
               </div>;
             })}</div>}
-            <p className="form-hint">© OpenStreetMap contributors · Open Database License (ODbL). Verified status requires a separate source URL and Owner note. CRM import creates only a business record; contacts and channel permissions remain absent until separately recorded.</p>
+            <p className="form-hint"><a href={SCOUT_OSM_ATTRIBUTION_URL} target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">Open Database License (ODbL)</a>. Verified status requires a separate source URL and Owner note. CRM import creates only a business record; contacts and channel permissions remain absent until separately recorded.</p>
           </article>
           {(myRole==='owner'||myRole==='admin')&&<article className="privacy-review-panel">
             <div className="panel-heading"><div><div className="eyebrow">SCOUT · RUN HISTORY</div><h2>Research run history</h2><p className="panel-subtitle">Read-only record of prior Owner-triggered source runs. Opening this panel never starts a provider request or activates SCOUT.</p></div><span className="status-chip draft">{scoutRuns.length} RUNS</span></div>

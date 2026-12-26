@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildScoutSourceReadiness, type ScoutSourceRecord } from '../src/shared/scout';
 import { karachiDateOnly } from '../src/shared/karachiDateTime';
+import { SCOUT_OSM_ATTRIBUTION_URL } from '../src/shared/scoutOverpass';
 
 const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
 const sourceContract = readFileSync(new URL('../docs/SCOUT_APPROVED_SOURCE_ADAPTER_CONTRACT.md', import.meta.url), 'utf8');
+const clientApp = readFileSync(new URL('../src/client/App.tsx', import.meta.url), 'utf8');
 
 const makeSource=(overrides:Partial<ScoutSourceRecord> = {}):ScoutSourceRecord=>({
   id:'source-1',
@@ -106,6 +108,18 @@ describe('SCOUT read-only source readiness',()=>{
   });
 });
 
+
+
+describe('SCOUT attribution links', () => {
+  it('links OpenStreetMap contributor credit and the ODbL licence to their official pages', () => {
+    const attributionStart = clientApp.indexOf('<a href={SCOUT_OSM_ATTRIBUTION_URL}');
+    expect(attributionStart).toBeGreaterThanOrEqual(0);
+    const attribution = clientApp.slice(attributionStart, attributionStart + 800);
+    expect(attribution).toContain('<a href={SCOUT_OSM_ATTRIBUTION_URL} target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>');
+    expect(attribution).toContain('<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">Open Database License (ODbL)</a>');
+    expect(attribution).toContain('Verified status requires a separate source URL and Owner note.');
+  });
+});
 
 describe('SCOUT daily quota calendar boundary', () => {
   it('uses the configured Karachi calendar date, not the UTC date, for daily usage buckets', () => {
