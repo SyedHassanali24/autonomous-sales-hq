@@ -8,7 +8,11 @@
 
 A free-first, human-supervised sales operations platform for a small digital agency. It is designed to discover opportunities through permitted sources, research business needs, qualify leads, prepare transparent outreach, manage conversations and follow-ups, build scoped proposals, and track the first verified paid sale.
 
-> Production Worker remains deployed behind Cloudflare Access. PR #33 has merged to main and the Production deploy workflow is now manual-only and owner-gated. The integrated PR #30 application candidate remains Draft/unmerged; it has not been deployed to the isolated Preview. All ten agents remain disabled and global outbound remains paused.
+> **Verified release status — 25 December 2026:** PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains Draft, open and unmerged. The last fully CI-verified PR head before this documentation-only status refresh was `682a4fb3c2c4851f9158943f94dcb31f65e2075e`; [CI #1443](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51759458925) completed successfully on that exact SHA: **80/80 test files and 680/680 tests**, `npm audit --audit-level=high` found **0 vulnerabilities**, and TypeScript/Worker type generation plus the Cloudflare Worker build passed. Production and Preview health probes use the mounted `/api/health` route; the Owner Preview QA checklist uses the same path. Formal human PR reviews: **0**; requested reviewers: **0**. The candidate is not deployed to Preview or Production. Preview #7 still runs older source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a`; Production remains on its existing deployment. This follow-up changes release documentation only; its own exact-head CI must pass before any release decision. No Preview/Production deployment, D1 migration, Access write, merge, agent activation or outbound activity has been performed.
+
+> **Native Preview exists:** `harbour-table-demo` (Preview ID `c2125407bcb34ffc87372dca4f1154bc`) on Worker `autonomous-sales-hq`; stable URL `https://harbour-table-demo-autonomous-sales-hq.eastwala12.workers.dev`. Latest deployment #7 uses older source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a`; the current PR #30 candidate is not deployed. Deployment #7 uses dedicated Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2`, `APP_ENV=preview`, a separate Access audience and isolated rate-limit namespaces. The Access app has one Owner-only Allow policy; real browser Owner login/non-owner denial remain untested.
+
+> Preview D1 ledger is 0001–0010; Production D1 is 0001–0009. Migration 0011 and its SCOUT tables/adapter columns are absent in both. Preview `proposals.tax_evidence_ref` is `TEXT NOT NULL DEFAULT ''`. Preview read-only counts: businesses, contacts, permissions, discovery records, deals, proposals and tasks are zero; members is one. Every D1 query reported `rows_written=0`. Ten role handlers remain paused/disabled, task rows are zero, both global pauses are true and automation remains assisted. No first sale is verified.
 
 ## Locked decisions
 - Completely separate from AFSANA. No AFSANA repository, Worker or database is modified.
@@ -33,12 +37,18 @@ A free-first, human-supervised sales operations platform for a small digital age
 
 ## Database and status
 - Dedicated D1 database: autonomous-sales-hq, APAC.
-- Migrations 0001–0010 are in the repository. Production D1 has 0001–0009 only; Preview D1 has 0001–0010, including proposal tax evidence. The Preview migration is not approved for Production.
-- All ten agents are seeded but paused; no outbound automation is active.
-- Five base service categories and the Restaurant Digital Starter package remain drafts; no package is published.
-- Latest read-only Production D1 audit on 2026-12-21: five business prospects and five contacts; zero active contact permissions, discoveries, conversations, proposals, deals, active services or packages.
+- Migrations 0001–0011 are in the repository. The latest 23 December read-only audit found Preview D1 at 0001–0010 and Production D1 at 0001–0009. Migration 0011 is **not applied** in either environment; Preview migration 0011 requires separate explicit Owner approval. Production migration 0010/0011 require separate Production approvals.
+- Preview D1 `proposals.tax_evidence_ref` is verified as `TEXT NOT NULL DEFAULT ''`; its migration 0010 checksum matches the repository artifact. Do not replay migrations 0002–0010.
+- Production D1 read-only baseline on 23 December: five businesses and five contacts; zero contact-permission records, discovery records, conversations, proposals or deals. There is no verified first sale.
+- All ten roles are seeded and paused; zero are enabled, there are zero task rows, global agent/outbound pauses are true and automation mode is assisted.
+- Read-only Preview D1 verification on 23 December confirmed ledger 0001–0010, ten roles, zero enabled roles, both global pauses true, assisted mode and zero task rows. Native Preview deployment #7 is present, but runs older source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a`; the current PR #30 candidate has not yet been deployed there.
+- The native Harbour Table Preview currently runs older deployment #7 source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a`, not the current PR #30 candidate. Do not treat its URL as evidence that the latest candidate is deployed. Production and Preview code releases are distinct.
 - Customer discovery and channel-specific permission must be real and recorded. Public contact details are not consent.
 - No customer payment evidence should be counted unless independently verified.
+
+## Current implementation limits
+
+The ten role handlers are bounded, deterministic internal workflows/readiness checks—not ten autonomous AI agents. No LLM/provider integration, automatic external prospect discovery, inbox connector or outbound email/WhatsApp sender is active. LENS can inspect an Owner-selected approved public page; it is not an automatic website crawler. The latest hostname hardening is code-only and has not been exercised against live Preview DNS. A Cloudflare Workers AI provider candidate and its default-off, usage/privacy gates are documented in [the agent capability roadmap](docs/AGENT_CAPABILITY_DELIVERY_ROADMAP.md); no AI binding or inference call is enabled. ECHO can prepare internal drafts only. All agents and outbound remain paused until separately reviewed and approved.
 
 ## First verified sale workflow
 See [planning/FIRST_SALE_PLAYBOOK.md](planning/FIRST_SALE_PLAYBOOK.md) for the owner checklist, discovery questions, CRM evidence rules, qualification criteria, offer approval, proposal limitations, acceptance, payment verification and delivery handover.
@@ -64,14 +74,6 @@ npm test
 npm run build
 ```
 
-## Current release status — 21 December 2026
-
-- Main commit: b50a9ca15d54f700f59e285a9a2fe421b2a01283.
-- PR #33 is merged; Production deployment is manual-only and owner/schema gated. No Production release was performed by the PR #33 merge.
-- PR #30 remains Draft and unmerged at 0fb4fc40deb319573170e899d988c7940b5d55e4; exact-head CI passed 72/72 test files and 506/506 tests, typecheck, Worker build and dependency audit (0 vulnerabilities).
-- Integrated Preview has not yet been deployed. A previous owner-dispatched Preview run failed its read-only D1 API preflight with HTTP 403. The workflow now logs Cloudflare's actual error response and identifies the D1 Read permission/scope requirement.
-- GitHub currently reports main as unprotected; configure branch protection and required CI in repository Settings → Branches before relying on merge enforcement.
-
 ## Deployment
 See docs/DEPLOYMENT.md. Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/. The manual/CI Cloudflare deploy workflow uses the GitHub Actions secret `CLOUDFLARE_API_TOKEN`; never put the token in Git or chat. Cloudflare Access protects the private workspace using the owner's approved sign-in identity.
 
@@ -79,6 +81,6 @@ See docs/DEPLOYMENT.md. Production URL: https://autonomous-sales-hq.eastwala12.w
 - Private APIs fail closed without a Cloudflare Access identity and active D1 membership.
 - No secrets, customer records, private messages or raw lead lists in this public repository.
 - Public contact details do not constitute marketing consent.
-- Outbound is not implemented/enabled; future sends must check channel permission, suppression, platform policy and owner approval.
+- No external outbound sender is connected or enabled. ECHO drafts are internal-only; any future send must check channel permission, suppression, platform policy and owner approval.
 - AI assistants disclose that they are AI and never impersonate human employees.
 - A sale is counted only after accepted scope and independently verified payment.

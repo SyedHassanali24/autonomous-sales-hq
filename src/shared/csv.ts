@@ -1,6 +1,9 @@
 export const MAX_CSV_BYTES = 65_536;
 export const MAX_CSV_ROWS = 15;
 
+/** Blank header-only template for owner-supervised manual CRM imports. */
+export const BUSINESS_CSV_TEMPLATE = 'name,industry,city,website_url,country_code,business_email,business_phone,source_url\r\n';
+
 export type CsvBusinessRow = {
   name: string;
   industry: string;
@@ -22,9 +25,27 @@ function parseRecords(input: string): string[][] {
   let record: string[] = [];
   let cell = '';
   let quoted = false;
+  let quoteClosed = false;
 
   for (let index = 0; index < input.length; index++) {
     const char = input[index];
+    if (quoteClosed) {
+      if (char === ',') {
+        record.push(cell);
+        cell = '';
+        quoteClosed = false;
+      } else if (char === '\n' || (char === '\r' && input[index + 1] === '\n')) {
+        record.push(cell);
+        if (record.some(value => value.trim() !== '')) records.push(record);
+        record = [];
+        cell = '';
+        quoteClosed = false;
+        if (char === '\r') index++;
+      } else {
+        throw new Error('CSV_INVALID_QUOTE');
+      }
+      continue;
+    }
     if (quoted) {
       if (char === '"') {
         if (input[index + 1] === '"') {
@@ -32,6 +53,7 @@ function parseRecords(input: string): string[][] {
           index++;
         } else {
           quoted = false;
+          quoteClosed = true;
         }
       } else {
         cell += char;
@@ -85,12 +107,15 @@ export function parseBusinessCsv(input: string): ParsedBusinessCsv {
   };
   const indexes = {} as Record<keyof CsvBusinessRow, number>;
   for (const [key, candidates] of Object.entries(aliases) as [keyof CsvBusinessRow, string[]][]) {
-    indexes[key] = headers.findIndex(header => candidates.includes(header));
+    const matches = headers.flatMap((header, index) => candidates.includes(header) ? [index] : []);
+    if (matches.length > 1) throw new Error('CSV_DUPLICATE_HEADER');
+    indexes[key] = matches[0] ?? -1;
   }
   if (indexes.name < 0 || indexes.industry < 0) throw new Error('CSV_REQUIRED_HEADERS_MISSING');
 
   const dataRecords = records.slice(1);
   if (dataRecords.length > MAX_CSV_ROWS) throw new Error('CSV_TOO_MANY_ROWS');
+  if (dataRecords.some(record => record.length > headers.length)) throw new Error('CSV_ROW_HAS_EXTRA_COLUMNS');
 
   const rows = dataRecords.map(record => {
     const value = (key: keyof CsvBusinessRow): string => {

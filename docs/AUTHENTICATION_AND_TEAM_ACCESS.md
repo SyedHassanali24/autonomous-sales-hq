@@ -2,7 +2,7 @@
 
 ## Architecture
 
-Authentication is delegated to Cloudflare Access. The Worker reads the identity that Cloudflare Access has already validated via ctx.access.getIdentity(). D1 stores workspace membership, display name, role and status; this project does not store passwords or create a second session cookie.
+Authentication is delegated to Cloudflare Access, which remains the edge identity gate. The Worker accepts the identity through `ctx.access.getIdentity()` when the runtime supplies that API. In the current Static Assets routing, the internal router does not forward `ctx.access`, so the Worker instead reads the edge-issued `cf-access-jwt-assertion` header and verifies its RS256 signature against the issuer's Cloudflare Access JWKS. The verifier checks the configured issuer, application audience, expiry and not-before time; missing, malformed, mismatched or unverifiable tokens are rejected. The Worker does not trust a browser-supplied email. D1 then checks that the identity email maps to an active workspace member and applies the stored role. This project does not store passwords or create a second session cookie.
 
 The application fails closed:
 - No Access identity → HTTP 401.
@@ -11,6 +11,15 @@ The application fails closed:
 - API writes require a same-origin request and JSON content type.
 
 Cloudflare Access protects the Worker at the edge. Protect the entire Worker (production and preview), not only a UI path. Cloudflare Zero Trust Free currently allows up to 50 users; verify the plan limit before adding a larger team.
+
+## Request rate limiting
+
+The Worker has separate Cloudflare Rate Limiting bindings for edge/IP traffic and authenticated workspace identities, with distinct Preview and Production namespaces. Cloudflare's per-location counters are approximate and are not a global quota or a replacement for WAF controls.
+
+- A missing binding is tolerated in local/test environments only when `APP_ENV` is unset; Preview/Production pass their environment marker so a missing configured binding blocks the request.
+- If a configured limiter reports an exhausted budget, the request is blocked with HTTP 429.
+- If a configured limiter throws, rejects or returns a malformed response, or an authenticated identity cannot be converted to a limiter key, that request is also blocked (fail-closed); investigate the binding/service health rather than silently bypassing the guard.
+- The application does not treat this limiter as a substitute for authentication, role checks, explicit permission records or Owner approvals.
 
 ## First owner setup
 
@@ -43,7 +52,25 @@ Cloudflare Access controls the authentication session and its duration. The app 
 
 Without Cloudflare Access, private APIs intentionally return 401. Do not weaken this guard to make local preview appear authenticated. Use Cloudflare's documented local Access identity emulation only in a non-production development environment.
 
-
 ## Existing account configuration
 
-The Cloudflare Zero Trust organization is initialized as `Autonomous Sales HQ`, using `sparkling-hall-9f28.cloudflareaccess.com`, with an `Email One-Time PIN` identity provider and a 12-hour organization session. The Worker-specific Access application and email Allow policy are still pending until deployment and owner-email selection.
+The Cloudflare Zero Trust organization is initialized as `Autonomous Sales HQ`, using `sparkling-hall-9f28.cloudflareaccess.com`, with an `Email One-Time PIN` identity provider and a 12-hour organization session.
+
+A production self-hosted Access application named `Autonomous Sales HQ — Owner Only` is already configured for the existing `autonomous-sales-hq` Worker, with an Allow policy restricted to the owner's exact email. This is the production application, not a separate preview application. Do not repurpose it for preview.
+
+## Isolated preview identity configuration
+
+The Worker accepts optional environment bindings `ACCESS_ISSUER` and `ACCESS_AUDIENCE` for Cloudflare Access JWT validation. If either is omitted, the existing production constants remain the fallback, preserving the current production identity configuration.
+
+For the current Harbour Table isolated Preview:
+1. Use the named native Cloudflare Worker Preview `harbour-table-demo` on the existing `autonomous-sales-hq` Worker script; this is a separate Preview deployment/hostname, not a second Worker script.
+2. Keep a separate Cloudflare Access self-hosted application for the Preview hostname. Do not reuse or repurpose the Production Access application.
+3. Restrict its Allow policy to the owner's exact email; do not use Everyone.
+4. Set Preview-only `ACCESS_ISSUER` to that Access application's team issuer URL and `ACCESS_AUDIENCE` to its application audience tag.
+5. Keep the dedicated Preview D1 database and Preview-only rate-limit namespaces. Never bind Preview to Production D1 or Production rate-limit namespaces.
+6. Verify that Preview rejects Production JWTs and Production rejects Preview JWTs.
+7. Complete Owner login/non-Owner denial checks before any Preview candidate is treated as browser-QA approved.
+
+For a future, separately hosted Worker, provision its own hostname, Access application, issuer/audience, D1 database and rate-limit namespaces using the same isolation rules.
+
+Do not set preview bindings on the production Worker. Do not copy production member rows or secrets into preview. Keep agents and outbound disabled in every preview environment.

@@ -22,6 +22,11 @@ on:
         required: true
         type: boolean
         default: false
+      preview_migration_0011_applied:
+        description: "I verified Preview migration 0011 SCOUT schema and its exact schema_migrations checksum."
+        required: true
+        type: boolean
+        default: false
       preview_deploy_approved:
         description: "I explicitly approve deployment of this integrated Worker to isolated Preview."
         required: true
@@ -38,8 +43,8 @@ concurrency:
 
 jobs:
   preview:
-    # Must be dispatched/re-run by the owner account on main after all Preview-only schema gates are complete.
-    if: github.ref == 'refs/heads/main' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.preview_ledger_reconciled == true && inputs.preview_migration_0010_applied == true && inputs.preview_deploy_approved == true
+    # Dispatch this workflow using the candidate branch in GitHub Actions; the same workflow path already exists on default branch.
+    if: github.ref == 'refs/heads/integration/sales-hq-owner-review-candidate' && github.actor == 'SyedHassanali24' && github.triggering_actor == 'SyedHassanali24' && inputs.preview_ledger_reconciled == true && inputs.preview_migration_0010_applied == true && inputs.preview_migration_0011_applied == true && inputs.preview_deploy_approved == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -113,14 +118,43 @@ jobs:
       - name: Audit locked dependencies for high and critical vulnerabilities
         run: npm audit --audit-level=high
 
-      - name: Verify Cloudflare token exists
+      - name: Verify Cloudflare token status and expiry
         env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          if [ -z "$CF_TOKEN" ]; then
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "::error::Missing CLOUDFLARE_API_TOKEN repository secret."
             exit 1
           fi
+
+          response_file="$RUNNER_TEMP/cloudflare-token-verify.json"
+          if ! status="$(curl --silent --show-error --max-time 20 \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/user/tokens/verify")"; then
+            echo "::error::Could not reach Cloudflare token verification endpoint."
+            exit 1
+          fi
+
+          if [ "$status" != "200" ] || ! jq -e '.success == true' "$response_file" > /dev/null 2>&1; then
+            detail="$(jq -r '[.errors[]? | (.message // tostring)] | join("; ")' "$response_file" 2>/dev/null | tr '\r\n' ' ' | cut -c1-500 || true)"
+            if [ -z "$detail" ] || [ "$detail" = "null" ]; then
+              detail="Cloudflare returned no structured error message."
+            fi
+            echo "::error::Cloudflare API token verification failed (HTTP $status). Check that CLOUDFLARE_API_TOKEN is valid, enabled and not expired. Response: $detail" >&2
+            exit 1
+          fi
+
+          token_status="$(jq -r '.result.status // "unknown"' "$response_file")"
+          expires_on="$(jq -r '.result.expires_on // "not set"' "$response_file")"
+          if [ "$token_status" != "active" ]; then
+            echo "::error::Cloudflare API token is not active (status: $token_status). Renew or enable the token." >&2
+            exit 1
+          fi
+          echo "Cloudflare API token is active; expiration: $expires_on. Token value was not printed."
 
       - name: Read-only verify Preview D1 migration ledger and required column
         env:
@@ -152,7 +186,7 @@ jobs:
               if [ -z "$detail" ] || [ "$detail" = "null" ]; then
                 detail="Cloudflare returned no structured error message."
               fi
-              echo "::error::Cloudflare D1 read-only preflight failed (HTTP $status). Confirm CLOUDFLARE_API_TOKEN has D1 Read permission scoped to this account and database. Response: $detail" >&2
+              echo "::error::Cloudflare D1 read-only preflight failed (HTTP $status). Confirm CLOUDFLARE_API_TOKEN has the account-level D1 Read permission for Cloudflare account $ACCOUNT_ID; D1 Read is not a per-database grant, and this SELECT-only preflight does not require D1 Write. Response: $detail" >&2
               return 1
             fi
 
@@ -171,7 +205,8 @@ jobs:
             {"migration_id":"0007_manual_csv_import_provenance","checksum":"e090db74e54715653d9caead0debb3eb815ab296"},
             {"migration_id":"0008_discovery_records","checksum":"dd1793fb9adb16d364cf28aa397d61a4f78d9d1d"},
             {"migration_id":"0009_owner_reviewed_proposals","checksum":"22fce502e012518d87a1954ecf12b08e54a28bad"},
-            {"migration_id":"0010_proposal_tax_evidence","checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"}
+            {"migration_id":"0010_proposal_tax_evidence","checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"},
+            {"migration_id":"0011_scout_overpass_adapter","checksum":"aa4a0def8bf5429b94327e02a11f07ac54cb2b7e"}
           ]'
           if ! jq -e --argjson expected "$expected_ledger" '
             .success == true and
@@ -179,7 +214,7 @@ jobs:
             .result[0].meta.rows_written == 0 and
             ([.result[0].results[]? | {migration_id, checksum}] | sort_by(.migration_id)) == $expected
           ' <<< "$ledger_response" > /dev/null; then
-            echo "::error::Preview D1 migration-ledger response did not match the expected 0001–0010 read-only snapshot. Actual response summary follows (no secrets):"
+            echo "::error::Preview D1 migration-ledger response did not match the expected 0001–0011 read-only snapshot. Actual response summary follows (no secrets):"
             jq -c '{
               success,
               errors,
@@ -217,7 +252,308 @@ jobs:
             }' <<< "$column_response"
             exit 1
           fi
-          echo "Preview D1 ledger 0001–0010 and proposals.tax_evidence_ref verified read-only; no SQL writes performed."
+          source_columns_sql="SELECT name, type, \"notnull\" AS not_null, dflt_value AS default_value FROM pragma_table_info('source_registry') WHERE name IN ('adapter_id','adapter_enabled') ORDER BY name"
+          source_columns_response="$(query_preview_d1 "$source_columns_sql")"
+          if ! jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            ([.result[0].results[]? | {name, type, not_null, default_value}] | sort_by(.name)) == [
+              {name:"adapter_enabled",type:"INTEGER",not_null:1,default_value:"0"},
+              {name:"adapter_id",type:"TEXT",not_null:0,default_value:null}
+            ]
+          ' <<< "$source_columns_response" > /dev/null; then
+            echo "::error::Preview D1 source_registry SCOUT adapter columns did not match migration 0011. Actual response summary follows (no secrets):"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                columns: [.results[]? | {name, type, not_null, default_value}]
+              }]
+            }' <<< "$source_columns_response"
+            exit 1
+          fi
+
+          scout_tables_sql="SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('scout_adapter_runs','scout_candidates','scout_source_daily_usage') ORDER BY name"
+          scout_tables_response="$(query_preview_d1 "$scout_tables_sql")"
+          if ! jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            ([.result[0].results[]?.name] | sort) == ["scout_adapter_runs","scout_candidates","scout_source_daily_usage"]
+          ' <<< "$scout_tables_response" > /dev/null; then
+            echo "::error::Preview D1 SCOUT migration tables are missing or unexpected. Actual response summary follows (no secrets):"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                tables: [.results[]?.name]
+              }]
+            }' <<< "$scout_tables_response"
+            exit 1
+          fi
+
+          scout_columns_sql="SELECT
+            (SELECT COUNT(*) FROM pragma_table_info('scout_adapter_runs')) AS run_columns,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_adapter_runs') WHERE name IN ('id','source_id','adapter_id','started_by_member_id','requested_at','finished_at','status','http_status','response_bytes','candidate_count','rejected_count','error_code','created_at')) AS run_required,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_candidates')) AS candidate_columns,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_candidates') WHERE name IN ('id','source_id','adapter_id','provider_id','provider_type','name','amenity','cuisine','street','suburb','postcode','website_url','latitude','longitude','source_url','attribution_url','first_seen_at','last_seen_at','review_status','reviewed_by_member_id','reviewed_at','imported_business_id','created_at','updated_at')) AS candidate_required,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_source_daily_usage')) AS usage_columns,
+            (SELECT COUNT(*) FROM pragma_table_info('scout_source_daily_usage') WHERE name IN ('source_id','usage_date','request_count','last_requested_at','updated_at')) AS usage_required"
+          scout_columns_response="$(query_preview_d1 "$scout_columns_sql")"
+          if ! jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            (.result[0].results | length == 1) and
+            .result[0].results[0] == {
+              run_columns:13,run_required:13,
+              candidate_columns:24,candidate_required:24,
+              usage_columns:5,usage_required:5
+            }
+          ' <<< "$scout_columns_response" > /dev/null; then
+            echo "::error::Preview D1 SCOUT table columns did not match migration 0011. Actual read-only counts follow:"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                columns: .results
+              }]
+            }' <<< "$scout_columns_response"
+            exit 1
+          fi
+
+          scout_semantics_sql="$(cat <<'SQL'
+          WITH
+            expected_columns(table_name,cid,name,column_type,not_null,default_value,pk) AS (VALUES
+              ('scout_adapter_runs',0,'id','TEXT',0,NULL,1),
+              ('scout_adapter_runs',1,'source_id','TEXT',1,NULL,0),
+              ('scout_adapter_runs',2,'adapter_id','TEXT',1,NULL,0),
+              ('scout_adapter_runs',3,'started_by_member_id','TEXT',1,NULL,0),
+              ('scout_adapter_runs',4,'requested_at','TEXT',1,NULL,0),
+              ('scout_adapter_runs',5,'finished_at','TEXT',0,NULL,0),
+              ('scout_adapter_runs',6,'status','TEXT',1,NULL,0),
+              ('scout_adapter_runs',7,'http_status','INTEGER',0,NULL,0),
+              ('scout_adapter_runs',8,'response_bytes','INTEGER',1,'0',0),
+              ('scout_adapter_runs',9,'candidate_count','INTEGER',1,'0',0),
+              ('scout_adapter_runs',10,'rejected_count','INTEGER',1,'0',0),
+              ('scout_adapter_runs',11,'error_code','TEXT',0,NULL,0),
+              ('scout_adapter_runs',12,'created_at','TEXT',1,'CURRENT_TIMESTAMP',0),
+              ('scout_candidates',0,'id','TEXT',0,NULL,1),
+              ('scout_candidates',1,'source_id','TEXT',1,NULL,0),
+              ('scout_candidates',2,'adapter_id','TEXT',1,NULL,0),
+              ('scout_candidates',3,'provider_id','TEXT',1,NULL,0),
+              ('scout_candidates',4,'provider_type','TEXT',1,NULL,0),
+              ('scout_candidates',5,'name','TEXT',1,NULL,0),
+              ('scout_candidates',6,'amenity','TEXT',1,NULL,0),
+              ('scout_candidates',7,'cuisine','TEXT',0,NULL,0),
+              ('scout_candidates',8,'street','TEXT',0,NULL,0),
+              ('scout_candidates',9,'suburb','TEXT',0,NULL,0),
+              ('scout_candidates',10,'postcode','TEXT',0,NULL,0),
+              ('scout_candidates',11,'website_url','TEXT',0,NULL,0),
+              ('scout_candidates',12,'latitude','REAL',1,NULL,0),
+              ('scout_candidates',13,'longitude','REAL',1,NULL,0),
+              ('scout_candidates',14,'source_url','TEXT',1,NULL,0),
+              ('scout_candidates',15,'attribution_url','TEXT',1,NULL,0),
+              ('scout_candidates',16,'first_seen_at','TEXT',1,NULL,0),
+              ('scout_candidates',17,'last_seen_at','TEXT',1,NULL,0),
+              ('scout_candidates',18,'review_status','TEXT',1,char(39)||'unverified'||char(39),0),
+              ('scout_candidates',19,'reviewed_by_member_id','TEXT',0,NULL,0),
+              ('scout_candidates',20,'reviewed_at','TEXT',0,NULL,0),
+              ('scout_candidates',21,'imported_business_id','TEXT',0,NULL,0),
+              ('scout_candidates',22,'created_at','TEXT',1,'CURRENT_TIMESTAMP',0),
+              ('scout_candidates',23,'updated_at','TEXT',1,'CURRENT_TIMESTAMP',0),
+              ('scout_source_daily_usage',0,'source_id','TEXT',1,NULL,1),
+              ('scout_source_daily_usage',1,'usage_date','TEXT',1,NULL,2),
+              ('scout_source_daily_usage',2,'request_count','INTEGER',1,'0',0),
+              ('scout_source_daily_usage',3,'last_requested_at','TEXT',0,NULL,0),
+              ('scout_source_daily_usage',4,'updated_at','TEXT',1,'CURRENT_TIMESTAMP',0)
+            ),
+            actual_columns AS (
+              SELECT 'scout_adapter_runs' AS table_name,cid,name,type AS column_type,"notnull" AS not_null,dflt_value AS default_value,pk
+                FROM pragma_table_info('scout_adapter_runs')
+              UNION ALL
+              SELECT 'scout_candidates',cid,name,type,"notnull",dflt_value,pk
+                FROM pragma_table_info('scout_candidates')
+              UNION ALL
+              SELECT 'scout_source_daily_usage',cid,name,type,"notnull",dflt_value,pk
+                FROM pragma_table_info('scout_source_daily_usage')
+            ),
+            expected_foreign_keys(table_name,referenced_table,from_column,to_column,fk_update_action,fk_delete_action,match_mode) AS (VALUES
+              ('scout_adapter_runs','source_registry','source_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_adapter_runs','members','started_by_member_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_candidates','source_registry','source_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_candidates','members','reviewed_by_member_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_candidates','businesses','imported_business_id','id','NO ACTION','NO ACTION','NONE'),
+              ('scout_source_daily_usage','source_registry','source_id','id','NO ACTION','NO ACTION','NONE')
+            ),
+            actual_foreign_keys AS (
+              SELECT 'scout_adapter_runs' AS table_name,"table" AS referenced_table,"from" AS from_column,"to" AS to_column,"on_update" AS fk_update_action,"on_delete" AS fk_delete_action,"match" AS match_mode
+                FROM pragma_foreign_key_list('scout_adapter_runs')
+              UNION ALL
+              SELECT 'scout_candidates',"table","from","to",on_update,on_delete,"match"
+                FROM pragma_foreign_key_list('scout_candidates')
+              UNION ALL
+              SELECT 'scout_source_daily_usage',"table","from","to",on_update,on_delete,"match"
+                FROM pragma_foreign_key_list('scout_source_daily_usage')
+            )
+            SELECT
+              (SELECT COUNT(*) FROM expected_columns) AS expected_columns,
+              (SELECT COUNT(*) FROM actual_columns) AS actual_columns,
+              (SELECT COUNT(*) FROM expected_columns e WHERE NOT EXISTS (
+                SELECT 1 FROM actual_columns a
+                 WHERE a.table_name=e.table_name AND a.cid=e.cid AND a.name=e.name
+                   AND a.column_type=e.column_type AND a.not_null=e.not_null
+                   AND a.default_value IS e.default_value AND a.pk=e.pk
+              )) AS column_mismatches,
+              (SELECT COUNT(*) FROM expected_foreign_keys) AS expected_foreign_keys,
+              (SELECT COUNT(*) FROM actual_foreign_keys) AS actual_foreign_keys,
+              (SELECT COUNT(*) FROM expected_foreign_keys e WHERE NOT EXISTS (
+                SELECT 1 FROM actual_foreign_keys a
+                 WHERE a.table_name=e.table_name AND a.referenced_table=e.referenced_table
+                   AND a.from_column=e.from_column AND a.to_column=e.to_column
+                   AND a.fk_update_action=e.fk_update_action AND a.fk_delete_action=e.fk_delete_action
+                   AND a.match_mode=e.match_mode
+              )) AS foreign_key_mismatches
+          SQL
+          )"
+          scout_semantics_response="$(query_preview_d1 "$scout_semantics_sql")"
+          if ! jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            (.result[0].results | length == 1) and
+            .result[0].results[0] == {
+              expected_columns:42,actual_columns:42,column_mismatches:0,
+              expected_foreign_keys:6,actual_foreign_keys:6,foreign_key_mismatches:0
+            }
+          ' <<< "$scout_semantics_response" > /dev/null; then
+            echo "::error::Preview D1 SCOUT column definitions or foreign-key targets did not match migration 0011. Actual read-only details follow:"
+            jq -c '{success,errors,result:[.result[]?|{rows_written:.meta.rows_written,details:.results}]}' <<< "$scout_semantics_response"
+            exit 1
+          fi
+
+          scout_indexes_sql="SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_source_registry_adapter','idx_scout_adapter_runs_quota','idx_scout_candidates_review','idx_scout_candidates_business') ORDER BY name"
+          scout_indexes_response="$(query_preview_d1 "$scout_indexes_sql")"
+          if ! jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            ([.result[0].results[]?.name] | sort) == ["idx_scout_adapter_runs_quota","idx_scout_candidates_business","idx_scout_candidates_review","idx_source_registry_adapter"]
+          ' <<< "$scout_indexes_response" > /dev/null; then
+            echo "::error::Preview D1 SCOUT migration indexes are missing or unexpected. Actual response summary follows (no secrets):"
+            jq -c '{
+              success,
+              errors,
+              result: [.result[]? | {
+                rows_written: .meta.rows_written,
+                indexes: [.results[]?.name]
+              }]
+            }' <<< "$scout_indexes_response"
+            exit 1
+          fi
+          scout_index_constraints_sql="$(cat <<'SQL'
+          WITH
+          expected_indexes(index_name,table_name,is_unique,is_partial) AS (VALUES
+            ('idx_source_registry_adapter','source_registry',0,0),
+            ('idx_scout_adapter_runs_quota','scout_adapter_runs',0,0),
+            ('idx_scout_candidates_review','scout_candidates',0,0),
+            ('idx_scout_candidates_business','scout_candidates',0,0)
+          ),
+          actual_indexes AS (
+            SELECT 'source_registry' AS table_name,name AS index_name,"unique" AS is_unique,partial AS is_partial FROM pragma_index_list('source_registry')
+            UNION ALL
+            SELECT 'scout_adapter_runs',name,"unique",partial FROM pragma_index_list('scout_adapter_runs')
+            UNION ALL
+            SELECT 'scout_candidates',name,"unique",partial FROM pragma_index_list('scout_candidates')
+          ),
+          expected_index_columns(index_name,seqno,column_name,is_desc,collation) AS (VALUES
+            ('idx_source_registry_adapter',0,'adapter_id',0,'BINARY'),
+            ('idx_source_registry_adapter',1,'adapter_enabled',0,'BINARY'),
+            ('idx_source_registry_adapter',2,'status',0,'BINARY'),
+            ('idx_scout_adapter_runs_quota',0,'source_id',0,'BINARY'),
+            ('idx_scout_adapter_runs_quota',1,'requested_at',0,'BINARY'),
+            ('idx_scout_adapter_runs_quota',2,'status',0,'BINARY'),
+            ('idx_scout_candidates_review',0,'review_status',0,'BINARY'),
+            ('idx_scout_candidates_review',1,'last_seen_at',1,'BINARY'),
+            ('idx_scout_candidates_business',0,'imported_business_id',0,'BINARY')
+          ),
+          actual_index_columns AS (
+            SELECT 'idx_source_registry_adapter' AS index_name,seqno,name AS column_name,"desc" AS is_desc,coll AS collation FROM pragma_index_xinfo('idx_source_registry_adapter') WHERE "key"=1
+            UNION ALL
+            SELECT 'idx_scout_adapter_runs_quota',seqno,name,"desc",coll FROM pragma_index_xinfo('idx_scout_adapter_runs_quota') WHERE "key"=1
+            UNION ALL
+            SELECT 'idx_scout_candidates_review',seqno,name,"desc",coll FROM pragma_index_xinfo('idx_scout_candidates_review') WHERE "key"=1
+            UNION ALL
+            SELECT 'idx_scout_candidates_business',seqno,name,"desc",coll FROM pragma_index_xinfo('idx_scout_candidates_business') WHERE "key"=1
+          ),
+          expected_checks(table_name,fragment) AS (VALUES
+            ('source_registry','check(adapter_enabledin(0,1))'),
+            ('scout_adapter_runs',"check(statusin('running','succeeded','failed','cancelled'))"),
+            ('scout_candidates',"check(provider_typein('node','way','relation'))"),
+            ('scout_candidates',"check(amenityin('restaurant','cafe'))"),
+            ('scout_candidates',"check(review_statusin('unverified','verified','rejected'))"),
+            ('scout_source_daily_usage','check(request_countbetween0and10)')
+          ),
+          actual_table_sql AS (
+            SELECT name AS table_name,
+              lower(replace(replace(replace(replace(sql,' ',''),char(10),''),char(13),''),char(9),'')) AS compact_sql
+            FROM sqlite_master WHERE type='table'
+          ),
+          candidate_unique_match AS (
+            SELECT COUNT(*) AS matched_unique_constraints
+            FROM pragma_index_list('scout_candidates') il
+            WHERE il."unique"=1 AND il.origin='u'
+              AND (SELECT group_concat(name,',') FROM
+                (SELECT name FROM pragma_index_xinfo(il.name) WHERE "key"=1 ORDER BY seqno)
+              )='source_id,provider_id'
+          )
+          SELECT
+            (SELECT COUNT(*) FROM expected_indexes) AS expected_indexes,
+            (SELECT COUNT(*) FROM expected_indexes e WHERE EXISTS (
+              SELECT 1 FROM actual_indexes a WHERE a.index_name=e.index_name AND a.table_name=e.table_name
+                AND a.is_unique=e.is_unique AND a.is_partial=e.is_partial
+            )) AS matched_indexes,
+            (SELECT COUNT(*) FROM expected_indexes e WHERE NOT EXISTS (
+              SELECT 1 FROM actual_indexes a WHERE a.index_name=e.index_name AND a.table_name=e.table_name
+                AND a.is_unique=e.is_unique AND a.is_partial=e.is_partial
+            )) AS index_definition_mismatches,
+            (SELECT COUNT(*) FROM expected_index_columns) AS expected_index_columns,
+            (SELECT COUNT(*) FROM actual_index_columns) AS actual_index_columns,
+            (SELECT COUNT(*) FROM expected_index_columns e WHERE NOT EXISTS (
+              SELECT 1 FROM actual_index_columns a WHERE a.index_name=e.index_name AND a.seqno=e.seqno
+                AND a.column_name=e.column_name AND a.is_desc=e.is_desc AND a.collation=e.collation
+            )) AS index_column_mismatches,
+            (SELECT COUNT(*) FROM expected_checks) AS expected_checks,
+            (SELECT COUNT(*) FROM expected_checks e JOIN actual_table_sql a USING(table_name)
+              WHERE instr(a.compact_sql,e.fragment)>0) AS matched_checks,
+            (SELECT COUNT(*) FROM expected_checks e JOIN actual_table_sql a USING(table_name)
+              WHERE instr(a.compact_sql,e.fragment)=0) AS check_mismatches,
+            (SELECT matched_unique_constraints FROM candidate_unique_match) AS matched_candidate_unique_constraints
+          SQL
+          )"
+          scout_index_constraints_response="$(query_preview_d1 "$scout_index_constraints_sql")"
+          if ! jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            (.result[0].results | length == 1) and
+            .result[0].results[0] == {
+              expected_indexes:4,matched_indexes:4,index_definition_mismatches:0,
+              expected_index_columns:9,actual_index_columns:9,index_column_mismatches:0,
+              expected_checks:6,matched_checks:6,check_mismatches:0,
+              matched_candidate_unique_constraints:1
+            }
+          ' <<< "$scout_index_constraints_response" > /dev/null; then
+            echo "::error::Preview D1 SCOUT index ordering, uniqueness or CHECK/UNIQUE constraints did not match migration 0011. Actual read-only details follow:"
+            jq -c '{success,errors,result:[.result[]?|{rows_written:.meta.rows_written,details:.results}]}' <<< "$scout_index_constraints_response"
+            exit 1
+          fi
+
+          echo "Preview D1 ledger 0001–0011, tax and adapter columns, exact SCOUT column definitions, six foreign-key targets, table inventory and named indexes verified read-only; no SQL writes performed."
 
       - name: Verify Preview-only build configuration
         run: |
@@ -360,7 +696,7 @@ jobs:
           fi
           echo "Cloudflare confirms the exact checked-out source via tag/message, workflow provenance, Preview D1, APP_ENV, Access audience, isolated rate-limit namespaces and expected bindings."
 
-      - name: Probe unauthenticated Preview health endpoint
+      - name: Probe unauthenticated Preview API health endpoint
         id: health
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
@@ -369,7 +705,7 @@ jobs:
           status="$(curl --silent --show-error --max-time 20 \
             --output "$RUNNER_TEMP/preview-health.json" \
             --write-out '%{http_code}' \
-            "$PREVIEW_URL/health")"
+            "$PREVIEW_URL/api/health")"
           case "$status" in
             200)
               jq -e '
@@ -379,7 +715,7 @@ jobs:
                 .agents == "disabled"
               ' "$RUNNER_TEMP/preview-health.json" > /dev/null
               result="passed"
-              echo "Preview /health returned the expected preview-safe payload."
+              echo "Preview /api/health returned the expected preview-safe payload."
               ;;
             301|302|303|307|308|401|403)
               result="access-gated"

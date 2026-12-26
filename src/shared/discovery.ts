@@ -24,6 +24,17 @@ function isIsoDate(value: unknown): value is string {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function todayInKarachi(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now);
+  const year = parts.find(part => part.type === 'year')?.value;
+  const month = parts.find(part => part.type === 'month')?.value;
+  const day = parts.find(part => part.type === 'day')?.value;
+  if (!year || !month || !day) throw new RangeError('Could not determine the current Karachi date.');
+  return `${year}-${month}-${day}`;
+}
+
 function textField(value: unknown, max: number): string | null {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string' || value.length > max) return null;
@@ -33,10 +44,11 @@ function textField(value: unknown, max: number): string | null {
 /**
  * Validates only a real, owner-recorded customer discovery interaction.
  * A proposal request is captured as a fact, but never grants general marketing
- * consent and never sends a message or creates a proposal.
+ * consent and never sends a message or creates a proposal. Interaction dates
+ * are capped at today's Asia/Karachi date; follow-ups cannot predate the interaction.
  */
-export function validateDiscoveryInput(body: Record<string, unknown>): DiscoveryInput | null {
-  if (!isIsoDate(body.interaction_date)) return null;
+export function validateDiscoveryInput(body: Record<string, unknown>, today = todayInKarachi()): DiscoveryInput | null {
+  if (!isIsoDate(today) || !isIsoDate(body.interaction_date) || body.interaction_date > today) return null;
   if (typeof body.interaction_type !== 'string' ||
       !discoveryInteractionTypes.includes(body.interaction_type as DiscoveryInput['interaction_type'])) return null;
   if (typeof body.decision_maker_status !== 'string' ||
@@ -44,6 +56,8 @@ export function validateDiscoveryInput(body: Record<string, unknown>): Discovery
   if (typeof body.interest_level !== 'string' ||
       !discoveryInterestLevels.includes(body.interest_level as DiscoveryInput['interest_level'])) return null;
   if (typeof body.proposal_requested !== 'boolean') return null;
+
+  if (body.proposal_requested && body.decision_maker_status !== 'confirmed') return null;
 
   const existingDigitalSetup = textField(body.existing_digital_setup, 1200);
   const confirmedNeed = textField(body.confirmed_need, 1500);
@@ -57,7 +71,7 @@ export function validateDiscoveryInput(body: Record<string, unknown>): Discovery
   if ([existingDigitalSetup, confirmedNeed, requestedScope, timeline, budgetContext, proposalEvidence, nextStep, followUpOn].some(value => value === null)) return null;
   if (confirmedNeed!.length < 8 || nextStep!.length < 3) return null;
   if (body.proposal_requested && proposalEvidence!.length < 8) return null;
-  if (followUpOn && followUpOn !== '' && !isIsoDate(followUpOn)) return null;
+  if (followUpOn && followUpOn !== '' && (!isIsoDate(followUpOn) || followUpOn < body.interaction_date)) return null;
 
   return {
     interaction_date: body.interaction_date,

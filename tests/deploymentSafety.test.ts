@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 
 const productionWorkflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
 const previewWorkflow = readFileSync(new URL('../.github/workflows/preview-harbour-table.yml', import.meta.url), 'utf8');
+const workerSource = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+const previewOwnerQa = readFileSync(new URL('../docs/PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md', import.meta.url), 'utf8');
+const authAccessDoc = readFileSync(new URL('../docs/AUTHENTICATION_AND_TEAM_ACCESS.md', import.meta.url), 'utf8');
+const previewProvisioning = readFileSync(new URL('../docs/ISOLATED_PREVIEW_PROVISIONING.md', import.meta.url), 'utf8');
+const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 
 describe('deployment workflow safety gates', () => {
   it('keeps Production deployment manual-only with no push or pull-request trigger', () => {
@@ -11,14 +16,19 @@ describe('deployment workflow safety gates', () => {
     expect(productionWorkflow).not.toMatch(/^\s*pull_request:/m);
   });
 
-  it('requires the approved merged release commit to be the exact current main HEAD and rechecks immediately before upload', () => {
+  it('requires the approved merged release commit and rechecks approval plus current main immediately before upload', () => {
     expect(productionWorkflow).toContain('/git/ref/heads/main');
     expect(productionWorkflow).toContain(".object.sha == $commit");
     expect(productionWorkflow).toContain('Verified the approved release commit is the exact current main HEAD; stale releases are rejected.');
-    const finalCheck = productionWorkflow.indexOf('Recheck approved commit is still current main before upload');
+    const finalCheck = productionWorkflow.indexOf('Recheck independent approval and exact merged commit immediately before upload');
     const deploy = productionWorkflow.indexOf('      - name: Deploy Worker');
     expect(finalCheck).toBeGreaterThan(-1);
     expect(deploy).toBeGreaterThan(finalCheck);
+    const finalGate = productionWorkflow.slice(finalCheck,deploy);
+    expect(finalGate).toContain('/pulls/$RELEASE_PR_NUMBER/reviews?per_page=100&page=$page');
+    expect(finalGate).toContain('node scripts/check-independent-pr-approval.mjs');
+    expect(finalGate).toContain('.merge_commit_sha == $commit');
+    expect(finalGate).toContain('.object.sha == $commit');
     expect(productionWorkflow).not.toContain('/compare/$SOURCE_COMMIT...main');
   });
 
@@ -28,13 +38,15 @@ describe('deployment workflow safety gates', () => {
     expect(productionWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
     expect(productionWorkflow).toContain('inputs.owner_approved == true');
     expect(productionWorkflow).toContain('inputs.production_schema_verified == true');
+    expect(productionWorkflow).toContain('inputs.production_migration_0010_applied == true');
+    expect(productionWorkflow).toContain('inputs.production_migration_0011_applied == true');
     expect(productionWorkflow).toContain('release_reference:');
   });
 
   it('keeps the integrated Preview workflow manual-only and owner-gated', () => {
     expect(previewWorkflow).toContain('workflow_dispatch:');
     expect(previewWorkflow).not.toMatch(/^\s*push:/m);
-    expect(previewWorkflow).toContain("github.ref == 'refs/heads/main'");
+    expect(previewWorkflow).toContain("github.ref == 'refs/heads/integration/sales-hq-owner-review-candidate'");
     expect(previewWorkflow).toContain("github.actor == 'SyedHassanali24'");
     expect(previewWorkflow).toContain("github.triggering_actor == 'SyedHassanali24'");
     expect(previewWorkflow).toContain('inputs.preview_ledger_reconciled == true');
@@ -61,6 +73,51 @@ describe('deployment workflow safety gates', () => {
     expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.namespace_id == "91812003"');
     expect(previewWorkflow).toContain('.result.env.MEMBER_RATE_LIMITER.simple.limit == 300');
     expect(previewWorkflow).toContain('"EDGE_RATE_LIMITER","MEMBER_RATE_LIMITER"');
+  });
+
+  it('probes health through the mounted /api route in both release workflows', () => {
+    expect(workerSource).toContain("api.get('/health'");
+    expect(workerSource).toContain("if (url.pathname.startsWith('/api/'))");
+    expect(workerSource).toContain("const path = url.pathname.slice(4) || '/'");
+    expect(productionWorkflow).toContain('"$PRODUCTION_URL/api/health"');
+    expect(previewWorkflow).toContain('"$PREVIEW_URL/api/health"');
+    expect(productionWorkflow).not.toContain('"$PRODUCTION_URL/health"');
+    expect(previewWorkflow).not.toContain('"$PREVIEW_URL/health"');
+  });
+
+  it('documents the Worker Access identity paths and the native isolated Preview topology', () => {
+    expect(workerSource).toContain('access.getIdentity()');
+    expect(workerSource).toContain("request.headers.get('cf-access-jwt-assertion')");
+    expect(workerSource).toContain('verifyCloudflareAccessJwt(token');
+    expect(authAccessDoc).toContain('`ctx.access.getIdentity()`');
+    expect(authAccessDoc).toContain('`cf-access-jwt-assertion`');
+    expect(authAccessDoc).toContain('RS256');
+    expect(authAccessDoc).toContain('configured issuer');
+    expect(authAccessDoc).toContain('application audience');
+    expect(authAccessDoc).toContain('harbour-table-demo');
+    expect(authAccessDoc).toContain('not a second Worker script');
+    expect(authAccessDoc).not.toContain('Create a separately named preview Worker');
+  });
+
+  it('keeps stable Preview release safety facts explicit without pinning a changing CI snapshot', () => {
+    expect(previewProvisioning).toContain('re-verified 25 December 2026');
+    expect(previewProvisioning).toContain('PR #30 remains Draft, open and unmerged');
+    expect(previewProvisioning).toContain('current integration candidate has not been deployed');
+    expect(previewProvisioning).toContain('migration 0011 and its three SCOUT tables/four indexes are absent');
+    expect(previewProvisioning).toContain('CI status is not pinned here because it changes with each commit');
+    expect(previewProvisioning).toContain('`GET /api/health`');
+    expect(previewProvisioning).not.toContain('health probe is `GET /health`');
+    expect(previewProvisioning).toContain('four separate Owner attestations');
+    expect(previewProvisioning).toContain('Migration 0011 requires separate Preview-only approval and verification');
+  });
+
+  it('keeps operator documentation on the mounted /api/health route', () => {
+    expect(previewOwnerQa).toContain('`/api/health`');
+    expect(previewOwnerQa).not.toContain('`/health`');
+    expect(previewOwnerQa).toContain('Preview `/api/health`');
+    expect(previewOwnerQa).not.toContain('Preview `/health`');
+    expect(readme).toContain('mounted `/api/health` route');
+    expect(readme).not.toContain('Production `/health`');
   });
 
   it('checks the dedicated Preview D1, Access audience, environment and disabled Cron', () => {
@@ -107,14 +164,22 @@ describe('Production database release preflight', () => {
 });
 
 describe('Preview database release preflight', () => {
-  it('requires the exact Preview D1 ledger and proposal evidence column using zero-write queries', () => {
+  it('requires the exact Preview D1 ledger, tax evidence and complete SCOUT schema using zero-write queries', () => {
     expect(previewWorkflow).toContain('5498bec6-1d49-4ce7-89c5-f61761670ad2');
     expect(previewWorkflow).toContain("SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id");
     expect(previewWorkflow).toContain('"migration_id":"0010_proposal_tax_evidence"');
     expect(previewWorkflow).toContain('"checksum":"6c66ece7007e3283ccb6b5cadc6769c74d69cc67"');
+    expect(previewWorkflow).toContain('"migration_id":"0011_scout_overpass_adapter"');
+    expect(previewWorkflow).toContain('"checksum":"aa4a0def8bf5429b94327e02a11f07ac54cb2b7e"');
     expect(previewWorkflow).toContain("name = 'tax_evidence_ref'");
+    expect(previewWorkflow).toContain('source_columns_sql');
+    expect(previewWorkflow).toContain('scout_tables_sql');
+    expect(previewWorkflow).toContain('scout_columns_sql');
+    expect(previewWorkflow).toContain('scout_indexes_sql');
+    expect(previewWorkflow).toContain('exact SCOUT column definitions');
     expect(previewWorkflow).toContain('.result[0].meta.rows_written == 0');
-    expect(previewWorkflow).toContain('Preview D1 ledger 0001–0010');
+    expect(previewWorkflow).toContain('Preview D1 ledger 0001–0011');
+    expect(previewWorkflow).toContain('expected 0001–0011 read-only snapshot');
   });
 
   it('requires the Preview ledger and schema check before the isolated Worker deploy command', () => {
@@ -126,14 +191,34 @@ describe('Preview database release preflight', () => {
   });
 });
 
+describe('Cloudflare API token verification', () => {
+  it('checks that the Preview token is active and reports expiry before the D1 preflight', () => {
+    const tokenCheck = previewWorkflow.indexOf('Verify Cloudflare token status and expiry');
+    const d1Check = previewWorkflow.indexOf('Read-only verify Preview D1 migration ledger and required column');
+    expect(tokenCheck).toBeGreaterThan(-1);
+    expect(d1Check).toBeGreaterThan(tokenCheck);
+    expect(previewWorkflow).toContain('/user/tokens/verify');
+    expect(previewWorkflow).toContain('.result.status // "unknown"');
+    expect(previewWorkflow).toContain('.result.expires_on // "not set"');
+    expect(previewWorkflow).toContain('Cloudflare API token is not active');
+    expect(previewWorkflow).toContain('Token value was not printed.');
+  });
+});
+
 describe('Preview D1 preflight diagnostics', () => {
   it('preserves Cloudflare HTTP error details and identifies the least-privilege D1 read permission', () => {
     expect(previewWorkflow).toContain('--write-out \'%{http_code}\'');
     expect(previewWorkflow).toContain('Cloudflare D1 read-only preflight failed (HTTP $status)');
-    expect(previewWorkflow).toContain('D1 Read permission');
+    expect(previewWorkflow).toContain('the account-level D1 Read permission for Cloudflare account $ACCOUNT_ID');
+    expect(previewWorkflow).toContain('D1 Read is not a per-database grant');
+    expect(previewWorkflow).toContain('this SELECT-only preflight does not require D1 Write');
     expect(previewWorkflow).toContain('Response: $detail');
     expect(previewWorkflow).toContain('query_preview_d1 "$ledger_sql"');
     expect(previewWorkflow).toContain('query_preview_d1 "$column_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$source_columns_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$scout_tables_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$scout_columns_sql"');
+    expect(previewWorkflow).toContain('query_preview_d1 "$scout_indexes_sql"');
     const preflightStart = previewWorkflow.indexOf('Read-only verify Preview D1 migration ledger and required column');
     const preflightEnd = previewWorkflow.indexOf('Verify Preview-only build configuration', preflightStart);
     const preflight = previewWorkflow.slice(preflightStart, preflightEnd);

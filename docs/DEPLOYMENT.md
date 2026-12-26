@@ -1,168 +1,104 @@
-# Cloudflare deployment
+> **Current verified release state — 25 December 2026**
+>
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged**. The last fully CI-verified PR head before this documentation-only status refresh was `682a4fb3c2c4851f9158943f94dcb31f65e2075e`. GitHub reports mergeable; formal human reviews: **0**; requested reviewers: **0**; inline review threads: **0**.
+> - Exact-head CI [#1443](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51759458925) completed successfully on that exact SHA: **80/80 test files, 680/680 tests, 0 npm audit vulnerabilities**, TypeScript/Worker type generation and Cloudflare Worker build all passed.
+> - The candidate branch probes the mounted API health route `/api/health` in both release workflows. The Owner Preview QA checklist uses the same route; do not test the unmounted root `/health` path.
+> - The current PR #30 candidate is **not deployed** to Preview or Production. Native Preview deployment #7 still runs older source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a`; Production remains on its existing deployment/version. A successful CI run is not a deployment or a live health check.
+> - Preview D1 remains at migrations 0001–0010; Production D1 remains at 0001–0009. Migration 0011 and SCOUT adapter schema remain absent from both. Preview has `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`; Production does not yet have that column. The recorded D1 audit used SELECT/PRAGMA only and reported `rows_written=0`.
+> - Preview Access configuration was read-only checked for one exact-Owner Allow policy and Email One-Time PIN. Owner login, non-Owner edge denial, and full mobile/desktop browser QA remain **NOT RUN**.
+> - The manual Production workflow in this candidate requires separate Owner attestations, a merged same-repository PR at exact `main` HEAD, and an independent human approval of the exact PR head. The candidate Preview workflow has four false-by-default Owner attestations and a read-only D1 preflight; neither workflow applies migrations automatically.
+> - GitHub ruleset results were empty and the classic branch-protection endpoint returned 403 to the connected integration. Therefore branch-protection state is **unverified**; do not claim that `main` is protected or unprotected without checking repository Settings directly.
+> - Ten seeded role handlers remain paused/disabled; global agent and outbound pauses are true and automation is assisted. No live SCOUT query, provider request, agent activation, scheduler execution or prospect contact occurred. No first sale is verified. AFSANA remains untouched.
+>
+## Environment identities
 
-## Current verified release state — 21 December 2026
+| Environment | Worker / database | Verified state |
+|---|---|---|
+| Production | Worker `autonomous-sales-hq`; D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` | Existing Worker deployment is live; D1 schema is 0001–0009 only. |
+| Isolated Preview | Native Preview `harbour-table-demo` (ID `c2125407bcb34ffc87372dca4f1154bc`) on Worker `autonomous-sales-hq`; D1 `autonomous-sales-hq-preview` (`5498bec6-1d49-4ce7-89c5-f61761670ad2`) | Preview exists; latest deployment #7 source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a` is older than current PR #30 head. D1 schema is 0001–0010; Owner browser QA is pending. |
+| Current candidate branch | PR #30 `integration/sales-hq-owner-review-candidate`; last fully CI-verified PR head before this documentation-only status refresh: `682a4fb3c2c4851f9158943f94dcb31f65e2075e` | Exact-head CI #1443 passed (80 files / 680 tests; zero npm audit vulnerabilities; type-check and Worker build passed). The follow-up is documentation-only and must pass its own CI. Candidate is not deployed to Preview or Production. Preview migration 0011 and a separate Preview deployment approval remain release gates. |
 
-This section supersedes all older status notes below where they conflict.
+Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
 
-- Current main: b50a9ca15d54f700f59e285a9a2fe421b2a01283.
-- PR #33 (Production workflow safeguards) is merged. The active Production workflow on main is manual-only and owner/schema gated; routine pushes do not deploy Production.
-- PR #30 (integrated application candidate) remains open, Draft and unmerged at 0fb4fc40deb319573170e899d988c7940b5d55e4. Exact-head CI #50757652338 passed 72/72 test files and 506/506 tests, TypeScript/Worker checks, Cloudflare build and locked dependency audit with 0 vulnerabilities.
-- PR #34's Preview D1 preflight diagnostics are merged into main; the current Preview workflow reports Cloudflare's HTTP status and structured error body for a rejected D1 read.
-- The integrated PR #30 Worker has not been deployed to the isolated Preview. The existing Harbour Table Preview #5 is an older demo deployment and is not the integrated candidate.
-- An earlier owner-dispatched Preview run failed at the read-only D1 query with HTTP 403. A non-empty GitHub secret does not prove it has the required permissions. Check CLOUDFLARE_API_TOKEN has D1 Read for the correct account/database and Workers Scripts Write/Editor for the Preview Worker. Do not add D1 Write solely for read-only preflight queries.
-- Preview D1 contains migrations 0001–0010; Production D1 contains 0001–0009 only. Migration 0010 is Preview-only and must not be applied to Production without separate explicit approval.
-- GitHub branch metadata reports main as protected=false; no rulesets were returned. Configure branch protection and required CI directly in Settings → Branches. Do not treat workflow gates as branch protection.
-- No Production deployment/migration, agent activation or customer contact was performed by the PR #33 merge or PR #34 diagnostics change.
+## Workflows currently on main
 
-### Safe release order
+### Deploy isolated Cloudflare Preview
 
-1. Configure and verify main-branch protection and the required quality CI status directly in GitHub Settings → Branches.
-2. Resolve the GitHub Actions Cloudflare token's D1 Read and Workers deployment permission/scope issue.
-3. Keep PR #30 Draft until the exact integrated Preview deployment succeeds and the Owner completes authenticated desktop/mobile QA.
-4. Dispatch the Preview workflow only on main, as the repository owner, with the exact current PR #30 head and all three Preview attestations true.
-5. Keep Production separate. Do not dispatch Production for PR #30 while Production D1 is missing migration 0010. Any Production schema migration requires its own explicit approval.
+`.github/workflows/preview-harbour-table.yml` exists on `main`, which is required for GitHub to expose the `workflow_dispatch` button. However, `main` contains the older three-attestation version for migrations 0002–0010 and does not check migration 0011. The candidate branch contains the revised four-attestation version and its job guard requires `refs/heads/integration/sales-hq-owner-review-candidate`. In the Actions **Branch** dropdown, select `integration/sales-hq-owner-review-candidate` to run that revised workflow. Selecting `main` would run the older version and is not acceptable for this SCOUT candidate. GitHub documents that `workflow_dispatch` requires the workflow file on the default branch, while the selected branch determines the run ref and SHA: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch.
 
+The candidate workflow remains manual-only and Owner-gated. When dispatched with the candidate branch selected, the job requires the exact current open PR #30 head and all four attestations:
 
-## Current verified release state — 21 December 2026
+- `preview_ledger_reconciled=true`
+- `preview_migration_0010_applied=true`
+- `preview_migration_0011_applied=true`
+- `preview_deploy_approved=true`
 
-This dated note supersedes older status statements in this runbook where they conflict.
+Before deployment, the revised workflow performs read-only D1 checks for the exact 0001–0011 ledger, tax evidence column, SCOUT adapter columns, the three SCOUT tables and four supporting indexes. It does **not** apply D1 migrations. The Owner must separately approve and apply Preview-only migration 0011, then independently verify the schema and exact Git blob checksum. Runbook: `docs/PREVIEW_MIGRATION_0011_SCOUT_OWNER_APPROVAL_RUNBOOK.md`.
 
-- Production `main` is at `9aafbecafe9c7706754119d8029ae7785af1162a`. Its live `.github/workflows/deploy.yml` still has a `push: branches: [main]` trigger and can deploy Production when a commit reaches `main`.
-- GitHub branch metadata currently reports `protected=false` and required-status-check enforcement `off`; the repository rulesets API returned no rulesets. The separate classic branch-protection endpoint was not readable (HTTP 403). Treat `main` as **unprotected** until the Owner configures branch protection and required checks directly in GitHub Settings → Branches.
-- PR #33 (`safety/current-main-production-manual-only-2026-12-19`) is open, Draft and unmerged at `65a49ef01da32d84345d6ba4c49eb0aa299660d9`. Exact-head CI [#50750176211](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50750176211) passed **70/70 tests in 17/17 files**, type-check/build, and dependency audit with **0 vulnerabilities**. It checks that a Production release is the exact current `main` HEAD at workflow start and immediately before upload. The Preview workflow dry-runs the isolated Preview command and rechecks that PR #30 still points to the exact approved open candidate immediately before Preview upload.
-- PR #30 (`integration/sales-hq-owner-review-candidate`) is open, Draft and unmerged at `c548fd3776ad8e5693ea782f7513e313439f9827`. Exact-head CI [#50748885415](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/50748885415) passed **492/492 tests in 71/71 files**, type-check/build, and dependency audit with **0 vulnerabilities**.
-- PR #33's replacement Production workflow is manual-only and owner-gated. It pins the exact merged PR commit, requires it to equal the current `main` HEAD, checks again immediately before upload, and verifies Production D1 with read-only queries. It does not apply migrations. The manual-only workflow changes are **not active on `main` until PR #33 is merged**.
-- Production D1 has migrations **0001–0009 only**. The `tax_evidence_ref` column and migration 0010 are not present in Production. Migration 0010 was separately approved and verified on the isolated Preview database only; that approval does not authorize a Production migration.
-- The integrated PR #30 Preview workflow is manual-only, owner-gated, verifies the exact open PR #30 head, checks Preview D1 ledger/schema, then runs a Preview deploy dry-run before any upload. It is not yet active on `main`; the integrated PR #30 Worker has not been deployed to Preview. The older named Harbour Table Preview #5 is demo-only and is not proof of the integrated Worker running.
-- No merge, Production/Preview deployment, Production migration, agent activation or customer contact was performed for this status refresh.
+**Credential prerequisite**
 
-### Safe release order
+The workflow uses the GitHub repository Actions secret `CLOUDFLARE_API_TOKEN`. The previous owner-dispatched attempt reached Cloudflare but received HTTP 403 on the D1 Query API. Before querying D1, the candidate workflow now calls Cloudflare's read-only `/user/tokens/verify` endpoint and stops unless the token is active; it reports the token expiry (or `not set`) without printing the token value. This verifies token status only and does not change permissions. The read-only D1 preflight requires the account-level **D1 Read** permission for the Cloudflare account that owns the Preview database; Cloudflare lists D1 Read as an Account permission, not a per-database scope. The workflow uses HTTP POST to the D1 `/query` API for SELECT-only statements; D1 Write is not required for this preflight. For Worker Preview deployment and settings readback, use the legacy account-level **Workers Scripts Edit** permission or the replacement **Workers Editor** role at the Workers product scope. Do not add D1 Write solely for SELECT/PRAGMA preflight queries.
 
-1. The owner verifies/configures `main` branch protection and required CI directly in GitHub Settings → Branches. The workflow YAML is not a substitute for branch protection.
-2. The owner reviews PR #33 and separately decides whether to merge it. Once merged, verify the new manual-only Production workflow is the active file on `main`; do not dispatch it.
-3. Only then consider syncing PR #30 with current `main` and rerunning exact-head CI. Keep the integrated Worker Preview release separate from Production.
-4. Do not dispatch the Production workflow for PR #30 while Production is missing migration 0010. Any Production migration needs its own explicit approval; Preview-only approval is not reusable.
-5. Dispatch the integrated Preview workflow only after its exact PR #30 head, Preview ledger/schema and three owner attestations are all verified and the owner explicitly approves that Preview deployment.
+Update the secret only in GitHub repository → Settings → Secrets and variables → Actions. Never paste a token in chat, issues, logs or source code. A non-empty secret does not prove its permissions. Re-run the workflow only after the token has been reviewed and the owner explicitly approves the isolated Preview deployment.
 
+**Owner dispatch sequence**
 
-## Current production state — verified 2026-12-15
+1. Open GitHub Actions → Deploy isolated Cloudflare Preview. In the Branch dropdown select `integration/sales-hq-owner-review-candidate` (not `main`) so the updated four-attestation workflow version runs.
+2. Supply a release reference and the exact current 40-character PR #30 head SHA shown on the PR page.
+3. Set `preview_ledger_reconciled=true` and `preview_migration_0010_applied=true` only after repeating the read-only checks that confirm Preview ledger 0001–0010 and all ten exact Git blob checksums. Those checks currently match; do not repeat any ledger or 0010 writes. Set `preview_migration_0011_applied=true` only after the separately approved 0011 DDL and exact checksum/schema verification. Set `preview_deploy_approved=true` only after a separate explicit approval for this isolated Preview deployment.
+4. Review the run logs. A failed preflight is not a deployment; do not bypass it with direct uploads or a version-preview URL.
+5. Record the resulting deployment SHA and URLs, then perform authenticated owner QA and role-denial checks.
 
-- Worker: `autonomous-sales-hq`.
-- Production URL: https://autonomous-sales-hq.eastwala12.workers.dev/
-- Static Assets are attached to the Worker.
-- D1 database: `autonomous-sales-hq` (APAC), bound as `DB`.
-- Cloudflare Access application exists for this Worker.
-- Access uses Email One-Time PIN and a 12-hour session.
-- The current Access Allow policy is owner-only. Do not broaden it to Everyone.
-- D1 currently contains 30 application tables, 10 seeded agents, five researched business records and five contact records.
-- The latest main commit's CI and Deploy to Cloudflare workflows both completed successfully on 2026-12-15.
-- All agents remain disabled and global outbound remains paused.
+Do not reuse any SHA recorded in this runbook. Immediately before dispatch, re-read PR #30 and copy the exact current 40-character head SHA from GitHub; the Preview workflow rejects stale candidates.
 
-This confirms that the dashboard foundation is deployed and protected. It does **not** mean the first-sale workflow is complete or that automated outreach is enabled.
+### Deploy to Cloudflare (Production)
 
-## GitHub deployment workflow
+`.github/workflows/deploy.yml` on `main` is manual-only and requires the owner account plus explicit `owner_approved` and `production_schema_verified` attestations. It also requires a merged PR number, release reference and exact main commit. No ordinary push to `main` starts Production deployment.
 
-1. Open the repository's GitHub Actions tab.
-2. Select `Deploy to Cloudflare`.
-3. Run the workflow on `main` when an intentional production release is ready.
-4. Confirm type-check, tests, build, dry run and deployment all pass.
-5. Verify the production Worker URL and sign-in after deployment.
+**Do not dispatch Production for the current PR #30 candidate.** Production D1 is missing migrations 0010 and 0011, including the `tax_evidence_ref` column and SCOUT adapter tables. Preview approval does not authorize Production schema changes. Production release requires a separate owner-approved schema plan, exact schema/ledger verification, reviewed code merge, and explicit Production release approval.
 
-**Important current-state distinction:** the `main` branch still has its existing push-triggered Production workflow until PR #33 is merged. The replacement workflow in PR #33 makes Production manual-only; do not assume that protection is active before that change is merged.
+## Database schema gates
 
-## GitHub secret and token handling
+### Preview — verified
 
-- The workflow uses the repository Actions secret `CLOUDFLARE_API_TOKEN`.
-- Never commit an API token, put it in source code, or send it in chat.
-- The Cloudflare account ID is pinned in `cloudflare.config.ts`; a separate account-ID secret is not required.
-- Use the least-privilege token that supports the existing Worker deployment. Do not grant R2, KV, zone/DNS, billing or unrelated permissions.
-- If the secret needs rotation, update it in GitHub repository → Settings → Secrets and variables → Actions. Do not paste the token into an issue or commit.
+Preview D1 `5498bec6-1d49-4ce7-89c5-f61761670ad2` has exactly migrations 0001–0010. Migration 0010 checksum:
 
-## Access and membership
+`6c66ece7007e3283ccb6b5cadc6769c74d69cc67`
 
-- Keep the existing Cloudflare Access application and owner-only Allow policy in place.
-- Do not create an Everyone policy or expose the private workspace publicly.
-- Staff access requires both the appropriate Cloudflare Access allow-list entry and an active D1 membership/role.
-- Remove access from both layers when a staff member should no longer enter the workspace.
-- Keep the app's D1 role/permission checks in addition to the Cloudflare Access gate.
+The `proposals.tax_evidence_ref` column is `TEXT NOT NULL DEFAULT ''`. Latest read-only checks returned zero rows written. Do not repeat migration 0010 or ledger writes.
 
-## Release and sales-safety gates
+### Production — migrations 0010 and 0011 not applied
 
-- The current deployment is a supervised operations workspace, not an autonomous mass-outreach system.
-- All ten agents are seeded but paused; global outbound is disabled.
-- Public business contact details are not marketing consent.
-- Do not activate email, WhatsApp, follow-up or any outbound channel until channel-specific permission evidence, suppression checks, owner approval and end-to-end tests are implemented and verified.
-- Do not publish or quote the Restaurant Digital Starter until the owner approves its exact scope, price, delivery capacity, payment/cancellation terms, support boundary, business identity and applicable tax treatment.
-- The draft PKR 45,000 / 10–14 working-day values are planning placeholders only.
-- A proposal is not a sale. Count revenue only after accepted scope and independently verified cleared payment.
+The candidate Production workflow has separate false-by-default inputs for migration 0010 and migration 0011. Its read-only preflight verifies the complete 0001–0011 ledger, tax-evidence column, SCOUT adapter columns, three SCOUT tables, all 42 required SCOUT table columns and four indexes. It performs no SQL writes or migrations. The workflow remains on PR #30 until a separate Owner-reviewed PR merge; it does not authorize either migration. See docs/PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md.
 
-## First-sale readiness
+Production D1 `dfbfb388-1e4a-454c-975f-9d66e3dc8428` has migrations 0001–0009. The `tax_evidence_ref` column, SCOUT adapter schema and migration ledger rows 0010/0011 are absent. No Production migration is authorized by this runbook.
 
-The current CRM contains five researched business records and five contact records, but no discovery records, contact permissions, conversations, proposals or deals as of the latest live D1 audit on 2026-12-15.
+If the owner separately approves a Production migration in the future, use a dedicated reviewed procedure. It must verify the exact merged migration file SHA, establish a recovery point, apply only the one-column `ALTER TABLE`, insert the exact migration ledger checksum as a separate operation, then independently verify the column and ledger before any Worker release. Safety reminder: do not run a blanket `cf d1 migrations apply` against either existing database. The application's `schema_migrations` ledger is separate from the Cloudflare CLI bookkeeping table; a blanket apply could replay already-applied SQL. Do not blindly replay earlier migrations or run a blanket migration apply against this existing database.
 
-Follow:
-- `planning/RESTAURANT_OFFER_APPROVAL_CHECKLIST.md` before activating or quoting the offer.
-- `planning/FIRST_SALE_PLAYBOOK.md` for discovery, permission evidence, qualification, proposal review, acceptance, payment verification and delivery handover.
+## Post-deployment QA checklist
 
-The immediate next real-world step is one respectful discovery conversation with an owner or authorized manager. Record only customer-confirmed facts and channel-specific permission evidence. If the customer is not interested or permission is unclear, stop and record that outcome.
+Do not treat a successful build, deployment API response, or Access challenge as proof that the application works. For the integrated Preview, the owner should verify:
 
+- Owner sign-in through the Preview Access application and successful app membership.
+- A non-owner is denied; existing Production Access remains separate.
+- CRM, services, discovery, proposals and permissions pages load and handle validation/errors correctly.
+- Desktop, mobile and tablet layouts; keyboard navigation, visible focus, zoom and screen-reader labels.
+- Network/API failures, asset loading, health endpoint and rate-limit behavior.
+- Read-only D1 audit after QA confirms no unintended records or state changes.
 
-## Production release gates in PR #33
+The integrated Preview health probe is not a substitute for authenticated browser QA. Keep Preview and Production URLs, Access audiences and D1 databases separate.
 
-The pending safety change in PR #33 is designed to replace the current push-triggered Production workflow. Its target behavior is:
+## Sales and automation readiness
 
-- Only `workflow_dispatch` on `main`; no push or pull-request deployment trigger.
-- Dispatch and re-runs must be initiated by the repository owner account `SyedHassanali24`.
-- Both explicit inputs `owner_approved` and `production_schema_verified` must be true; both default to false.
-- The workflow validates the merged PR number and exact 40-character merge commit SHA, confirms that commit is still an ancestor of current `main`, then checks out that exact commit.
-- Before deployment it runs the locked dependency audit, type check, tests, build, and read-only Production D1 ledger/schema checks. The D1 checks must report zero rows written.
-- It performs a Cloudflare dry run before deploying, then reads back the Worker settings and verifies the Production D1, Access audience, environment and rate-limit bindings.
+The current ten role handlers are deterministic internal-only workflows/readiness checks, not ten fully autonomous AI agents. There is no active LLM/provider integration, automated external prospect discovery, live research adapter, connected inbox or outbound email/WhatsApp sender. ECHO prepares internal drafts only.
 
-These gates are not active on `main` until PR #33 is merged. Do not use a manual dispatch as a substitute for a reviewed release approval.
+All ten agents remain disabled/paused. Global agent and outbound pauses are true; automation mode is assisted. No tasks are recorded. The Production CRM has five businesses and five contacts, but no permission evidence, discovery records, conversations, proposals or deals. No first sale has been verified.
 
-## Main-branch protection — repository setting required
+Before any commercial launch, the owner must approve the agency/trading identity, tax treatment, exact service scope, delivery capacity, price, payment/cancellation/support terms and contact permissions. The PKR 45,000 / 10–14 working-day Restaurant Digital Starter values are planning placeholders, not an approved quote or commitment.
 
-Branch protection is separate from workflow YAML. On 2026-12-21, the connected GitHub view returned no repository rulesets, but the classic branch-protection endpoint could not be read with the available integration permission. Therefore, the actual protection status is **unverified here**. Confirm it directly in GitHub repository **Settings → Branches** before treating required checks as enforced:
+## Branch protection and secrets
 
-1. Add a branch ruleset targeting the branch name `main`.
-2. Require a pull request before merging. Keep required approvals at zero only if the repository remains single-owner and no independent reviewer is available; a second reviewer is preferable for production-sensitive changes.
-3. Require the `quality` status check from the `CI` workflow.
-4. Require conversation resolution before merging.
-5. Block force pushes and branch deletion.
-6. Do not add routine bypass actors. Keep any emergency bypass explicit, restricted and auditable.
-
-After saving, verify the ruleset applies to `main` and that a test PR cannot merge while `quality` is pending or failed. A green check on a PR does not itself mean the branch rule is enabled.
-
-## Integrated Preview release sequence
-
-A manual, owner-gated `Deploy isolated Cloudflare Preview` workflow already exists on `main` from the earlier Preview workflow change. Do not describe that workflow as absent. The current `main` copy is an earlier, less-hardened version of the integrated-candidate workflow.
-
-The matching workflow versions in PR #30 and PR #33 add the following release checks to that existing workflow:
-- locked dependency installation and a high/critical vulnerability audit;
-- explicit zero-rows-written assertions for both read-only Preview D1 schema/ledger queries;
-- verification of the Preview-only edge/member rate-limit namespaces and budgets in source and in the deployed Worker bindings;
-- the same owner-only manual dispatch, exact current open PR #30 head check, Preview schema checks, no-Cron configuration check, and health probe.
-
-Use the hardened version only after its workflow update is integrated into `main`; do not dispatch the older `main` copy as a substitute for those additional checks. The current Preview workflow does not apply migrations. The Preview migration ledger must already match migrations 0001–0010, and the Preview Access, D1 and rate-limit bindings must remain isolated from Production. After the workflow update reaches `main`, an owner dispatch must still supply the exact current PR #30 head and all three Preview attestations.
-
-A Preview health response may be Access-gated. In that case complete the owner-authenticated browser check; do not treat an Access challenge as proof that application login succeeded.
-
-## Preview-only migration approval boundary
-
-Migration 0010 (`0010_proposal_tax_evidence`) was explicitly approved for the isolated Preview D1 database only. That approval does **not** authorize applying migration 0010 to Production, changing the Production D1 ledger, or deploying a Worker that requires the new Production column.
-
-The PR #33 Production workflow deliberately performs read-only checks for the exact Production migration ledger and `proposals.tax_evidence_ref` column, and it requires zero rows written. If Production does not already match the expected schema, the release must stop. Do not bypass this check, and do not add migration execution to the deploy workflow. A separate, explicit owner approval and a controlled Production-only migration plan are required before any Production schema change. Until then, Production remains outside the migration 0010 scope.
-
-## Required PR integration order
-
-Do not merge PR #30 while the current `main` branch still contains the push-triggered Production workflow. A merge of PR #30 to `main` before the Production workflow is made manual-only could trigger a Production Worker deployment.
-
-Use this sequence only after the owner has reviewed and approved each relevant step:
-
-1. Configure and verify the `main` branch ruleset described above, including the `quality` check.
-2. Review PR #33 and confirm its exact latest-head CI is green. Integrate PR #33 first so the `main` Production workflow no longer has a `push` trigger.
-3. Verify the workflow file on `main` now has only the owner-gated manual Production release trigger. Do not dispatch it; its approval inputs must remain false unless a separate Production release is intentionally approved.
-4. Update PR #30 from the new `main` head. Resolve the shared workflow files by retaining the reviewed PR #33 hardened versions, then rerun CI against the exact resulting PR #30 head.
-5. Keep PR #30 unmerged until its application changes have received their own review. Only then use the owner-gated Preview workflow with the exact current PR #30 head and the three Preview attestations.
-
-This order is a safety dependency, not permission to merge either PR or to deploy. Preview deployment remains separate from Production and does not execute database migrations.
+- Verify GitHub Settings → Branches and Rulesets directly. The connected integration returned no rulesets and 403 for the classic branch-protection endpoint, so the protection state is unverified; do not assume a required CI rule is active.
+- Keep API tokens in GitHub Actions secrets only. Never commit, print, paste or expose them.
+- Do not enable agents, unpause outbound, run customer messaging, process payments or create a live sale as part of deployment QA.
+- This repository is separate from AFSANA; do not change AFSANA resources as part of Sales HQ work.
