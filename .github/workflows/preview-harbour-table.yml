@@ -326,7 +326,8 @@ jobs:
             exit 1
           fi
 
-          scout_semantics_sql="WITH
+          scout_semantics_sql="$(cat <<'SQL'
+          WITH
             expected_columns(table_name,cid,name,column_type,not_null,default_value,pk) AS (VALUES
               ('scout_adapter_runs',0,'id','TEXT',0,NULL,1),
               ('scout_adapter_runs',1,'source_id','TEXT',1,NULL,0),
@@ -416,7 +417,9 @@ jobs:
                    AND a.from_column=e.from_column AND a.to_column=e.to_column
                    AND a.fk_update_action=e.fk_update_action AND a.fk_delete_action=e.fk_delete_action
                    AND a.match_mode=e.match_mode
-              )) AS foreign_key_mismatches"
+              )) AS foreign_key_mismatches
+          SQL
+          )"
           scout_semantics_response="$(query_preview_d1 "$scout_semantics_sql")"
           if ! jq -e '
             .success == true and
