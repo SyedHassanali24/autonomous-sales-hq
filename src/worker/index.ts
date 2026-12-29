@@ -3225,13 +3225,15 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
   }
 }
 
-async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
+async function runScheduler(env:Bindings, scheduledAt:Date, onlyAgentId?:string):Promise<void> {
   const globalPause=await settingValue(env.DB,'agents_globally_paused');
   if (globalPause !== false) return;
   const nowIso=scheduledAt.toISOString();
-  const agents=await env.DB.prepare("SELECT id,name,role,timezone,schedule_json FROM agents WHERE enabled=1 AND status='dry_run'")
-    .all<Pick<AgentRow,'id'|'name'|'role'|'timezone'|'schedule_json'>>();
-  for (const agent of agents.results||[]) {
+  // A scoped manual Preview invocation never creates daily tasks for other agents.
+  if (!onlyAgentId) {
+    const agents=await env.DB.prepare("SELECT id,name,role,timezone,schedule_json FROM agents WHERE enabled=1 AND status='dry_run'")
+      .all<Pick<AgentRow,'id'|'name'|'role'|'timezone'|'schedule_json'>>();
+    for (const agent of agents.results||[]) {
     try {
       const schedule=JSON.parse(agent.schedule_json||'{}') as {wake_time?:string;mode?:string};
       if (schedule.mode!=='dry_run' || !schedule.wake_time) continue;
@@ -3244,6 +3246,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
         .bind(crypto.randomUUID(),agent.id,taskType,JSON.stringify({source:'daily_schedule',local_date:local.localDate,wake_time:schedule.wake_time,timezone:agent.timezone,agent_role:agent.role}),idempotencyKey,nowIso,agent.id,agent.role,agent.timezone,agent.schedule_json).run();
     } catch {
       // Invalid per-agent schedule is ignored safely; the owner can correct it in settings.
+    }
     }
   }
   const expired=await env.DB.prepare("SELECT id,attempts,max_attempts FROM tasks WHERE status='running' AND (lease_until IS NULL OR lease_until<=?) LIMIT 10")
@@ -3265,8 +3268,8 @@ async function runScheduler(env:Bindings, scheduledAt:Date):Promise<void> {
     const leaseStartedAt=new Date();
     const leaseUntil=new Date(leaseStartedAt.getTime()+120_000).toISOString();
     await env.DB.prepare(
-      `UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach') OR (t.task_type='orbit_queue_audit' AND a.role='manager')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND (${TASK_DEPENDENCY_CLAIM_GUARD}) ORDER BY t.priority ASC,t.run_after ASC LIMIT 1)`
-    ).bind(claimToken,leaseUntil,nowIso).run();
+      `UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach') OR (t.task_type='orbit_queue_audit' AND a.role='manager')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND (? IS NULL OR t.agent_id=?) AND (${TASK_DEPENDENCY_CLAIM_GUARD}) ORDER BY t.priority ASC,t.run_after ASC LIMIT 1)`
+    ).bind(claimToken,leaseUntil,nowIso,onlyAgentId??null,onlyAgentId??null).run();
     const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? ORDER BY t.priority ASC,t.run_after ASC")
       .bind(claimToken).all<TaskRow>();
     if (!(claimed.results||[]).length) break;
@@ -3569,6 +3572,44 @@ api.get('/scheduler/status', async (c) => {
     c.env.DB.prepare("SELECT COUNT(*) AS total FROM tasks WHERE status='failed'").first<{total:number}>(),
   ]);
   return c.json({globally_paused:paused!==false,enabled_agents:agents?.total||0,queued:queued?.total||0,running:running?.total||0,succeeded:succeeded?.total||0,failed:failed?.total||0,mode:'internal_only',cron_interval_minutes:15});
+});
+
+api.post('/scheduler/preview/beacon/run-once', async (c) => {
+  // This execution path is deliberately unavailable on Production.
+  if (c.env.APP_ENV !== 'preview') return c.json({error:'PREVIEW_ONLY'},404);
+  const actor=c.get('member');
+  if (actor.role!=='owner') return c.json({error:'OWNER_REQUIRED'},403);
+  // Preview validation is safe only while customer-facing delivery remains hard-paused.
+  if ((await settingValue(c.env.DB,'outbound_globally_paused')) !== true) {
+    return c.json({error:'OUTBOUND_MUST_REMAIN_PAUSED'},409);
+  }
+  const agent=await c.env.DB.prepare("SELECT id,name,role,enabled,status FROM agents WHERE name='BEACON' AND role='analytics' LIMIT 1")
+    .first<{id:string;name:string;role:string;enabled:number;status:string}>();
+  if (!agent || agent.enabled!==1 || agent.status!=='dry_run') {
+    return c.json({error:'BEACON_NOT_ENABLED_FOR_DRY_RUN'},409);
+  }
+  const otherEnabled=await c.env.DB.prepare("SELECT COUNT(*) AS total FROM agents WHERE enabled=1 AND id<>?")
+    .bind(agent.id).first<{total:number}>();
+  if ((otherEnabled?.total||0)!==0) {
+    return c.json({error:'OTHER_AGENTS_ENABLED',message:'Disable every other agent before the isolated BEACON run.'},409);
+  }
+  if ((await settingValue(c.env.DB,'agents_globally_paused')) !== false) {
+    return c.json({error:'SCHEDULER_GLOBALLY_PAUSED'},409);
+  }
+  const now=new Date();
+  const taskId=crypto.randomUUID();
+  const idempotencyKey='preview-beacon-once:'+agent.id+':'+taskId;
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES(?,?, 'beacon_snapshot','queued',1,?,?,?,1)")
+      .bind(taskId,agent.id,JSON.stringify({source:'owner_preview_run_once',agent_role:'analytics',scope:'beacon_only'}),idempotencyKey,now.toISOString()),
+    c.env.DB.prepare(AUDIT_INSERT)
+      .bind(crypto.randomUUID(),actor.id,'preview_beacon_run_once_requested','agent',agent.id,JSON.stringify({task_id:taskId,outbound_globally_paused:true})),
+  ]);
+  // Restrict scheduler claims to this one agent; do not enqueue daily work in this path.
+  await runScheduler(c.env,now,agent.id);
+  const task=await c.env.DB.prepare('SELECT id,status,attempts,completed_at,last_error_code FROM tasks WHERE id=?')
+    .bind(taskId).first<{id:string;status:string;attempts:number;completed_at:string|null;last_error_code:string|null}>();
+  return c.json({success:task?.status==='succeeded',task_id:taskId,status:task?.status||'unknown',attempts:task?.attempts||0,completed_at:task?.completed_at||null,error_code:task?.last_error_code||null,outbound_messages:0,ai_calls:0});
 });
 
 api.post('/scheduler/resume', async (c) => {
