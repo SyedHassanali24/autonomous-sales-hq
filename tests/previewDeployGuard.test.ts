@@ -98,7 +98,7 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('SOURCE_MESSAGE: ${{ steps.source.outputs.source_message }}');
     expect(previewWorkflow).toContain('.result.annotations["workers/commit_sha"] == $workflow_commit');
     expect(previewWorkflow).toContain('.result.annotations["workers/tag"] == $source_tag');
-    expect(previewWorkflow).toContain('.result.annotations["workers/message"] == $source_message');
+    expect(previewWorkflow).toContain('(.result.annotations["workers/message"] | split("\\\\n")[0]) == $source_message');
   });
 
   it('requires Cloudflare to confirm the exact deployed Preview identity and isolated bindings before accepting health results', () => {
