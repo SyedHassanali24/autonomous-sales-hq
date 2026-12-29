@@ -19,7 +19,7 @@ describe('Owner-only Preview BEACON dashboard runner',()=>{
   it('checks outbound pause, isolated BEACON enablement and an empty scheduler before writes',()=>{
     expect(runner).toContain("health.outbound!=='paused'");
     expect(runner).toContain("agent.name==='BEACON' && agent.role==='analytics'");
-    expect(runner).toContain("agent.enabled!==0 || beacon.status!=='paused'");
+    expect(runner).toContain("beacon.enabled!==0 || beacon.status!=='paused'");
     expect(runner).toContain("agent.name!=='BEACON' && agent.enabled!==0");
     expect(runner).toContain('status.globally_paused!==true');
     expect(runner).toContain('status.queued!==0 || status.running!==0');
