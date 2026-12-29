@@ -1,10 +1,27 @@
 # Restaurant Digital Starter — Owner Approval Checklist
 
+## Current execution status — 29 December 2026
+
+This section is the current operational reference. Dated snapshots later in this file are historical evidence and must not be treated as live deployment or migration status.
+
+- PR #30 is open, Ready for Review and unmerged. Candidate head before this documentation update: `c6ba1c9f89c61ee03e1daf5976708bf1f539b75c`.
+- Exact-head CI #52501652295 passed: 82/82 test files and 696/696 tests passed; dependency audit, Worker type generation/type-check and build passed.
+- Isolated Preview runtime is deployment #11 from application-code candidate `aa5721d64a281b3ac19bd461c5965cad12c80c8d`. Preview D1 migration ledger is 0001–0011; migration 0011 was applied on 26 December 2026 with checksum `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`.
+- Production D1 remains at migrations 0001–0009. Migrations 0010 and 0011 are not applied to Production.
+- Preview and Production each have ten agents, all disabled/paused. Both global agent and outbound pauses are true. Preview has one completed internal BEACON snapshot and no queued/running tasks; Production has zero tasks. The BEACON result recorded zero AI calls and zero outbound messages.
+- OpenStreetMap / Private.coffee Overpass is approved only as a manual research reference: automation is off, the adapter is disabled, and SCOUT tables have zero rows.
+- Saddar manual research currently lists Cafe Jabees, Cafe Iranian and Cafe Capital for in-person identity verification. Cafe Oriental is held due to conflicting addresses; Cafe Hassan is held pending branch identity. None is a CRM-approved lead, customer consent or sale.
+- The first-visit discovery card now expressly treats PKR 45,000 as an internal planning anchor only. No customer price or delivery window may be quoted until this checklist is approved and the final scope, economics, capacity and tax treatment are verified.
+- Independent PR reviews: zero. GitHub `main` branch protection was last verified disabled. No first sale is verified.
+
+No Production migration/deployment, merge, CRM import, campaign, call, email, WhatsApp outreach or agent activation was performed during this update.
+
+
 **Purpose:** prevent an unapproved, underpriced or undeliverable offer from being published or quoted. This checklist is an internal decision record, not a customer contract.
 
 **Current state:** draft / not approved. The existing PKR 45,000 and 10–14 working-day values are planning placeholders only. Do not quote them as a firm offer until every required decision below is completed.
 
-**Current Production readiness — read-only audit, 24 December 2026:** five business records and five contacts exist; contact permissions, discovery records, conversations, proposals and deals are all zero. All five services are Draft with no published prices or delivery windows. One `Restaurant Digital Starter` package is Draft at PKR 45,000 / 10–14 working days; these remain planning placeholders only. Agency legal name and website are blank; `identity_verified=0`. All ten agent roles are paused/disabled, global and outbound pauses are true, automation is assisted, and there are zero tasks. Production migration ledger is 0001–0009. Isolated Preview ledger is 0001–0010; migration 0011 and all SCOUT schema objects remain absent. Latest native Preview deployment #7 is older than the current PR #30 candidate. CI #1324 passed on the current PR head (80/80 test files, 643/643 tests, 0 dependency vulnerabilities). Every successful Production and Preview D1 query in this audit was read-only and reported `rows_written=0`. No first sale is verified.
+**Historical Production readiness — read-only audit, 24 December 2026 (superseded by the execution status above):** five business records and five contacts exist; contact permissions, discovery records, conversations, proposals and deals are all zero. All five services are Draft with no published prices or delivery windows. One `Restaurant Digital Starter` package is Draft at PKR 45,000 / 10–14 working days; these remain planning placeholders only. Agency legal name and website are blank; `identity_verified=0`. All ten agent roles are paused/disabled, global and outbound pauses are true, automation is assisted, and there are zero tasks. Production migration ledger is 0001–0009. Isolated Preview ledger is 0001–0010; migration 0011 and all SCOUT schema objects remain absent. Latest native Preview deployment #7 is older than the current PR #30 candidate. CI #1324 passed on the current PR head (80/80 test files, 643/643 tests, 0 dependency vulnerabilities). Every successful Production and Preview D1 query in this audit was read-only and reported `rows_written=0`. No first sale is verified.
 
 ## 1. Identity and business readiness
 
