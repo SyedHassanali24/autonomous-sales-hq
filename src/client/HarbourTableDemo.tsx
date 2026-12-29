@@ -41,7 +41,7 @@ function HarbourTableConcept() {
         <a className="ht-header-cta" href="#ht-menu">Explore menu <span aria-hidden="true">↗</span></a>
       </header>
 
-      <main id="ht-main">
+      <div id="ht-main">
         <section className="ht-hero" aria-labelledby="ht-hero-title">
           <div className="ht-hero-copy">
             <span className="ht-eyebrow"><i /> GOOD FOOD. GOOD COMPANY.</span>
@@ -103,7 +103,7 @@ function HarbourTableConcept() {
           </div>
           {notice && <div className="ht-local-notice" role="status"><strong>Demo preview only.</strong> No message was sent and no information was collected. <button type="button" onClick={() => setNotice(false)} aria-label="Dismiss preview notice">Dismiss</button></div>}
         </section>
-      </main>
+      </div>
 
       <footer className="ht-footer">
         <a className="ht-brand ht-footer-brand" href="#ht-home"><span className="ht-brand-mark" aria-hidden="true">H</span><span><strong>HARBOUR TABLE</strong><small>FICTIONAL CONCEPT</small></span></a>
@@ -120,6 +120,7 @@ function AltoInteriorsConcept() {
 
   return (
     <div className="ac-demo">
+      <a className="ac-skip" href="#ac-main">Skip to studio content</a>
       <div className="ac-banner">Concept demo · ALTO & CO. is a fictional interiors studio</div>
       <header className="ac-header" id="ac-home">
         <a className="ac-brand" href="#ac-home" aria-label="Alto and Company home">
@@ -134,7 +135,7 @@ function AltoInteriorsConcept() {
         <a className="ac-header-link" href="#ac-enquire">Start a project <span aria-hidden="true">↗</span></a>
       </header>
 
-      <main>
+      <div id="ac-main">
         <section className="ac-hero" aria-labelledby="ac-hero-title">
           <div className="ac-hero-copy">
             <span className="ac-eyebrow"><i /> SPACES WITH A SENSE OF SOUL</span>
@@ -232,7 +233,7 @@ function AltoInteriorsConcept() {
           </div>
           {notice && <div className="ac-notice" role="status"><strong>Demo preview only.</strong> No message was sent and no information was collected. <button type="button" onClick={() => setNotice(false)} aria-label="Dismiss preview notice">Dismiss</button></div>}
         </section>
-      </main>
+      </div>
 
       <footer className="ac-footer">
         <a className="ac-brand ac-footer-brand" href="#ac-home"><span className="ac-brand-mark">A<span>.</span></span><span><strong>ALTO & CO.</strong><small>FICTIONAL CONCEPT</small></span></a>
