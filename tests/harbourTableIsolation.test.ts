@@ -4,6 +4,15 @@ import { describe, expect, it } from 'vitest';
 const demo = readFileSync(new URL('../src/client/HarbourTableDemo.tsx', import.meta.url), 'utf8');
 
 describe('Harbour Table fictional demo isolation', () => {
+  it('uses the dashboard main landmark and provides a skip link for each concept', () => {
+    expect(demo).not.toContain('<main');
+    expect(demo).not.toContain('</main>');
+    expect(demo).toContain('className="ht-skip" href="#ht-main"');
+    expect(demo).toContain('<div id="ht-main">');
+    expect(demo).toContain('className="ac-skip" href="#ac-main"');
+    expect(demo).toContain('<div id="ac-main">');
+  });
+
   it('does not make network, telemetry, or outbound-contact calls', () => {
     expect(demo).not.toMatch(/\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|navigator\.sendBeacon/i);
     expect(demo).not.toMatch(/https?:\/\/|mailto:|tel:/i);
