@@ -6,56 +6,53 @@
 
 ## How to read this shortlist
 
-A public listing was found for each candidate, but that does **not** prove that a business lacks a website or wants a new one. “No official website surfaced” means only that the searches in this research pass did not return a clearly attributable official domain. Confirm the business identity, owner/manager, current web presence, and actual need in person before entering any lead into the CRM.
+These are public directory records, **not verified sales leads**. A directory rating, phone number, opening time, or missing website is not proof that the business is active, that its owner controls the listing, or that it wants a website. No official domain was confidently attributed to the three active candidates in this research pass; this must be checked directly before proposing anything.
 
-### 1. Cafe Oriental — first verification visit
+The third-party ratings below are directory snapshots of Google ratings. They are useful as rough verification clues, not as independent quality audits.
 
-- **Area:** Opposite/adjacent to the FIA office, Shahrah-e-Iraq, Saddar Town, Karachi, Sindh, Pakistan.
-- **Public number:** +92 344 2453227 (public listing; confirm before use).
-- **Public listing signal:** 4.3/5 Google rating, 19 ratings reported by Restaurant Guru; listed hours 7:00 AM–9:30 PM Monday–Saturday and closed Sunday.
-- **Digital gap to verify:** The research pass surfaced directory/menu pages but no clearly attributable official website.
-- **Why check it:** A relatively strong local rating and publicly listed phone make it more practical to verify than candidates with no usable contact details.
-- **Source:** https://restaurantguru.com/Cafe-Oriental-Karachi and https://restaurantguru.com/Cafe-Oriental-Karachi/menu
-
-### 2. Cafe Jabees — second verification visit
+### 1. Cafe Jabees — first verification visit
 
 - **Area:** Abdullah Haroon Road, Saddar, Karachi, Sindh, Pakistan.
-- **Public number:** +92 348 3332515 (OpenStreetMap-derived listing; verify with the business).
-- **Public listing signal:** Locrawl identifies it as a cafe and says its place data was updated 9 November 2026. No independent customer-rating signal was established in this pass.
-- **Digital gap to verify:** No clearly attributable official website surfaced in this pass.
-- **Why check it:** The public listing provides a route and contact lead; a short owner conversation can establish whether a simple digital menu/site would be valuable.
-- **Source:** https://locrawl.com/place/210607 (place data attributed there to OpenStreetMap contributors, ODbL).
+- **Public listing phone:** +92 348 3332515. Treat as unverified; confirm the business identity before using it.
+- **Directory signal:** WorldCafeMap lists 4.4/5 from 11 Google reviews and hours 9:00 AM–11:00 PM daily. Streets of Pakistan also places Cafe Jabees on Abdullah Haroon Road; a separate OpenStreetMap-derived place page records the same phone.
+- **Digital gap to verify:** No clearly attributable official website surfaced in this research pass. Confirm with the owner whether a current website/domain or digital menu already exists.
+- **Why first:** It has a street-level location, a public contact lead and a small positive rating signal, making it practical for an in-person identity check.
+- **Sources:** https://worldcafemap.com/en/pakistan/karachi/cafe-jabees ; https://pakistan-streets.openalfa.com/streets/abdullah-haroon-road-victoria-road-saddar-bazaar-saddar-karachi ; https://locrawl.com/place/210607 (OSM-derived source; ODbL attribution applies).
 
-### 3. Cafe Iranian — third verification visit
+### 2. Cafe Iranian — second verification visit
 
 - **Area:** 7338 Saddar Town, Artillery Maidan, Karachi, Sindh, Pakistan.
-- **Public contact:** No reliable phone number confirmed in this pass.
-- **Public listing signal:** Restaurant Guru reports 4.0/5 from 57 Google ratings, cash-only service, and no listed opening hours. It describes the public profile as minimal, with little recent owner-provided information.
+- **Public contact:** No phone number confirmed in this pass.
+- **Directory signal:** WorldCafeMap lists 4.0/5 from 56 Google reviews. Its current page records the address but does not provide reliable opening hours or a phone number.
 - **Digital gap to verify:** No official website or current owner-managed digital channel was confirmed.
-- **Why check it:** The public information appears incomplete, but first confirm that the cafe is active and find the owner/manager.
-- **Source:** https://restaurantguru.com/Cafe-Iranian-Karachi
+- **Why check it:** The directory record is sufficiently specific to attempt an identity check, but first confirm the cafe is operating and identify the owner/manager.
+- **Source:** https://worldcafemap.com/en/pakistan/karachi/cafe-iranian
 
-### 4. Cafe Capital — lower-priority validation
+### 3. Cafe Capital — lower-priority validation
 
-- **Area:** Albert Road / Tapp Street area, Saddar, Karachi, Sindh, Pakistan. The listing gives plus code V25H+W2W; confirm the exact entrance on arrival.
+- **Area:** Tapp Street, Saddar, Karachi, Sindh, Pakistan.
 - **Public contact:** No reliable phone number confirmed in this pass.
-- **Public listing signal:** Restaurant Guru reports 3.6/5 from 13 Google ratings, cash-only service, takeaway/delivery, and listed hours 7:00 AM–11:00 PM daily. Its page describes it as an older cafe and says little recent owner information is available.
+- **Directory signal:** WorldCafeMap lists 3.6/5 from 13 Google reviews and hours 7:00 AM–11:00 PM daily. The directory gives the street but not a precise shop number.
 - **Digital gap to verify:** No clearly attributable official website surfaced in this pass.
-- **Why lower priority:** The rating sample is small and the owner/decision-maker contact is not established. Verify identity and service quality before spending sales time.
-- **Source:** https://restaurantguru.com/Cafe-Capital-Karachi
+- **Why lower priority:** The review sample is small and no owner/decision-maker contact is established. Confirm the actual signboard and current business before spending sales time.
+- **Source:** https://worldcafemap.com/en/pakistan/karachi/cafe-capital
 
-## Hold — do not qualify yet
+## Hold — resolve identity/address before visiting or qualifying
 
-**Cafe Hassan (Clarke Street / Nanak Wara listings):** Search results show more than one branch/address and inconsistent listing details. A 4.2/5 listing with 81 votes surfaced, but the exact branch and identity were not resolved. Do not create a CRM lead until the business confirms the correct entity and owner contact.
+**Cafe Oriental:** Current directory records conflict on location. Coffee Wiki and WorldCafeMap place a Cafe Oriental on Clarke Street, report 4.3/5 from around 20 Google reviews, list +92 344 2422234 and hours 7:00 AM–9:30 PM Monday–Saturday. Restaurant Guru still places a Cafe Oriental at/near the FIA office on Shahrah-e-Iraq, while showing a similar rating and a different count of reviews. These may be stale or duplicate records; do not assume they refer to the same premises. Confirm the signboard and location before visiting or creating a lead.
 
-Sources: https://restaurantguru.com/Cafe-Hassan-Karachi-2 and https://bestfoodfinders.com/karachi/r/cafe-hassan
+Sources: https://worldcafemap.com/en/pakistan/karachi/cafe-oriental ; https://coffees-wiki.com/cafes/karachi/saddar ; https://restaurantguru.com/Cafe-Oriental-Karachi
+
+**Cafe Hassan:** Clarke Street and Nanak Wara listings appear to refer to more than one branch or entity. Do not create a CRM lead until the exact branch and owner contact are established.
+
+Sources: https://restaurantguru.com/Cafe-Hassan-Karachi-2 ; https://bestfoodfinders.com/karachi/r/cafe-hassan
 
 ## Suggested first-visit checks
 
-1. Confirm the business is open and the public listing matches the actual signboard/location.
+1. Confirm the business is open and the listing matches the actual signboard and address.
 2. Ask who handles business decisions; do not assume the person at the counter is the owner.
-3. Ask whether they have an official website/domain, current online menu, Google Business Profile, and working WhatsApp/order path. Record only what the owner confirms or what can be independently verified.
-4. Ask whether they lose enquiries because customers cannot easily see the menu, location, timings, or ordering/reservation information.
+3. Ask whether they already have an official website/domain, a current online menu, Google Business Profile, and working WhatsApp/order path. Record only what the owner confirms or what can be independently verified.
+4. Ask whether customers struggle to find the menu, location, timings, or ordering/reservation information.
 5. Only prepare a proposal after the owner expresses interest and the service scope is understood. Do not promise rankings, sales, or delivery-platform integration without evidence.
 
 ## Compliance boundary
