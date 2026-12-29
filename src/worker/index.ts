@@ -3225,7 +3225,7 @@ async function runScheduledAgentTask(env:Bindings, task:TaskRow, now:Date):Promi
   }
 }
 
-async function runScheduler(env:Bindings, scheduledAt:Date, onlyAgentId?:string):Promise<void> {
+async function runScheduler(env:Bindings, scheduledAt:Date, onlyAgentId?:string, onlyTaskId?:string):Promise<void> {
   const globalPause=await settingValue(env.DB,'agents_globally_paused');
   if (globalPause !== false) return;
   const nowIso=scheduledAt.toISOString();
@@ -3249,9 +3249,11 @@ async function runScheduler(env:Bindings, scheduledAt:Date, onlyAgentId?:string)
     }
     }
   }
-  const expired=await env.DB.prepare("SELECT id,attempts,max_attempts FROM tasks WHERE status='running' AND (lease_until IS NULL OR lease_until<=?) LIMIT 10")
-    .bind(nowIso).all<{id:string;attempts:number;max_attempts:number}>();
-  for (const task of expired.results||[]) {
+  // A one-task Preview run must not reclaim or mutate unrelated task leases.
+  if (!onlyAgentId) {
+    const expired=await env.DB.prepare("SELECT id,attempts,max_attempts FROM tasks WHERE status='running' AND (lease_until IS NULL OR lease_until<=?) LIMIT 10")
+      .bind(nowIso).all<{id:string;attempts:number;max_attempts:number}>();
+    for (const task of expired.results||[]) {
     const canRetry=task.attempts<task.max_attempts;
     const retryAt=new Date(scheduledAt.getTime()+(canRetry?retryDelayMinutes(Math.max(1,task.attempts)):0)*60_000).toISOString();
     await env.DB.batch([
@@ -3260,6 +3262,7 @@ async function runScheduler(env:Bindings, scheduledAt:Date, onlyAgentId?:string)
       env.DB.prepare("UPDATE agent_runs SET status='failed',finished_at=?,error_code='LEASE_EXPIRED',summary=? WHERE task_id=? AND status='running' AND changes() > 0")
         .bind(nowIso,canRetry?'Task lease expired; task requeued for retry.':'Task lease expired and retry limit was exhausted.',task.id),
     ]);
+    }
   }
   // Claim one task at a time. A second task must not consume its lease while waiting
   // behind the first task's sequential execution.
@@ -3268,8 +3271,8 @@ async function runScheduler(env:Bindings, scheduledAt:Date, onlyAgentId?:string)
     const leaseStartedAt=new Date();
     const leaseUntil=new Date(leaseStartedAt.getTime()+120_000).toISOString();
     await env.DB.prepare(
-      `UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach') OR (t.task_type='orbit_queue_audit' AND a.role='manager')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND (? IS NULL OR t.agent_id=?) AND (${TASK_DEPENDENCY_CLAIM_GUARD}) ORDER BY t.priority ASC,t.run_after ASC LIMIT 1)`
-    ).bind(claimToken,leaseUntil,nowIso,onlyAgentId??null,onlyAgentId??null).run();
+      `UPDATE tasks SET status='running',claim_token=?,lease_until=?,attempts=attempts+1 WHERE status='queued' AND id IN (SELECT t.id FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='queued' AND t.run_after<=? AND a.enabled=1 AND a.status='dry_run' AND ((t.task_type='dry_run' AND a.role IN ('manager','lead_discovery','research','qualification','outreach','conversations','sales_support','follow_up','proposals','analytics')) OR (t.task_type='beacon_snapshot' AND a.role='analytics') OR (t.task_type='pulse_digest' AND a.role='follow_up') OR (t.task_type='closer_digest' AND a.role='sales_support') OR (t.task_type='relay_handover_digest' AND a.role='conversations') OR (t.task_type='signal_review_digest' AND a.role='qualification') OR (t.task_type='studio_readiness_digest' AND a.role='proposals') OR (t.task_type='scout_source_readiness_digest' AND a.role='lead_discovery') OR (t.task_type='lens_evidence_digest' AND a.role='research') OR (t.task_type='echo_draft_digest' AND a.role='outreach') OR (t.task_type='orbit_queue_audit' AND a.role='manager')) AND EXISTS (SELECT 1 FROM workspace_settings WHERE setting_key='agents_globally_paused' AND value_json='false') AND (? IS NULL OR t.agent_id=?) AND (? IS NULL OR t.id=?) AND (${TASK_DEPENDENCY_CLAIM_GUARD}) ORDER BY t.priority ASC,t.run_after ASC LIMIT 1)`
+    ).bind(claimToken,leaseUntil,nowIso,onlyAgentId??null,onlyAgentId??null,onlyTaskId??null,onlyTaskId??null).run();
     const claimed=await env.DB.prepare("SELECT t.*,a.role AS agent_role FROM tasks t JOIN agents a ON a.id=t.agent_id WHERE t.status='running' AND t.claim_token=? ORDER BY t.priority ASC,t.run_after ASC")
       .bind(claimToken).all<TaskRow>();
     if (!(claimed.results||[]).length) break;
@@ -3606,7 +3609,7 @@ api.post('/scheduler/preview/beacon/run-once', async (c) => {
       .bind(crypto.randomUUID(),actor.id,'preview_beacon_run_once_requested','agent',agent.id,JSON.stringify({task_id:taskId,outbound_globally_paused:true})),
   ]);
   // Restrict scheduler claims to this one agent; do not enqueue daily work in this path.
-  await runScheduler(c.env,now,agent.id);
+  await runScheduler(c.env,now,agent.id,taskId);
   const task=await c.env.DB.prepare('SELECT id,status,attempts,completed_at,last_error_code FROM tasks WHERE id=?')
     .bind(taskId).first<{id:string;status:string;attempts:number;completed_at:string|null;last_error_code:string|null}>();
   return c.json({success:task?.status==='succeeded',task_id:taskId,status:task?.status||'unknown',attempts:task?.attempts||0,completed_at:task?.completed_at||null,error_code:task?.last_error_code||null,outbound_messages:0,ai_calls:0});
