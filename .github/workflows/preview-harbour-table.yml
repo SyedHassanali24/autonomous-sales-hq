@@ -664,7 +664,7 @@ jobs:
               .result.id == $deployment and
               .result.annotations["workers/commit_sha"] == $workflow_commit and
               .result.annotations["workers/tag"] == $source_tag and
-              (.result.annotations["workers/message"] | split("\\n")[0]) == $source_message and
+              (.result.annotations["workers/message"] | split("\n")[0]) == $source_message and
               .result.env.APP_ENV.type == "plain_text" and
               .result.env.APP_ENV.text == "preview" and
               .result.env.DB.type == "d1" and
