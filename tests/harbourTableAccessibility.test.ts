@@ -78,6 +78,13 @@ describe('Harbour Table demo text contrast', () => {
   it('keeps footer supporting text readable on the dark footer', () => {
     expectAa(ruleColor('.ht-footer p', 'color'), customColor('--ht-ink'), 'Footer supporting text');
   });
+  it('keeps both concept navigation links keyboard-friendly and comfortably tappable on mobile', () => {
+    expect(css).toContain('.ht-nav a { min-height: 44px; display: inline-flex;');
+    expect(css).toContain('.ac-nav a { min-height:44px; display:inline-flex;');
+    expect(css).toContain('.ht-nav { display: flex; flex-wrap: wrap;');
+    expect(css).toContain('.ac-nav { display:flex; flex-wrap:wrap;');
+  });
+
   it('keeps Alto concept accent and muted text readable across light surfaces', () => {
     const accent = customColor('--ac-accent');
     const muted = customColor('--ac-muted');
