@@ -2,7 +2,7 @@
 
 **Use:** Manual, in-person discovery in Karachi.  
 **Goal:** Learn whether the owner has a real digital-presence problem before offering a website.  
-**Default offer context:** Website pilot starting from **PKR 45,000**, subject to a written scope. This is not a fixed quote or a promise of any unconfirmed feature.
+**Commercial status:** PKR 45,000 is an internal planning anchor only, not an approved package price or customer quote. The Owner Approval Checklist must be completed before any price or delivery window is quoted. This card must not be treated as authority to publish an offer.
 
 ## 1. Permission-first opening (Roman Urdu)
 
@@ -38,7 +38,7 @@ A website may not be the right priority when the business is inactive, the owner
 
 ## 4. Explain the pilot without overpromising
 
-> Hamara website pilot PKR 45,000 se start hota hai. Final price pages, design, content, menu updates, hosting/domain aur kisi bhi extra integration ke scope par depend karegi. Pehle aapki requirement samajh kar written scope aur delivery plan share hoga. Aapki approval ke baghair koi paid service ya third-party integration activate nahi hogi.
+> Abhi main aapko bina requirements samjhe fixed price ya delivery time commit nahi karunga. Pehle aapki zaroorat aur exact scope note karunga, phir written proposal mein approved price, timeline, inclusions aur exclusions share kiye jayenge. Aapki approval ke baghair koi paid service ya third-party integration activate nahi hogi.
 
 Do **not** promise Google ranking, guaranteed sales, more walk-ins, delivery-platform integration, ongoing maintenance or a delivery date unless those exact terms are researched, costed and written into the approved proposal.
 
@@ -51,7 +51,7 @@ Do **not** promise Google ranking, guaranteed sales, more walk-ins, delivery-pla
 > Bilkul theek. Shukriya, main aapka waqt zaya nahi karunga.
 
 **“Price kitni hai?”**  
-> Pilot PKR 45,000 se start hota hai. Lekin exact quote dene se pehle pages, content aur required features confirm karna zaroori hai.
+> Abhi final price approve nahi hui. Main aapki requirements note karke scope aur costing review karunga, phir written quote share karunga.
 
 **“WhatsApp par details bhej dein.”**  
 > Zaroor, sirf agar aap ijazat dein. Kya main aapke bataye huay number par website details bhej sakta hoon? Kis channel aur kis number par bhejni hain, main confirm kar leta hoon.
