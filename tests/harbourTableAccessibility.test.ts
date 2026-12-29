@@ -78,4 +78,21 @@ describe('Harbour Table demo text contrast', () => {
   it('keeps footer supporting text readable on the dark footer', () => {
     expectAa(ruleColor('.ht-footer p', 'color'), customColor('--ht-ink'), 'Footer supporting text');
   });
+  it('keeps Alto concept accent and muted text readable across light surfaces', () => {
+    const accent = customColor('--ac-accent');
+    const muted = customColor('--ac-muted');
+    const surfaces = [
+      customColor('--ac-paper'),
+      customColor('--ac-card'),
+      '#e9e5db',
+      '#e9e6dc',
+      '#f1eee6',
+    ];
+    surfaces.forEach((surface) => {
+      expectAa(accent, surface, 'Alto accent text');
+      expectAa(muted, surface, 'Alto muted text');
+    });
+    expectAa(ruleColor('.ac-project-meta span:last-child', 'color'), customColor('--ac-card'), 'Project type label');
+  });
+
 });
