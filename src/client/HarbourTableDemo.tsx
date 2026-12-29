@@ -19,7 +19,7 @@ const menu = [
 const categories = ['All', 'Breakfast', 'Mains', 'Light bites', 'Desserts', 'Drinks'];
 const money = (value: number) => 'PKR ' + value.toLocaleString('en-PK');
 
-export default function HarbourTableDemo() {
+function HarbourTableConcept() {
   const [activeCategory, setActiveCategory] = useState('All');
   const [notice, setNotice] = useState(false);
   const visibleMenu = activeCategory === 'All' ? menu : menu.filter((item) => item.category === activeCategory);
@@ -111,5 +111,159 @@ export default function HarbourTableDemo() {
         <a href="#ht-home" className="ht-back-top">Back to top ↑</a>
       </footer>
     </div>
+  );
+}
+
+
+function AltoInteriorsConcept() {
+  const [notice, setNotice] = useState(false);
+
+  return (
+    <div className="ac-demo">
+      <div className="ac-banner">Concept demo · ALTO & CO. is a fictional interiors studio</div>
+      <header className="ac-header" id="ac-home">
+        <a className="ac-brand" href="#ac-home" aria-label="Alto and Company home">
+          <span className="ac-brand-mark">A<span>.</span></span>
+          <span><strong>ALTO & CO.</strong><small>INTERIORS · KARACHI CONCEPT</small></span>
+        </a>
+        <nav className="ac-nav" aria-label="Studio navigation">
+          <a href="#ac-work">Selected work</a>
+          <a href="#ac-services">Services</a>
+          <a href="#ac-studio">The studio</a>
+        </nav>
+        <a className="ac-header-link" href="#ac-enquire">Start a project <span aria-hidden="true">↗</span></a>
+      </header>
+
+      <main>
+        <section className="ac-hero" aria-labelledby="ac-hero-title">
+          <div className="ac-hero-copy">
+            <span className="ac-eyebrow"><i /> SPACES WITH A SENSE OF SOUL</span>
+            <h1 id="ac-hero-title">A more thoughtful<br /><em>kind of living.</em></h1>
+            <p>Interiors shaped around the people who use them. Considered materials, natural light and details that feel like home.</p>
+            <div className="ac-hero-actions">
+              <a className="ac-button ac-button-dark" href="#ac-work">Explore selected work <span aria-hidden="true">↓</span></a>
+              <a className="ac-text-link" href="#ac-studio">Meet the studio</a>
+            </div>
+            <div className="ac-hero-note"><span>01</span> A fictional portfolio concept with illustrative projects.</div>
+          </div>
+          <div className="ac-hero-art" role="img" aria-label="Illustration of a calm living room with a large window, sofa, side table and indoor plant">
+            <div className="ac-room">
+              <div className="ac-room-window"><i /></div>
+              <div className="ac-room-sunlight" />
+              <div className="ac-room-artwork"><i /></div>
+              <div className="ac-room-sofa"><i /><b /></div>
+              <div className="ac-room-side-table"><i /></div>
+              <div className="ac-room-lamp"><i /></div>
+              <div className="ac-room-plant"><i /><b /></div>
+              <div className="ac-room-rug" />
+            </div>
+            <span className="ac-art-label">FORM · MATERIAL · LIGHT</span>
+          </div>
+        </section>
+
+        <section className="ac-manifesto" aria-label="Studio point of view">
+          <span>DESIGNED AROUND YOU</span>
+          <p>Good design is not about filling a room. It is about making space for the life that happens in it.</p>
+          <span>02 / OUR APPROACH</span>
+        </section>
+
+        <section className="ac-work" id="ac-work" aria-labelledby="ac-work-title">
+          <div className="ac-section-heading">
+            <div><span className="ac-eyebrow">A FEW IDEAS, BEAUTIFULLY MADE</span><h2 id="ac-work-title">Selected work<span>.</span></h2></div>
+            <p>Fictional project concepts created to show how a studio could present its portfolio. No client work is being claimed.</p>
+          </div>
+          <div className="ac-work-grid">
+            <article className="ac-project">
+              <div className="ac-project-art ac-project-residence" role="img" aria-label="Illustration of a warm neutral living room concept"><span /><i /><b /></div>
+              <div className="ac-project-meta"><span>01 / RESIDENTIAL</span><span>CONCEPT PROJECT</span></div>
+              <h3>The Sunday Residence</h3>
+              <p>A calm family home with tactile finishes and room to gather.</p>
+            </article>
+            <article className="ac-project">
+              <div className="ac-project-art ac-project-courtyard" role="img" aria-label="Illustration of an indoor courtyard with greenery and an arched doorway"><span /><i /><b /></div>
+              <div className="ac-project-meta"><span>02 / RENOVATION</span><span>CONCEPT PROJECT</span></div>
+              <h3>Courtyard House</h3>
+              <p>A brighter rhythm for an existing home, centred on light and greenery.</p>
+            </article>
+            <article className="ac-project">
+              <div className="ac-project-art ac-project-workspace" role="img" aria-label="Illustration of a refined small workspace with a desk and pendant lamp"><span /><i /><b /></div>
+              <div className="ac-project-meta"><span>03 / WORKSPACE</span><span>CONCEPT PROJECT</span></div>
+              <h3>Studio on the Corner</h3>
+              <p>A welcoming work setting with clear zones and a softer edge.</p>
+            </article>
+          </div>
+        </section>
+
+        <section className="ac-services" id="ac-services" aria-labelledby="ac-services-title">
+          <div className="ac-services-intro">
+            <span className="ac-eyebrow">WHAT WE CAN HELP WITH</span>
+            <h2 id="ac-services-title">From first sketch<br />to final detail.</h2>
+            <p>A simple service overview helps visitors understand what a business offers before they make an enquiry.</p>
+          </div>
+          <div className="ac-service-list">
+            <article><span>01</span><div><h3>Residential interiors</h3><p>Room planning, materials, finishes and furnishing direction for considered everyday living.</p></div><b aria-hidden="true">↗</b></article>
+            <article><span>02</span><div><h3>Renovation planning</h3><p>A clear design direction for refreshing existing spaces with purpose and character.</p></div><b aria-hidden="true">↗</b></article>
+            <article><span>03</span><div><h3>Work & hospitality spaces</h3><p>Thoughtful layouts and visual identity for places where people meet, work and stay.</p></div><b aria-hidden="true">↗</b></article>
+          </div>
+        </section>
+
+        <section className="ac-studio" id="ac-studio" aria-labelledby="ac-studio-title">
+          <div className="ac-studio-art" role="img" aria-label="Decorative abstract arrangement of material swatches and architectural shapes">
+            <span className="ac-swatch ac-swatch-one" /><span className="ac-swatch ac-swatch-two" /><span className="ac-swatch ac-swatch-three" />
+            <b>THE DETAILS<br />MAKE THE SPACE</b>
+          </div>
+          <div className="ac-studio-copy">
+            <span className="ac-eyebrow">A SMALL STUDIO, A PERSONAL PROCESS</span>
+            <h2 id="ac-studio-title">Listen closely.<br /><em>Design with intent.</em></h2>
+            <p>Every good project begins with understanding how a space should work and how it should feel. This concept site gives a studio room to explain its point of view, show selected work and guide a visitor towards the next step.</p>
+            <div className="ac-process">
+              <div><span>01</span><strong>Understand</strong><small>Goals, needs and context</small></div>
+              <div><span>02</span><strong>Shape</strong><small>Ideas, layout and materials</small></div>
+              <div><span>03</span><strong>Refine</strong><small>Details and final direction</small></div>
+            </div>
+          </div>
+        </section>
+
+        <section className="ac-enquire" id="ac-enquire" aria-labelledby="ac-enquire-title">
+          <div><span className="ac-eyebrow">HAVE A SPACE IN MIND?</span><h2 id="ac-enquire-title">Let's make room<br /><em>for something good.</em></h2></div>
+          <div className="ac-enquire-copy">
+            <p>In a real project, this area would connect to the owner's approved enquiry channel. This preview stays offline and does not collect details.</p>
+            <button className="ac-button ac-button-light" type="button" onClick={() => setNotice(true)}>Preview enquiry <span aria-hidden="true">↗</span></button>
+          </div>
+          {notice && <div className="ac-notice" role="status"><strong>Demo preview only.</strong> No message was sent and no information was collected. <button type="button" onClick={() => setNotice(false)} aria-label="Dismiss preview notice">Dismiss</button></div>}
+        </section>
+      </main>
+
+      <footer className="ac-footer">
+        <a className="ac-brand ac-footer-brand" href="#ac-home"><span className="ac-brand-mark">A<span>.</span></span><span><strong>ALTO & CO.</strong><small>FICTIONAL CONCEPT</small></span></a>
+        <p>Created as an internal Brandwala Digital Studio demonstration.</p>
+        <a href="#ac-home">Back to top ↑</a>
+      </footer>
+    </div>
+  );
+}
+
+export default function HarbourTableDemo() {
+  const [activeDemo, setActiveDemo] = useState<'restaurant' | 'interiors'>('restaurant');
+
+  return (
+    <section className="dl-demo-lab" aria-labelledby="dl-title">
+      <div className="dl-heading">
+        <div><span className="dl-kicker">BRANDWALA · LIVE CONCEPTS</span><h2 id="dl-title">Website Demo Lab</h2><p>Two fictional business concepts showing different ways a website can present a brand, services and visitor information.</p></div>
+        <span className="dl-count">02 CONCEPTS</span>
+      </div>
+      <div className="dl-switcher" role="group" aria-label="Choose a website concept">
+        <button type="button" className={activeDemo === 'restaurant' ? 'dl-choice active' : 'dl-choice'} aria-pressed={activeDemo === 'restaurant'} aria-controls="dl-preview" onClick={() => setActiveDemo('restaurant')}>
+          <span className="dl-choice-number">01</span><span><strong>Harbour Table</strong><small>Restaurant · food & hospitality</small></span><span className="dl-choice-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button type="button" className={activeDemo === 'interiors' ? 'dl-choice active' : 'dl-choice'} aria-pressed={activeDemo === 'interiors'} aria-controls="dl-preview" onClick={() => setActiveDemo('interiors')}>
+          <span className="dl-choice-number">02</span><span><strong>Alto & Co.</strong><small>Professional services · interiors</small></span><span className="dl-choice-arrow" aria-hidden="true">↗</span>
+        </button>
+      </div>
+      <div id="dl-preview" className="dl-preview" role="region" aria-label={activeDemo === 'restaurant' ? 'Harbour Table restaurant website preview' : 'Alto and Company interiors website preview'}>
+        {activeDemo === 'restaurant' ? <HarbourTableConcept /> : <AltoInteriorsConcept />}
+      </div>
+      <p className="dl-footnote"><strong>Concept previews only.</strong> Names, projects, menus, prices and visit details are fictional placeholders. No contact details are collected and no messages are sent.</p>
+    </section>
   );
 }
