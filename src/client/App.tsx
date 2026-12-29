@@ -113,6 +113,16 @@ type BeaconReport = {
   notes:string[];
 };
 type ImportBatch = { id:string; file_name:string; source_description:string|null; total_rows:number; created_rows:number; duplicate_rows:number; invalid_rows:number; created_at:string };
+type PreviewBeaconRunReport = {
+  task_id:string;
+  status:string;
+  attempts:number;
+  completed_at:string|null;
+  ai_calls:number;
+  outbound_messages:number;
+  task_verified:boolean;
+  safety_restored:boolean;
+};
 type AppState = 'loading'|'access_required'|'bootstrap_required'|'blocked'|'ready';
 
 async function api<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -303,6 +313,7 @@ export default function App() {
   const [agents,setAgents]=useState<Agent[]>([]);
   const [agentTasks,setAgentTasks]=useState<AgentTask[]>([]);
   const [schedulerStatus,setSchedulerStatus]=useState<SchedulerStatus>({globally_paused:true,enabled_agents:0,queued:0,running:0,succeeded:0,failed:0,mode:'dry_run_only',cron_interval_minutes:15});
+  const [previewBeaconRunReport,setPreviewBeaconRunReport]=useState<PreviewBeaconRunReport|null>(null);
   const [beaconReport,setBeaconReport]=useState<BeaconReport|null>(null);
   const [orbitReport,setOrbitReport]=useState<OrbitReport|null>(null);
   const [orbitHandoffs,setOrbitHandoffs]=useState<OrbitHandoffApproval[]>([]);
@@ -661,6 +672,127 @@ export default function App() {
       await refreshWorkspace();
     } catch(e) { setError(e instanceof Error?e.message:'Could not update scheduler state.'); }
     finally { setLoading(false); }
+  }
+
+  async function runPreviewBeaconOnce() {
+    if(member?.role!=='owner' || loading) return;
+    const confirmed=window.confirm(
+      'Run one isolated Preview BEACON dry-run? Only BEACON will be enabled temporarily. The app will run one read-only snapshot and then execute STOP ALL. Outbound stays paused. No AI calls or customer messages.'
+    );
+    if(!confirmed) return;
+
+    setLoading(true); setError(''); setSuccess(''); setPreviewBeaconRunReport(null);
+    let cleanupRequired=false;
+    let operationError:string|null=null;
+    let stopError:string|null=null;
+    let taskVerified=false;
+    let safetyRestored=false;
+    let completed:{task_id:string;status:string;attempts:number;completed_at:string|null;ai_calls:number;outbound_messages:number}|null=null;
+
+    try {
+      const [identity,health,agentResponse,status]=await Promise.all([
+        api<{member:Member}>('/auth/me'),
+        api<{environment:string;database:string;outbound:string}>('/health'),
+        api<{agents:Agent[]}>('/agents'),
+        api<SchedulerStatus>('/scheduler/status'),
+      ]);
+      if(identity.member?.role!=='owner' || identity.member.status!=='active') throw new Error('OWNER_VERIFICATION_FAILED');
+      if(health.environment!=='preview' || health.database!=='ready' || health.outbound!=='paused') throw new Error('PREVIEW_HEALTH_OR_OUTBOUND_GUARD_FAILED');
+
+      const currentAgents=agentResponse.agents||[];
+      const beacon=currentAgents.find(agent=>agent.name==='BEACON' && agent.role==='analytics');
+      if(!beacon || beacon.enabled!==0 || beacon.status!=='paused') throw new Error('BEACON_NOT_IN_EXPECTED_PAUSED_STATE');
+      if(currentAgents.some(agent=>agent.name!=='BEACON' && agent.enabled!==0)) throw new Error('OTHER_AGENT_ALREADY_ENABLED');
+      if(status.globally_paused!==true || status.enabled_agents!==0 || status.queued!==0 || status.running!==0) throw new Error('SCHEDULER_NOT_IN_CLEAN_PAUSED_STATE');
+
+      // Set this before the first write so STOP ALL still runs if a response is interrupted.
+      cleanupRequired=true;
+      await api<{success:boolean}>('/agents/'+encodeURIComponent(beacon.id),{
+        method:'PATCH',
+        body:JSON.stringify({
+          enabled:true,
+          wake_time:safeWakeTime(beacon.schedule_json),
+          timezone:beacon.timezone||'Asia/Karachi',
+        }),
+      });
+      const resumed=await api<{success:boolean;globally_paused:boolean}>('/scheduler/resume',{
+        method:'POST',
+        body:JSON.stringify({}),
+      });
+      if(resumed.success!==true || resumed.globally_paused!==false) throw new Error('SCHEDULER_RESUME_NOT_CONFIRMED');
+
+      const run=await api<{
+        success:boolean;task_id:string;status:string;attempts:number;completed_at:string|null;
+        error_code:string|null;outbound_messages:number;ai_calls:number;
+      }>('/scheduler/preview/beacon/run-once',{
+        method:'POST',
+        body:JSON.stringify({}),
+      });
+      if(run.success!==true || run.status!=='succeeded' || run.attempts!==1 ||
+        !run.task_id || run.ai_calls!==0 || run.outbound_messages!==0) {
+        throw new Error('BEACON_RUN_NOT_SUCCESSFUL: '+(run.error_code||run.status||'unknown'));
+      }
+      completed={
+        task_id:run.task_id,
+        status:run.status,
+        attempts:run.attempts,
+        completed_at:run.completed_at,
+        ai_calls:run.ai_calls,
+        outbound_messages:run.outbound_messages,
+      };
+    } catch(e) {
+      operationError=e instanceof Error?e.message:'BEACON_PREVIEW_RUN_FAILED';
+    } finally {
+      if(cleanupRequired) {
+        try {
+          await api<{success:boolean;globally_paused:boolean}>('/scheduler/stop-all',{
+            method:'POST',
+            body:JSON.stringify({}),
+          });
+        } catch(e) {
+          stopError=e instanceof Error?e.message:'STOP_ALL_REQUEST_FAILED';
+        }
+      }
+
+      if(cleanupRequired) {
+        try {
+          const [agentsAfter,statusAfter,healthAfter,tasksAfter]=await Promise.all([
+            api<{agents:Agent[]}>('/agents'),
+            api<SchedulerStatus>('/scheduler/status'),
+            api<{environment:string;database:string;outbound:string}>('/health'),
+            api<{tasks:AgentTask[]}>('/tasks?limit=100'),
+          ]);
+          const task=completed?(tasksAfter.tasks||[]).find(item=>item.id===completed!.task_id):undefined;
+          taskVerified=!!completed && !!task && task.agent_name==='BEACON' &&
+            task.task_type==='beacon_snapshot' && task.status==='succeeded';
+          safetyRestored=statusAfter.globally_paused===true && statusAfter.enabled_agents===0 &&
+            statusAfter.queued===0 && statusAfter.running===0 &&
+            (agentsAfter.agents||[]).every(agent=>agent.enabled===0 && agent.status==='paused') &&
+            healthAfter.environment==='preview' && healthAfter.database==='ready' &&
+            healthAfter.outbound==='paused';
+        } catch(e) {
+          stopError=stopError|| (e instanceof Error?e.message:'FINAL_SAFETY_VERIFICATION_FAILED');
+        }
+      }
+
+      if(completed) {
+        setPreviewBeaconRunReport({...completed,task_verified:taskVerified,safety_restored:safetyRestored});
+      }
+      try { await refreshWorkspace(); } catch { /* retain the explicit task and safety result below */ }
+      setLoading(false);
+    }
+
+    if(operationError) {
+      setError('BEACON Preview test did not complete: '+operationError+
+        (cleanupRequired && !safetyRestored? ' STOP ALL safety restoration is NOT confirmed; use the STOP ALL control immediately.':''));
+    } else if(cleanupRequired && (!safetyRestored || !taskVerified)) {
+      setError('BEACON result or final safety state could not be fully verified. Check task activity and confirm STOP ALL before proceeding.'+
+        (stopError?' '+stopError:''));
+    } else if(stopError) {
+      setError('BEACON may have completed, but cleanup verification needs attention: '+stopError);
+    } else if(completed) {
+      setSuccess('BEACON Preview dry-run succeeded (one task; 0 AI calls; 0 outbound messages). STOP ALL confirmed: all agents and scheduler are paused; outbound remains paused.');
+    }
   }
 
   async function cancelAgentTask(task:AgentTask) {
@@ -1477,6 +1609,24 @@ export default function App() {
             </div>
             <div className="safety-note"><ShieldCheck size={17}/><span><b>Internal-only tasks:</b> most roles run a no-side-effect heartbeat. BEACON, PULSE and CLOSER provide deterministic internal digests; RELAY provides verbatim inbound handovers; SIGNAL checks saved score consistency and evidence completeness; STUDIO checks proposal readiness without drafting; SCOUT checks source registry approval without fetching sources; LENS audits saved owner-reviewed evidence without re-fetching websites; ECHO prepares internal drafts only for active permission-backed inbound requests and never sends; ORBIT audits task queues without changing them. No AI model calls, websites, lead discovery, emails, WhatsApp messages or customer contact.</span></div>
             {member?.role==='owner'&&<div className="scheduler-actions"><button className={schedulerStatus.globally_paused?'primary-button':'danger-button'} disabled={loading} onClick={()=>void toggleGlobalScheduler()}>{schedulerStatus.globally_paused?'Resume scheduler':'STOP ALL'}</button><span>{schedulerStatus.globally_paused?'Resume does not enable agents. Enable each agent separately.':'STOP ALL disables every agent and cancels queued/running tasks.'}</span></div>}
+            {member?.role==='owner'&&<section className="beacon-once-panel">
+              <div className="beacon-once-copy">
+                <span className="eyebrow">PREVIEW-ONLY VALIDATION</span>
+                <b>One-time BEACON dry-run</b>
+                <p>Runs one read-only workspace snapshot. The app verifies Owner access, Preview environment, the outbound pause and an empty scheduler before temporarily enabling only BEACON.</p>
+                <small>After the attempt, STOP ALL runs automatically. No AI calls, external research or customer messages.</small>
+              </div>
+              <button className="primary-button" disabled={loading} onClick={()=>void runPreviewBeaconOnce()}>{loading?'Running guarded test…':'Run BEACON once'}</button>
+            </section>}
+            {previewBeaconRunReport&&<section className="beacon-once-result">
+              <div><span className="eyebrow">LATEST PREVIEW TEST</span><b>{previewBeaconRunReport.task_verified?'BEACON task succeeded':'BEACON task not fully verified'}</b></div>
+              <div className="beacon-result-metrics">
+                <span>Attempts <strong>{previewBeaconRunReport.attempts}</strong></span>
+                <span>AI calls <strong>{previewBeaconRunReport.ai_calls}</strong></span>
+                <span>Outbound <strong>{previewBeaconRunReport.outbound_messages}</strong></span>
+              </div>
+              <small>Task {previewBeaconRunReport.task_id} · {previewBeaconRunReport.safety_restored?'STOP ALL verified; all agents paused.':'Final safety state requires review.'}</small>
+            </section>}
           </article>
 
           <article className="panel data-panel">

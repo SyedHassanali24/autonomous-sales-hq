@@ -159,6 +159,19 @@
 .scheduler-metrics b{display:block;color:#edf2fb;font-size:18px;margin-top:7px}
 .scheduler-actions{display:flex;align-items:center;gap:12px;margin-top:13px}
 .scheduler-actions span{font-size:9px;color:#8794aa;line-height:1.5}
+.beacon-once-panel{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:15px;padding:15px;border:1px solid rgba(116,153,235,.32);border-radius:10px;background:linear-gradient(120deg,rgba(38,69,112,.22),rgba(11,19,34,.88))}
+.beacon-once-copy{display:grid;gap:6px;min-width:0}
+.beacon-once-copy>b{font-size:12px;color:#e7eefb}
+.beacon-once-copy p{max-width:760px;margin:0;color:#9eacc2;font-size:9px;line-height:1.6}
+.beacon-once-copy small,.beacon-once-result small{color:#7f91ab;font-size:8px;line-height:1.5}
+.beacon-once-panel button{flex-shrink:0}
+.beacon-once-result{display:grid;gap:10px;margin-top:10px;padding:13px;border:1px solid rgba(81,190,153,.28);border-radius:9px;background:rgba(23,91,74,.10)}
+.beacon-once-result>div:first-child{display:grid;gap:4px}
+.beacon-once-result>div:first-child>b{font-size:11px;color:#d7f7e9}
+.beacon-result-metrics{display:flex;gap:18px;flex-wrap:wrap}
+.beacon-result-metrics span{font-size:9px;color:#9cb5ac}
+.beacon-result-metrics strong{margin-left:4px;color:#e3f8ef;font-size:12px}
+
 .danger-button{border:1px solid rgba(224,108,117,.38);background:rgba(224,108,117,.12);color:#f1a2a8;border-radius:8px;padding:10px 13px;font-size:10px;font-weight:700;cursor:pointer}
 .agent-schedule-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
 .agent-schedule-card{border:1px solid #29354b;background:#0b1322;border-radius:10px;padding:14px;min-width:0}
