@@ -35,7 +35,7 @@ describe('Preview-only BEACON run-once execution',()=>{
     expect(scheduler).toContain('if (!onlyAgentId)');
     expect(scheduler).toContain('AND (? IS NULL OR t.agent_id=?)');
     expect(scheduler).toContain('AND (? IS NULL OR t.id=?)');
-    expect(scheduler).toContain('if (!onlyAgentId)');
+    expect(scheduler).toContain('onlyAgentId??null,onlyAgentId??null');
     expect(scheduler).toContain('onlyAgentId??null,onlyAgentId??null');
   });
 });
