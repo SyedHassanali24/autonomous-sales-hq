@@ -27,13 +27,15 @@ describe('Preview-only BEACON run-once execution',()=>{
   it('creates one internal BEACON task and records an audit event',()=>{
     expect(route).toContain("'beacon_snapshot','queued'");
     expect(route).toContain("'preview_beacon_run_once_requested'");
-    expect(route).toContain("await runScheduler(c.env,now,agent.id)");
+    expect(route).toContain("await runScheduler(c.env,now,agent.id,taskId)");
     expect(route).toContain('outbound_messages:0,ai_calls:0');
   });
 
   it('scopes task claims to BEACON and skips daily task creation for scoped runs',()=>{
     expect(scheduler).toContain('if (!onlyAgentId)');
     expect(scheduler).toContain('AND (? IS NULL OR t.agent_id=?)');
+    expect(scheduler).toContain('AND (? IS NULL OR t.id=?)');
+    expect(scheduler).toContain('if (!onlyAgentId)');
     expect(scheduler).toContain('onlyAgentId??null,onlyAgentId??null');
   });
 });
