@@ -10,14 +10,14 @@ These are public directory records, **not verified sales leads**. A directory ra
 
 The third-party ratings below are directory snapshots of Google ratings. They are useful as rough verification clues, not as independent quality audits.
 
-### 1. Cafe Jabees — first verification visit
+### Cafe Jabees — HOLD: resolve relationship to Hotel Jabees first
 
 - **Area:** Abdullah Haroon Road, Saddar, Karachi, Sindh, Pakistan.
-- **Public listing phone:** +92 348 3332515. Treat as unverified; confirm the business identity before using it.
-- **Directory signal:** WorldCafeMap lists 4.4/5 from 11 Google reviews and hours 9:00 AM–11:00 PM daily. Streets of Pakistan also places Cafe Jabees on Abdullah Haroon Road; a separate OpenStreetMap-derived place page records the same phone.
-- **Digital gap to verify:** No clearly attributable official website surfaced in this research pass. Confirm with the owner whether a current website/domain or digital menu already exists.
-- **Why first:** It has a street-level location, a public contact lead and a small positive rating signal, making it practical for an in-person identity check.
-- **Sources:** https://worldcafemap.com/en/pakistan/karachi/cafe-jabees ; https://pakistan-streets.openalfa.com/streets/abdullah-haroon-road-victoria-road-saddar-bazaar-saddar-karachi ; https://locrawl.com/place/210607 (OSM-derived source; ODbL attribution applies).
+- **Cafe listing signal:** An OpenStreetMap-derived listing identifies “Cafe Jabees” on Abdullah Haroon Road and records +92 348 3332515. Other directories also use the Cafe Jabees name.
+- **Identity conflict:** A separate, clearly attributable official website exists for **Hotel Jabees** at Abdullah Haroon Road (https://hoteljabees.com/). Available research does not establish whether the cafe listing refers to the hotel's food outlet, a separate nearby cafe, or duplicate/mislabelled data.
+- **Digital gap:** **Not established.** Do not present this as a no-website prospect or lead with a website pitch until the business identity and ownership are confirmed.
+- **Next check:** Verify the exact signboard and premises in person. Ask whether the cafe and hotel are the same operator and whether the hotel's website already covers its food outlet.
+- **Sources:** https://locrawl.com/place/210607 ; https://worldcafemap.com/en/pakistan/karachi/cafe-jabees ; https://hoteljabees.com/ ; https://pakistan-streets.openalfa.com/streets/abdullah-haroon-road-victoria-road-saddar-bazaar-saddar-karachi
 
 ### 2. Cafe Iranian — second verification visit
 
@@ -30,12 +30,12 @@ The third-party ratings below are directory snapshots of Google ratings. They ar
 
 ### 3. Cafe Capital — lower-priority validation
 
-- **Area:** Tapp Street, Saddar, Karachi, Sindh, Pakistan.
+- **Area:** V25H+W2W, Albert Road, Saddar, Karachi, Sindh, Pakistan. Another street-directory record places Cafe Capital on Tapp Street nearby; verify the exact storefront because the street labels differ.
 - **Public contact:** No reliable phone number confirmed in this pass.
-- **Directory signal:** WorldCafeMap lists 3.6/5 from 13 Google reviews and hours 7:00 AM–11:00 PM daily. The directory gives the street but not a precise shop number.
+- **Directory signal:** Restaurant Guru's current page gives 3.6/5 from 13 Google ratings and lists hours 7:00 AM–11:00 PM daily. A street-directory record places Cafe Capital on Tapp Street; the restaurant listing places it on Albert Road. Treat exact entrance/branch as unverified.
 - **Digital gap to verify:** No clearly attributable official website surfaced in this pass.
 - **Why lower priority:** The review sample is small and no owner/decision-maker contact is established. Confirm the actual signboard and current business before spending sales time.
-- **Source:** https://worldcafemap.com/en/pakistan/karachi/cafe-capital
+- **Sources:** https://restaurantguru.com/Cafe-Capital-Karachi ; https://pakistan-streets.openalfa.com/streets/abdullah-haroon-road-victoria-road-saddar-bazaar-saddar-karachi
 
 ## Hold — resolve identity/address before visiting or qualifying
 
