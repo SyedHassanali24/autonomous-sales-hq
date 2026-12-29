@@ -1,8 +1,37 @@
 # Brandwala Digital Studio — First Verified Sale Playbook
 
-## Current Production readiness snapshot — read-only audit, 24 December 2026
+## Current execution note — 29 December 2026
 
-This fresh read-only Production and Preview D1 audit supersedes earlier snapshots in this playbook. Every successful SQL query reported `rows_written=0`; no database state was changed.
+This note is the current operational reference and supersedes the dated 24 December snapshots below.
+
+### Current release and runtime facts
+- PR #30 is **Ready for Review / open / unmerged**, current candidate head before this documentation update: `c6ba1c9f89c61ee03e1daf5976708bf1f539b75c`.
+- Exact-head CI #52501652295 passed: **82/82 test files and 696/696 tests passed**; dependency audit, Worker type generation/type-check and build passed.
+- Isolated Preview runtime is deployment **#11**, deployed from application-code candidate `aa5721d64a281b3ac19bd461c5965cad12c80c8d`. Later prospect/runbook documents are not runtime changes and have not been redeployed.
+- Preview migration ledger is `0001`–`0011`; `0011_scout_overpass_adapter` was applied on 26 December 2026, with checksum `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`.
+- Production migration ledger remains `0001`–`0009`; migrations `0010` and `0011` have **not** been applied to Production.
+
+### Current safety state
+- The owner-triggered one-time Preview BEACON snapshot succeeded; its result recorded `ai_calls=0` and `outbound_messages=0`.
+- Preview: ten agents, all disabled/paused; one completed BEACON task only, zero queued/running tasks. Production: ten agents, all disabled/paused; zero tasks. Global agent and outbound pauses are true in both environments.
+- OpenStreetMap / Private.coffee Overpass is a manual-only research reference: automation is disabled, adapter is disabled, and the three SCOUT tables contain zero rows.
+- No Production migration, merge, deployment, AI-provider call, CRM import, campaign, customer call, email or WhatsApp outreach was performed.
+
+### Current first-sale preparation
+- Manual Saddar verification candidates: Cafe Jabees (Abdullah Haroon Road), Cafe Iranian (7338 Saddar Town / Artillery Maidan) and Cafe Capital (Tapp Street). Cafe Oriental is on hold because current directories conflict on Clarke Street versus FIA office / Shahrah-e-Iraq. Cafe Hassan is on hold until its branch identity is resolved.
+- `planning/prospects/KARACHI_SADDAR_MANUAL_PROSPECT_SHORTLIST_2026-12-29.md` records sources and verification caveats.
+- `planning/prospects/RESTAURANT_FIRST_VISIT_DISCOVERY_CARD.md` contains the permission-first Roman Urdu conversation and qualification flow. **PKR 45,000 is an internal planning anchor only, not an approved quote.** Do not quote it, or a delivery window, until the Owner Approval Checklist is completed.
+- No first sale is verified. Researched candidates are not CRM-approved leads or marketing consent.
+
+### Remaining release gates
+- PR #30 has zero independent formal reviews.
+- GitHub `main` branch protection was last verified as disabled, with no required status checks.
+- Production release remains separately gated by exact merged commit, independent non-author approval, explicit Owner attestations and live Production schema checks.
+
+
+## Historical Production readiness snapshot — read-only audit, 24 December 2026 (superseded by the current execution note above)
+
+This was a dated read-only Production and Preview D1 snapshot as of 24 December 2026. It is retained for historical context only; migration, Preview deployment and release facts have since changed as documented in the current execution note above. Every successful SQL query at that time reported `rows_written=0`; no database state was changed.
 
 ### What is actually recorded in Production
 - Five business records and five contact records.
@@ -20,7 +49,7 @@ This fresh read-only Production and Preview D1 audit supersedes earlier snapshot
 - Preview contains zero businesses, contacts, permissions, discovery records, deals, proposals and tasks; members contains one active Owner. All ten agent roles are paused/disabled; both global pauses are true and automation is assisted.
 - The Preview Access app has one Owner-only Allow policy configured; actual browser Owner sign-in and non-Owner denial remain untested.
 
-### Current code and release evidence
+### Historical code and release evidence — 24 December 2026 snapshot
 - PR #30 remains open, Draft and unmerged; see the [live PR](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) for the live branch state.
 - Current candidate head `0298af3a862e7bac4703ddc8a42893f2858a9fce` passed exact-head CI [#1324](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51318006242): **80/80 test files and 643/643 tests passed**, dependency audit found **0 vulnerabilities**, and Worker TypeScript/type-generation/build plus D1 integration tests passed.
 - The latest application-code baseline is `6108d78cc5da42969563c05923650352e46df214`; subsequent commits through the current PR head are release-documentation-only. The integrated candidate remains undeployed to Preview and Production.
