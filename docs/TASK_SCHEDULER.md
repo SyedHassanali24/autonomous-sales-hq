@@ -4,7 +4,7 @@
 
 A single Cloudflare Cron Trigger wakes every 15 minutes (UTC). For each enabled agent in `dry_run` status, the scheduler checks the saved IANA timezone and wake time. The default timezone is `Asia/Karachi`; the default wake time is 09:00. A daily task is created on the first Cron tick at or after the configured local wake time.
 
-Production has the 15-minute Cron trigger. Preview deliberately has no scheduled trigger (`triggers: isPreview ? [] : [...]` in `cloudflare.config.ts`), so a Preview deployment does not automatically drain queued tasks. A Preview `Run Now` request can enqueue a task, but it will remain queued until a separately controlled scheduler execution is provided. Local integration tests invoke `scheduled()` against an isolated local D1 database; that is not proof of a deployed Preview or Production scheduler run.
+Production has the 15-minute Cron trigger. Preview deliberately has no scheduled trigger (`triggers: isPreview ? [] : [...]` in `cloudflare.config.ts`), so a Preview deployment does not automatically drain queued tasks. The Owner-only `POST /scheduler/preview/beacon/run-once` route provides a deliberately narrow Preview execution path: it is unavailable outside Preview, requires outbound to remain globally paused, requires BEACON to be the only enabled agent in `dry_run`, inserts one audited `beacon_snapshot` task, and invokes the existing scheduler scoped to that agent. It does not create daily tasks or claim work for another agent. The ordinary Preview `Run Now` route still only enqueues work. Local integration tests invoke `scheduled()` against an isolated local D1 database; that is not proof of a deployed Preview or Production scheduler run.
 
 ## Current safety defaults
 
@@ -66,6 +66,7 @@ STOP ALL sets `agents_globally_paused=true`, disables every agent, cancels all q
 - `POST /agents/:id/run-now` — owner-only role-mapped internal task.
 - `POST /tasks/:id/cancel` — owner-only cancel queued task.
 - `GET /scheduler/status` — global pause and task counts.
+- `POST /scheduler/preview/beacon/run-once` — Preview-only Owner execution of one audited BEACON snapshot, guarded by outbound pause and sole-enabled-agent checks.
 - `POST /scheduler/stop-all` and `/scheduler/resume` — owner-only emergency controls.
 
 ## Verification boundaries
