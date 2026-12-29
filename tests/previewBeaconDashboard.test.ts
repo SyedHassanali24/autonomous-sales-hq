@@ -51,5 +51,6 @@ describe('Owner-only Preview BEACON dashboard runner',()=>{
     expect(styles).toContain('.beacon-once-panel');
     expect(styles).toContain('.beacon-once-result');
     expect(styles).toContain('@media(max-width:760px)');
+    expect(styles).toContain('.beacon-once-panel{align-items:flex-start;flex-direction:column}');
   });
 });

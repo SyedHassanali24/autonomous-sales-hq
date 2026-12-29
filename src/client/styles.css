@@ -182,7 +182,7 @@
 .agent-schedule-setting input{width:100%;border:1px solid #303b53;background:#101a2c;color:#e7edf7;border-radius:7px;padding:8px;font-size:10px}
 .agent-schedule-actions{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:12px}
 .agent-schedule-actions .secondary-button{padding:7px 10px;font-size:9px}
-@media(max-width:760px){.scheduler-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.agent-schedule-grid{grid-template-columns:1fr}.scheduler-actions{align-items:flex-start;flex-direction:column}}
+@media(max-width:760px){.scheduler-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.agent-schedule-grid{grid-template-columns:1fr}.scheduler-actions{align-items:flex-start;flex-direction:column}.beacon-once-panel{align-items:flex-start;flex-direction:column}.beacon-once-panel button{width:100%}}
 
 
 /* Phase 5: safe, manual CSV intake */
