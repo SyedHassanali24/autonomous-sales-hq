@@ -234,3 +234,11 @@
 .proposal-form input,.proposal-form select,.proposal-form textarea{width:100%;min-width:0;border:1px solid #303b53;background:#0b1322;color:#e5ebf6;border-radius:7px;padding:9px;font:inherit;font-size:10px}
 .proposal-form textarea{resize:vertical;min-height:60px}
 @media(max-width:760px){.proposal-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.proposal-columns,.proposal-gates{grid-template-columns:1fr}.proposal-head{flex-direction:column}.proposal-approval{grid-template-columns:1fr}}
+
+.proposal-approval .proposal-approval-wide{grid-column:1/-1}
+.proposal-approval .proposal-approval-wide textarea{width:100%;min-width:0;min-height:64px;resize:vertical;border:1px solid #303b53;background:#101a2b;color:#e5ebf6;border-radius:7px;padding:8px;font:inherit;font-size:10px}
+.proposal-approval .proposal-review-check{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;border:1px solid #35405a;border-radius:7px;padding:10px;color:#c5d0e2;line-height:1.55}
+.proposal-approval .proposal-review-check input{width:14px;height:14px;flex:0 0 14px;margin:1px 0 0;accent-color:#9b8cff}
+
+.proposal-evidence-link{grid-column:1/-1;justify-self:start;color:#b8b2ff;font-size:10px;text-decoration:underline;text-underline-offset:3px}
+.proposal-evidence-link:focus-visible{outline:2px solid #b8b2ff;outline-offset:3px;border-radius:2px}
