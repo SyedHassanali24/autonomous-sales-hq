@@ -641,7 +641,7 @@ jobs:
           fi
           echo "Preview runtime safety state rechecked immediately before upload: all agents paused, both global pauses true, no active tasks or automated sources, SCOUT tables empty; read-only query wrote 0 rows."
 
-      - name: Recheck exact PR #30 head immediately before Preview upload
+      - name: Recheck independent approval and exact PR #30 head immediately before Preview upload
         env:
           SOURCE_COMMIT: ${{ inputs.source_commit }}
           GH_TOKEN: ${{ github.token }}
@@ -660,7 +660,36 @@ jobs:
             .head.sha == $commit and
             (.head.repo.full_name // "") == .base.repo.full_name
           ' <<< "$pr_json" > /dev/null
-          echo "PR #30 still points to the exact approved open candidate; proceeding with the Preview upload."
+
+          pr_author="$(jq -er '.user.login' <<< "$pr_json")"
+          pr_head_sha="$(jq -er '.head.sha' <<< "$pr_json")"
+          reviews_file="$RUNNER_TEMP/preview-pr-reviews.jsonl"
+          reviews_json="$RUNNER_TEMP/preview-pr-reviews.json"
+          : > "$reviews_file"
+          page=1
+          while :; do
+            reviews_page="$(curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/30/reviews?per_page=100&page=$page")"
+            if ! jq -e 'type == "array"' <<< "$reviews_page" > /dev/null; then
+              echo "::error::GitHub returned an invalid PR review-history response."
+              exit 1
+            fi
+            review_count="$(jq 'length' <<< "$reviews_page")"
+            jq -c '.[]' <<< "$reviews_page" >> "$reviews_file"
+            if [ "$review_count" -lt 100 ]; then
+              break
+            fi
+            page=$((page + 1))
+          done
+          jq -s '.' "$reviews_file" > "$reviews_json"
+          if ! node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$pr_head_sha"; then
+            echo "::error::Preview upload requires an independent human APPROVED review on the exact current PR #30 head; self-approval, bot reviews, stale approvals, or an unresolved CHANGES_REQUESTED review are not sufficient."
+            exit 1
+          fi
+          echo "Exact PR #30 head and latest independent human approval verified immediately before Preview upload."
 
       - name: Deploy isolated Worker Preview only
         id: deploy

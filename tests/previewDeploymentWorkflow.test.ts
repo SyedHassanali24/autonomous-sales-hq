@@ -34,7 +34,7 @@ describe('integrated Preview deployment workflow safety', () => {
 
   it('rechecks the exact PR head after dry-run and immediately before the only Preview upload', () => {
     const dryRun = previewWorkflow.indexOf('- name: Dry-run isolated Worker Preview deployment');
-    const finalPrCheck = previewWorkflow.indexOf('- name: Recheck exact PR #30 head immediately before Preview upload');
+    const finalPrCheck = previewWorkflow.indexOf('- name: Recheck independent approval and exact PR #30 head immediately before Preview upload');
     const deploy = previewWorkflow.indexOf('- name: Deploy isolated Worker Preview only');
     expect(dryRun).toBeGreaterThan(-1);
     expect(finalPrCheck).toBeGreaterThan(dryRun);
@@ -44,6 +44,10 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(finalPrCheckBlock).toContain('/pulls/30');
     expect(finalPrCheckBlock).toContain('.head.sha == $commit');
     expect(finalPrCheckBlock).toContain('(.head.repo.full_name // "") == .base.repo.full_name');
+    expect(finalPrCheckBlock).toContain('/pulls/30/reviews?per_page=100&page=$page');
+    expect(finalPrCheckBlock).toContain('node scripts/check-independent-pr-approval.mjs "$reviews_json" "$pr_author" "$pr_head_sha"');
+    expect(finalPrCheckBlock).toContain('if [ "$review_count" -lt 100 ]; then');
+    expect(finalPrCheckBlock).toContain('independent human APPROVED review on the exact current PR #30 head');
 
     const actualPreviewDeploys = previewWorkflow.match(
       /npx cf previews deploy --preview-name harbour-table-demo(?! --dry-run)/g,
@@ -157,7 +161,7 @@ describe('integrated Preview deployment workflow safety', () => {
   it('rechecks Preview runtime safety immediately before the final PR check and upload', () => {
     const dryRun = previewWorkflow.indexOf('- name: Dry-run isolated Worker Preview deployment');
     const runtimeSafety = previewWorkflow.indexOf('- name: Recheck Preview runtime safety state immediately before upload');
-    const finalPrCheck = previewWorkflow.indexOf('- name: Recheck exact PR #30 head immediately before Preview upload');
+    const finalPrCheck = previewWorkflow.indexOf('- name: Recheck independent approval and exact PR #30 head immediately before Preview upload');
     const deploy = previewWorkflow.indexOf('- name: Deploy isolated Worker Preview only');
 
     expect(dryRun).toBeGreaterThan(-1);

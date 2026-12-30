@@ -131,7 +131,7 @@ describe('deployment workflow safety gates', () => {
 
   it('dry-runs Preview, rechecks exact PR #30 head, then uploads the isolated Preview', () => {
     const dryRun = previewWorkflow.indexOf('npx cf previews deploy --preview-name harbour-table-demo --dry-run');
-    const finalCheck = previewWorkflow.indexOf('Recheck exact PR #30 head immediately before Preview upload');
+    const finalCheck = previewWorkflow.indexOf('Recheck independent approval and exact PR #30 head immediately before Preview upload');
     const deploy = previewWorkflow.indexOf('npx cf previews deploy --preview-name harbour-table-demo >');
     expect(dryRun).toBeGreaterThan(-1);
     expect(finalCheck).toBeGreaterThan(dryRun);
