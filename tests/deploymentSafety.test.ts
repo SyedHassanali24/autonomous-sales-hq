@@ -106,7 +106,7 @@ describe('deployment workflow safety gates', () => {
     expect(previewProvisioning).toContain('migrations 0001–0011');
     expect(previewProvisioning).toContain('all three SCOUT tables and required schema are present');
     expect(previewProvisioning).toContain('zero rows in all three SCOUT tables');
-    expect(previewProvisioning).toContain('current runtime-code candidate is `7493c5dd1f5167576c2fa42824a0a75807ee0b41`');
+    expect(previewProvisioning).toContain('current runtime-code candidate is `a98d842cd8268781b0c4c66eb9d1c95c44a95f6b`');
     expect(previewProvisioning).toContain('`GET /api/health`');
     expect(previewProvisioning).not.toContain('health probe is `GET /health`');
     expect(previewProvisioning).toContain('preview_migration_0011_applied=true');
