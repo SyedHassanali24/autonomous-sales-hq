@@ -94,6 +94,40 @@ describe('production deployment workflow safety', () => {
     );
   });
 
+  it('rechecks live Production pause state and idle queues immediately before upload', () => {
+    const finalApproval = deployWorkflow.indexOf(
+      'Recheck independent approval and exact merged commit immediately before upload',
+    );
+    const safety = deployWorkflow.indexOf(
+      'Recheck Production runtime safety state immediately before upload',
+    );
+    const deploy = deployWorkflow.indexOf('      - name: Deploy Worker');
+    expect(finalApproval).toBeGreaterThan(-1);
+    expect(safety).toBeGreaterThan(finalApproval);
+    expect(deploy).toBeGreaterThan(safety);
+
+    const safetyGate = deployWorkflow.slice(safety, deploy);
+    expect(safetyGate).toContain('PRODUCTION_DATABASE_ID: dfbfb388-1e4a-454c-975f-9d66e3dc8428');
+    expect(safetyGate).toContain('/d1/database/$PRODUCTION_DATABASE_ID/query');
+    expect(safetyGate).toContain("setting_key='agents_globally_paused'");
+    expect(safetyGate).toContain("setting_key='outbound_globally_paused'");
+    expect(safetyGate).toContain("COUNT(*) FROM agents WHERE enabled <> 0 OR status <> 'paused'");
+    expect(safetyGate).toContain("COUNT(*) FROM tasks WHERE status IN ('queued','running')");
+    expect(safetyGate).toContain('automation_allowed <> 0 OR adapter_enabled <> 0 OR adapter_id IS NOT NULL');
+    expect(safetyGate).toContain('COUNT(*) FROM scout_adapter_runs');
+    expect(safetyGate).toContain('COUNT(*) FROM scout_candidates');
+    expect(safetyGate).toContain('COUNT(*) FROM scout_source_daily_usage');
+    expect(safetyGate).toContain('.result[0].meta.rows_written == 0');
+    expect(safetyGate).toContain('.result[0].meta.changed_db == false');
+    expect(safetyGate).toContain('outbound_globally_paused:"true"');
+    expect(safetyGate).toContain('non_paused_agents:0');
+    expect(safetyGate).toContain('active_tasks:0');
+    expect(safetyGate).toContain('automated_sources:0');
+    expect(safetyGate).toContain('scout_runs:0');
+    expect(safetyGate).toContain('scout_candidates:0');
+    expect(safetyGate).toContain('scout_usage_rows:0');
+  });
+
   it('checks out and verifies the exact approved production commit before building', () => {
     expect(deployWorkflow).toContain('ref: ${{ inputs.source_commit }}');
     expect(deployWorkflow).toContain('git rev-parse HEAD');
@@ -143,7 +177,7 @@ describe('production deployment workflow safety', () => {
     expect(deployWorkflow.indexOf('Read-only verify Production D1')).toBeLessThan(
       deployWorkflow.indexOf('Validate deployment (dry run)'),
     );
-    expect(deployWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(8);
+    expect(deployWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(9);
     expect(deployWorkflow).toContain('ledger_sql="SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id"');
     expect(deployWorkflow).toContain('column_sql="SELECT name, type,');
     expect(deployWorkflow).not.toMatch(/(?:INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+TABLE)/i);
