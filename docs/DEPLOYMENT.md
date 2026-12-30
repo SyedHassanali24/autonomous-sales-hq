@@ -1,15 +1,18 @@
-> **Current verified release state — 25 December 2026**
+> **Current verified release state — 30 December 2026**
 >
-> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) remains **Draft, open and unmerged**. The last fully CI-verified PR head before this documentation-only status refresh was `682a4fb3c2c4851f9158943f94dcb31f65e2075e`. GitHub reports mergeable; formal human reviews: **0**; requested reviewers: **0**; inline review threads: **0**.
-> - Exact-head CI [#1443](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/51759458925) completed successfully on that exact SHA: **80/80 test files, 680/680 tests, 0 npm audit vulnerabilities**, TypeScript/Worker type generation and Cloudflare Worker build all passed.
-> - The candidate branch probes the mounted API health route `/api/health` in both release workflows. The Owner Preview QA checklist uses the same route; do not test the unmounted root `/health` path.
-> - The current PR #30 candidate is **not deployed** to Preview or Production. Native Preview deployment #7 still runs older source `7dad6ab7e5d899e2c5a8030b77dc73d7cbd5414a`; Production remains on its existing deployment/version. A successful CI run is not a deployment or a live health check.
-> - Preview D1 remains at migrations 0001–0010; Production D1 remains at 0001–0009. Migration 0011 and SCOUT adapter schema remain absent from both. Preview has `proposals.tax_evidence_ref TEXT NOT NULL DEFAULT ''`; Production does not yet have that column. The recorded D1 audit used SELECT/PRAGMA only and reported `rows_written=0`.
-> - Preview Access configuration was read-only checked for one exact-Owner Allow policy and Email One-Time PIN. Owner login, non-Owner edge denial, and full mobile/desktop browser QA remain **NOT RUN**.
-> - The manual Production workflow in this candidate requires separate Owner attestations, a merged same-repository PR at exact `main` HEAD, and an independent human approval of the exact PR head. The candidate Preview workflow has four false-by-default Owner attestations and a read-only D1 preflight; neither workflow applies migrations automatically.
-> - GitHub ruleset results were empty and the classic branch-protection endpoint returned 403 to the connected integration. Therefore branch-protection state is **unverified**; do not claim that `main` is protected or unprotected without checking repository Settings directly.
-> - Ten seeded role handlers remain paused/disabled; global agent and outbound pauses are true and automation is assisted. No live SCOUT query, provider request, agent activation, scheduler execution or prospect contact occurred. No first sale is verified. AFSANA remains untouched.
+> - PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30) is **Ready for Review, open, mergeable and unmerged** at exact head `98798cfb95029ed3b1074c538840dbe943d92830`. Exact-head CI [#52710291594](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/52710291594) passed: **82/82 test files, 701/701 tests, 0 dependency vulnerabilities**, Worker type generation/type-check and build passed.
+> - The Worker runtime candidate is `4fae41029c206f1ed98d98317a7eb0a8b67c19bb`; subsequent commits through `98798cfb95029ed3b1074c538840dbe943d92830` only update documentation/tests and do not change that runtime. The integrated candidate has **not** been deployed to Preview or Production.
+> - Isolated Preview `harbour-table-demo` remains deployment #11, ID `f6f11c8b-7032-4a02-9b07-043a665a5b29`, source `aa5721d64a281b3ac19bd461c5965cad12c80c8d`. Preview D1 contains migrations 0001–0011 with matching checksums. Production D1 remains at migrations 0001–0009; migrations 0010/0011 are not applied.
+> - Read-only safety checks confirm all ten agents paused/disabled, both global pauses true, no queued/running tasks, no automated sources and all three SCOUT tables empty. Production and Preview safety queries reported zero rows written; no Production state was changed.
+> - PR #30 has **0 independent human reviews** and **0 requested reviewers**. The connected GitHub integration cannot read classic branch protection (403); the rulesets listing is empty. The owner must verify required-review and required-check settings directly in repository Settings before merge.
+> - The Preview workflow remains manual, owner-gated and requires an exact current PR SHA, migration attestations and `preview_deploy_approved=true`. The Production workflow is separately manual and requires a merged same-repository PR at exact current `main` HEAD, independent latest approval and explicit Production schema/migration/owner attestations. Neither workflow applies D1 migrations.
+> - A successful CI run is not a deployment or browser QA. Independent review, owner browser/access QA, branch-setting verification, Preview approval, and separate Production approvals remain outstanding. Agents, outbound communication and first-sale activities remain paused/manual. AFSANA is untouched.
 >
+> **Historical snapshot below:** The 25 December release state is retained for audit and must not be treated as current.
+
+> **Historical release snapshot — 25 December 2026 (superseded):** The archived notes below preserve the evidence and instructions as they stood on that date. Follow the current 30 December snapshot above for release state; do not use historical dates, migration states or deployment IDs as current facts.
+
+
 ## Environment identities
 
 | Environment | Worker / database | Verified state |
