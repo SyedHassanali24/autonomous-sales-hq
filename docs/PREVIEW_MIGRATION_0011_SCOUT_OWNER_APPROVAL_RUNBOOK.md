@@ -19,7 +19,7 @@ The current PR #30 Worker reads and writes the following migration 0011 objects:
 - `scout_source_daily_usage` quota counter table;
 - four supporting indexes.
 
-Before migration 0011 was applied, Preview’s verified migration record stopped at 0010.
+The live Preview now has migration 0011 applied and verified. The latest Cloudflare read-back shows Preview deployment #11 still runs source aa5721d64a281b3ac19bd461c5965cad12c80c8d, not the integrated Worker candidate 4fae41029c206f1ed98d98317a7eb0a8b67c19bb. This runbook therefore remains relevant only as a historical record of the database migration; it is not evidence that the current PR #30 Worker candidate has been deployed.
 
 ## Historical preconditions (satisfied before the prior Preview-only migration; do not repeat)
 
