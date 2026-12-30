@@ -98,3 +98,51 @@ Sources: https://locrawl.com/place/211878 ; https://restaurants10.com/PK/Karachi
 - Do not scrape or automate collection from these listings; where OpenStreetMap-derived data is used above, preserve attribution and ODbL obligations.
 - Do not call, message, email, WhatsApp, import, or enroll any candidate in a campaign without the required owner review and channel-specific permission.
 - Do not mark a website as missing until it has been checked directly with the owner and against current public channels.
+
+
+## Fresh public-source recheck — 30 December 2026
+
+**Purpose:** Recheck the five Saddar/Soldier Bazaar cafe identities and public listing details before any owner-led visit. This is still desk research only. Directory records and search panels do not prove ownership, current trading status, customer need, decision-maker identity, or absence of an official website.
+
+### Cafe Mubarak — identity/address/contact cross-check strengthened
+
+- Current local business search returns **Cafe Mubarak** at **V28F+PP6, Garden Road, Saddar, Karachi, Sindh, Pakistan**, phone **+92 21 32254466**, rating snapshot **4.2/5 from 340 reviews**.
+- Restaurant Guru and EatOutMap independently show the same Garden Road plus-code location and phone; public directory pages list daily 7:00 AM–11:00 PM. Treat hours and all directory data as subject to on-site confirmation.
+- The identity/location/contact signals are stronger than the other candidates, but no owner or manager has been verified and no official website status has been confirmed. Ask the owner which official links, if any, they already use.
+- Sources: https://restaurantguru.com/Cafe-Mubarak-Karachi ; https://eatoutmap.com/en/pakistan/karachi/cafe-mubarak ; https://www.waze.com/live-map/directions/pk/sindh/karachi/cafe-mubarak?to=place.ChIJuXw-ams-sz4RKGhCkOliVBI
+
+### Cafe Tanveer — location/contact corroborated; hours not settled
+
+- Current local business search returns **Cafe Tanveer** at **V2FH+MPG, Bahadur Yar Jang Road, Soldier Bazaar, Saddar Town, Karachi, Sindh, Pakistan**, phone **+92 21 32259897**, rating snapshot **4.3/5 from 8 reviews**.
+- Coffee Wiki and MyFaizy show the same plus-code/address and number. The small review sample is only a weak signal. Public hours are not sufficiently consistent to quote as verified opening times.
+- No official website or owner-managed menu was confidently attributed to this exact branch in this pass. Ask the owner; do not state that it lacks a website.
+- Sources: https://coffees-wiki.com/cafe/cafe-tanveer-n12164887051 ; https://myfaizy.com/places/6760/cafe-tanveer-teen-mari
+
+### Cafe Shah — distinguish from Cafe Shah Jee
+
+- Current local business search returns **Cafe Shah** at **121 Soldier Bazaar Road, Soldier Bazaar Parsi Colony, Saddar, Karachi, Sindh, Pakistan**, phone **+92 336 3223003**, rating snapshot **4.3/5 from 4 reviews**. Coffee Wiki shows the same address and phone.
+- A separate **Cafe Shah Jee** listing appears on Foodpanda at **Opposite Taj Petrol Pump, Soldier Bazar Number 2, Karachi**. Do not merge these listings or attribute Cafe Shah Jee's online ordering/menu to Cafe Shah.
+- The tiny review sample and sparse owner-controlled information mean this remains an identity-verified listing candidate only, not a qualified sales lead.
+- Sources: https://coffees-wiki.com/cafe/cafe-shah-n12224005043 ; https://www.foodpanda.pk/chain/ce2ux/cafe-shah-jee
+
+### Cafe Iranian — exact listing remains, owner contact not found
+
+- Current local business search returns **Cafe Iranian** at **7338 Saddar Town, Artillery Maidan, Karachi, Sindh, Pakistan**, with a rating snapshot of **4.0/5 from 57 reviews**. WorldCafeMap shows the address and a similar rating/review count; Pulled also carries the same address.
+- No reliable phone, verified operating hours, owner, or owner-managed web channel was established in this pass. Verify the signboard, current operation, and decision-maker in person before treating it as an opportunity.
+- Sources: https://worldcafemap.com/en/pakistan/karachi/cafe-iranian ; https://www.pulled.coffee/shop/cafe-iranian-karachi
+
+### Cafe Capital — keep on hold for exact address/identity
+
+- Restaurant Guru currently places **Cafe Capital** at **V25H+W2W, Albert Road, Karachi**, while Coffee Wiki's Saddar directory and OpenStreetMap-derived street listings place a Cafe Capital entry on **Tapp Street**.
+- The available material does not establish whether these descriptions refer to the same storefront, an adjacent entrance, or conflicting directory geometry. Do not select either address as definitive or schedule a visit until the signboard/premises are checked.
+- Sources: https://restaurantguru.com/Cafe-Capital-Karachi ; https://coffees-wiki.com/cafes/karachi/saddar ; https://pakistan-streets.openalfa.com/streets/abdullah-haroon-road-victoria-road-saddar-bazaar-saddar-karachi
+
+### Decision after this recheck
+
+1. **Best desk-research identity match:** Cafe Mubarak — multiple listings agree on location and public phone; owner, need, consent and website status remain unverified.
+2. **Possible in-person identity checks:** Cafe Tanveer and Cafe Shah — address and contact are corroborated by public directories, but review samples are small and the owner is unknown.
+3. **Needs direct identity confirmation:** Cafe Iranian — place listing exists, but contact and operating details are sparse.
+4. **Keep on hold:** Cafe Capital — conflicting street/address descriptions.
+5. **Do not conflate Cafe Shah with Cafe Shah Jee.** Foodpanda's Cafe Shah Jee record is not evidence of Cafe Shah's own online presence.
+
+**Compliance boundary unchanged:** no CRM records created, no calls/messages/emails/WhatsApp sent, no marketing consent inferred, and no AI agent or campaign activated. A digital gap must be confirmed by the owner before it is used in a proposal.
