@@ -594,6 +594,53 @@ jobs:
       - name: Dry-run isolated Worker Preview deployment
         run: npx cf previews deploy --preview-name harbour-table-demo --dry-run
 
+      - name: Recheck Preview runtime safety state immediately before upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_ID: eb104cb2498331e8ace489bbf746dc15
+          PREVIEW_DATABASE_ID: 5498bec6-1d49-4ce7-89c5-f61761670ad2
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$PREVIEW_DATABASE_ID/query"
+          safety_sql="SELECT
+            (SELECT value_json FROM workspace_settings WHERE setting_key='agents_globally_paused') AS agents_globally_paused,
+            (SELECT value_json FROM workspace_settings WHERE setting_key='outbound_globally_paused') AS outbound_globally_paused,
+            (SELECT COUNT(*) FROM agents WHERE enabled <> 0 OR status <> 'paused') AS non_paused_agents,
+            (SELECT COUNT(*) FROM tasks WHERE status IN ('queued','running')) AS active_tasks,
+            (SELECT COUNT(*) FROM source_registry WHERE automation_allowed <> 0 OR adapter_enabled <> 0 OR adapter_id IS NOT NULL) AS automated_sources,
+            (SELECT COUNT(*) FROM scout_adapter_runs) AS scout_runs,
+            (SELECT COUNT(*) FROM scout_candidates) AS scout_candidates,
+            (SELECT COUNT(*) FROM scout_source_daily_usage) AS scout_usage_rows"
+          response_file="$RUNNER_TEMP/preview-runtime-safety.json"
+          status="$(curl --silent --show-error --max-time 30 \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary "$(jq -n --arg sql "$safety_sql" '{sql:$sql}')" \
+            "$api")"
+          if [ "$status" != "200" ] || ! jq -e '
+            .success == true and
+            (.result | length == 1) and
+            .result[0].meta.rows_written == 0 and
+            (.result[0].results | length == 1) and
+            .result[0].results[0] == {
+              agents_globally_paused:"true",
+              outbound_globally_paused:"true",
+              non_paused_agents:0,
+              active_tasks:0,
+              automated_sources:0,
+              scout_runs:0,
+              scout_candidates:0,
+              scout_usage_rows:0
+            }
+          ' "$response_file" > /dev/null; then
+            echo "::error::Preview runtime safety preflight failed. Require both global pauses, all agents paused, no queued/running tasks, no automated sources and empty SCOUT tables."
+            jq -c '{success,errors,result:[.result[]?|{rows_written:.meta.rows_written,details:.results}]}' "$response_file" 2>/dev/null || true
+            exit 1
+          fi
+          echo "Preview runtime safety state rechecked immediately before upload: all agents paused, both global pauses true, no active tasks or automated sources, SCOUT tables empty; read-only query wrote 0 rows."
+
       - name: Recheck exact PR #30 head immediately before Preview upload
         env:
           SOURCE_COMMIT: ${{ inputs.source_commit }}
