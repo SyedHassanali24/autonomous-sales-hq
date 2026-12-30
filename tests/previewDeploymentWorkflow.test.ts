@@ -98,7 +98,7 @@ describe('integrated Preview deployment workflow safety', () => {
   it('checks the live Preview D1 ledger, tax evidence and SCOUT schema read-only before deploying', () => {
     expect(previewWorkflow).toContain('Read-only verify Preview D1 migration ledger and required column');
     expect(previewWorkflow).toContain('/d1/database/$PREVIEW_DATABASE_ID/query');
-    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(8);
+    expect(previewWorkflow.match(/\.result\[0\]\.meta\.rows_written == 0/g)).toHaveLength(9);
     expect(previewWorkflow).toContain('SELECT migration_id, checksum FROM schema_migrations ORDER BY migration_id');
     for (const migration of [
       '0001_initial',
@@ -151,6 +151,37 @@ describe('integrated Preview deployment workflow safety', () => {
     expect(previewWorkflow).toContain('expected_index_columns:9,actual_index_columns:9,index_column_mismatches:0');
     expect(previewWorkflow).toContain('expected_checks:6,matched_checks:6,check_mismatches:0');
     expect(previewWorkflow).toContain('matched_candidate_unique_constraints:1');
+  });
+
+
+  it('rechecks Preview runtime safety immediately before the final PR check and upload', () => {
+    const dryRun = previewWorkflow.indexOf('- name: Dry-run isolated Worker Preview deployment');
+    const runtimeSafety = previewWorkflow.indexOf('- name: Recheck Preview runtime safety state immediately before upload');
+    const finalPrCheck = previewWorkflow.indexOf('- name: Recheck exact PR #30 head immediately before Preview upload');
+    const deploy = previewWorkflow.indexOf('- name: Deploy isolated Worker Preview only');
+
+    expect(dryRun).toBeGreaterThan(-1);
+    expect(runtimeSafety).toBeGreaterThan(dryRun);
+    expect(finalPrCheck).toBeGreaterThan(runtimeSafety);
+    expect(deploy).toBeGreaterThan(finalPrCheck);
+
+    const safetyBlock = previewWorkflow.slice(runtimeSafety, finalPrCheck);
+    for (const invariant of [
+      'agents_globally_paused:"true"',
+      'outbound_globally_paused:"true"',
+      'non_paused_agents:0',
+      'active_tasks:0',
+      'automated_sources:0',
+      'scout_runs:0',
+      'scout_candidates:0',
+      'scout_usage_rows:0',
+      '.result[0].meta.rows_written == 0',
+      'Preview runtime safety preflight failed',
+    ]) {
+      expect(safetyBlock).toContain(invariant);
+    }
+    expect(safetyBlock).toContain('method:"POST"');
+    expect(safetyBlock).toContain('/d1/database/$PREVIEW_DATABASE_ID/query');
   });
 
 });
