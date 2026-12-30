@@ -60,6 +60,8 @@ describe('proposal tax-treatment approval gate', () => {
     expect(validateProposalTaxTreatmentNote('Tax adviser says the classification may change after further review.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('No final SRB classification exists for this service scope.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('SRB expects to issue a classification later for this exact service.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB written advice reviewed, but the classification remains unclear for the exact listed scope and supply period.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('Tax adviser reviewed this note, but treatment is not yet final and may change.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('SRB guidance for this service scope and tax treatment.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('Applicable taxes will be discussed.')).toBeNull();
   });
