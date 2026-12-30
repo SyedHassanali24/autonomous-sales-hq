@@ -99,16 +99,18 @@ describe('deployment workflow safety gates', () => {
     expect(authAccessDoc).not.toContain('Create a separately named preview Worker');
   });
 
-  it('keeps stable Preview release safety facts explicit without pinning a changing CI snapshot', () => {
-    expect(previewProvisioning).toContain('re-verified 25 December 2026');
-    expect(previewProvisioning).toContain('PR #30 remains Draft, open and unmerged');
-    expect(previewProvisioning).toContain('current integration candidate has not been deployed');
-    expect(previewProvisioning).toContain('migration 0011 and its three SCOUT tables/four indexes are absent');
-    expect(previewProvisioning).toContain('CI status is not pinned here because it changes with each commit');
+  it('keeps the current Preview release facts explicit without pinning a changing deployment number or CI snapshot', () => {
+    expect(previewProvisioning).toContain('Current status — read-only re-verified 30 December 2026');
+    expect(previewProvisioning).toContain('PR #30 is **Ready for Review, open, unmerged and mergeable**');
+    expect(previewProvisioning).toContain('current candidate has **not** been deployed to Preview');
+    expect(previewProvisioning).toContain('migrations 0001–0011');
+    expect(previewProvisioning).toContain('all three SCOUT tables and required schema are present');
+    expect(previewProvisioning).toContain('zero rows in all three SCOUT tables');
+    expect(previewProvisioning).toContain('subsequent commits in this documentation refresh do not change that Worker candidate');
     expect(previewProvisioning).toContain('`GET /api/health`');
     expect(previewProvisioning).not.toContain('health probe is `GET /health`');
-    expect(previewProvisioning).toContain('four separate Owner attestations');
-    expect(previewProvisioning).toContain('Migration 0011 requires separate Preview-only approval and verification');
+    expect(previewProvisioning).toContain('preview_migration_0011_applied=true');
+    expect(previewProvisioning).toContain('Production migrations 0010/0011 are absent');
   });
 
   it('keeps operator documentation on the mounted /api/health route', () => {
