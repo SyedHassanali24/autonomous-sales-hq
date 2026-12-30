@@ -73,7 +73,7 @@ export function validateProposalTaxTreatmentNote(value: unknown): string | null 
   if (typeof value !== 'string') return null;
   const note = value.trim();
   if (note.length < 30 || note.length > 500) return null;
-  if (/\b(pending|must be confirmed|confirm before|to be confirmed|awaiting|not yet confirmed|unresolved)\b/i.test(note)) return null;
+  if (/\b(?:pending|awaiting|unresolved|undetermined|unconfirmed|provisional|tentative|preliminary|under\s+review|not\s+(?:yet\s+)?(?:confirmed|determined|established|verified|finali[sz]ed|resolved|settled)|must\s+be\s+confirmed|subject\s+to\s+(?:confirmation|review|advice)|to\s+be\s+confirmed|confirm(?:ation)?\s+before)\b/i.test(note)) return null;
   if (!/\b(SRB|tax adviser|tax advisor|accountant|written advice|classification letter|official notification)\b/i.test(note)) return null;
   return note;
 }

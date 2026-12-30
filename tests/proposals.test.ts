@@ -48,6 +48,11 @@ describe('proposal tax-treatment approval gate', () => {
   it('blocks pending or generic tax placeholders', () => {
     expect(validateProposalTaxTreatmentNote('Tax treatment pending SRB classification; confirm before customer issue.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('Tax treatment to be confirmed later by adviser.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB classification not confirmed; treatment is recorded for the exact services in this proposal.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB classification remains unconfirmed for the exact listed service scope and supply period.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB advice says the classification is subject to confirmation after review.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB classification is undetermined for the exact service scope in this proposal.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB classification remains provisional pending final advice for this exact service scope.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('Applicable taxes will be discussed.')).toBeNull();
   });
 
