@@ -147,7 +147,7 @@ describe('integrated Preview deployment workflow safety', () => {
 
   it('keeps every Preview D1 preflight query read-only and does not execute SQL writes', () => {
     const zeroWriteChecks = previewWorkflow.split('.result[0].meta.rows_written == 0').length - 1;
-    expect(zeroWriteChecks).toBe(8);
+    expect(zeroWriteChecks).toBe(9);
 
     const uppercaseWorkflow = previewWorkflow.toUpperCase();
     for (const forbiddenSql of [
