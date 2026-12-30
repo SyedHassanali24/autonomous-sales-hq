@@ -1,6 +1,22 @@
 # Autonomous Sales HQ — Master Roadmap
 
-## Current verified release snapshot — 24 December 2026
+## Current verified release snapshot — 30 December 2026
+
+This snapshot is the current release authority for this roadmap. Older dated snapshots below remain historical evidence and must not override it.
+
+- **PR #30:** Ready for Review, open, mergeable and unmerged. Exact head `98798cfb95029ed3b1074c538840dbe943d92830`; base `main` is `96dd36458c2191614b08d48e9edf2233d5871b0b`. The branch compares as **1,265 commits ahead, 0 behind**, with **154 changed files**. This is a large integration review, not a small documentation PR; reviewers must inspect the complete diff and not infer approval from mergeability.
+- **Exact-head CI [#52710291594](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/52710291594) PASS** on `98798cfb95029ed3b1074c538840dbe943d92830`: 82/82 test files, 701/701 tests, 0 dependency vulnerabilities, Worker type generation/type-check and build passed.
+- **Runtime candidate:** `4fae41029c206f1ed98d98317a7eb0a8b67c19bb`. Later commits through the current PR head are documentation/test-only and do not change the Worker runtime.
+- **Isolated Preview:** Native Preview `harbour-table-demo`, deployment #11, ID `f6f11c8b-7032-4a02-9b07-043a665a5b29`, currently runs older source `aa5721d64a281b3ac19bd461c5965cad12c80c8d`. The integrated runtime candidate has not been deployed there. Preview D1 has migrations 0001–0011 with exact checksums.
+- **Production:** D1 migrations 0001–0009 only; migrations 0010 and 0011 remain unapplied. No Production merge, migration or deployment was performed.
+- **Safety:** all ten agents paused/disabled; both global pause flags true; zero non-paused agents, zero queued/running tasks, zero automated sources; all three SCOUT tables empty. Read-only database checks wrote zero rows. No live SCOUT collection or outbound activity is authorized.
+- **Review gates:** 0 independent reviews and 0 requested reviewers on PR #30. The connected integration cannot read classic branch protection (403); the rulesets listing is empty. Owner must verify branch protection and required checks directly in repository Settings. Merge requires an independent human review of the exact head.
+- **Release gates:** Preview deployment is a separate manual owner approval with exact SHA and migration attestations. Production deployment is a separate manual workflow requiring a merged same-repository PR at exact main HEAD, latest independent approval on the PR head, owner approval and exact Production schema/migration attestations. Workflows do not apply migrations.
+- **Product/sales status:** ten role handlers are bounded deterministic workflows, not ten live autonomous AI agents. No AI provider call, automated prospect discovery, outbound messaging or customer contact is active. The Agent Office visualization and broader AI-agent feature expansion remain deferred. No first sale is verified. PKR 45,000 / 10–14 working days remain unapproved planning placeholders. AFSANA remains untouched.
+
+---
+
+## Historical snapshot — 24 December 2026 (superseded)
 
 This section supersedes older progress estimates and release-state statements later in this roadmap where they conflict. Older dated sections remain historical records, not current status.
 
