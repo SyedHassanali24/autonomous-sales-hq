@@ -1,6 +1,6 @@
 # Preview D1 — migration 0011 SCOUT owner-approval runbook
 
-**Status — prepared only, live read-only preflight repeated 24 December 2026. NOT approved, NOT executed, NOT applied to Preview.** Cloudflare confirmed Preview D1 name `autonomous-sales-hq-preview` and UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2`. The exact ledger contains migrations 0001–0010 with checksums matching the candidate migration artifacts; 0011 is absent. Both target `source_registry` columns, all three SCOUT tables and all four named indexes are absent. Every live preflight SELECT/PRAGMA reported `rows_written=0`.
+**Status — COMPLETED for isolated Preview D1 only; live read-only re-verified 30 December 2026. DO NOT EXECUTE THIS RUNBOOK AGAIN.** Preview D1 5498bec6-1d49-4ce7-89c5-f61761670ad2 contains migrations 0001–0011, including migration 0011 checksum aa4a0def8bf5429b94327e02a11f07ac54cb2b7e. The two source_registry adapter columns, all three SCOUT tables and all four named indexes are present. The current live source row remains manual-only: automation_allowed=0, adapter_id=NULL and adapter_enabled=0. The three SCOUT tables currently contain zero rows; all latest verification queries were read-only and reported rows_written=0 and changed_db=false. Both global pauses remain true, all agents paused/disabled and no tasks queued/running. Production D1 was not migrated; migrations 0010 and 0011 remain absent there. This file is retained as a historical audit record only. Do not replay any DDL or ledger INSERT from the archived procedure below.
 
 Applies only to isolated Preview D1:
 - Name: `autonomous-sales-hq-preview`
@@ -10,7 +10,7 @@ Applies only to isolated Preview D1:
 
 Never apply this runbook to Production. This runbook is not an approval. A future database write requires a separate explicit Owner approval for this exact Preview D1 and migration.
 
-## Why migration 0011 is required
+## Why migration 0011 was required (historical context)
 
 The current PR #30 Worker reads and writes the following migration 0011 objects:
 - `source_registry.adapter_id` and `source_registry.adapter_enabled`;
@@ -19,18 +19,18 @@ The current PR #30 Worker reads and writes the following migration 0011 objects:
 - `scout_source_daily_usage` quota counter table;
 - four supporting indexes.
 
-Preview’s earlier verified migration record stopped at 0010. Successful Preview deployment #12 used older source commit `0371d6a0dc8094ec3f6fe4dea95b1557c28e372a` and did not deploy this current candidate. Do not infer migration 0011 is present from the older deployment or an application health check.
+Before migration 0011 was applied, Preview’s verified migration record stopped at 0010.
 
-## Mandatory preconditions
+## Historical preconditions (satisfied before the prior Preview-only migration; do not repeat)
 
-Before any write, obtain separate and explicit Owner approvals for:
+The following was the required approval and preflight checklist before the earlier Preview-only write. It is retained for audit; migration 0011 is already present, so do not perform these steps again:
 1. Applying migration 0011 to Preview D1 UUID `5498bec6-1d49-4ce7-89c5-f61761670ad2` only.
 2. Any required recovery/recreation plan for this isolated test database.
 3. A fresh read-only preflight showing the target database name and UUID, the current schema ledger 0001–0010, both new source_registry columns absent, the three SCOUT tables absent, and the four indexes absent.
 
 Also re-fetch the migration file from the exact Owner-approved source commit immediately before execution and confirm its Git blob SHA is exactly `aa4a0def8bf5429b94327e02a11f07ac54cb2b7e`. If the blob differs, stop and regenerate this runbook against the exact approved artifact. If any schema object or ledger row already exists, stop and inspect; do not blindly replay ALTER or CREATE statements.
 
-Fresh live read-only verification repeated on 24 December 2026 confirms Preview migrations 0001–0010 are present exactly once and all ten stored checksums match their current candidate migration artifacts. The preflight returned 10 ledger rows; `source_registry` has 15 columns and neither SCOUT adapter column; none of the three target tables or four target indexes exists. The existing 0002–0009 ledger reconciliation and migration 0010 were completed previously. Do not repeat or alter those rows, do not replay migration 0010, and do not include them in this operation. Repeat this read-only ledger/schema preflight immediately before any migration 0011 write; if any row or checksum differs, stop and investigate rather than silently reconciling it.
+Historical pre-migration snapshot from 24 December 2026 confirmed
 
 ## Reviewed migration content
 
@@ -44,9 +44,9 @@ The approved migration artifact adds:
 
 The migration file contains a placeholder ledger insert using the literal `pending`. **Do not copy that placeholder into Preview’s ledger.** After the DDL is independently verified, record the exact file Git blob SHA shown above.
 
-## Controlled execution
+## Historical controlled execution procedure — completed; do not replay
 
-Only after the separate Preview-only Owner approval and successful preflight, use Cloudflare D1 Studio against the Preview UUID above. Never use Production D1. Execute one reviewed statement at a time. Do not use a broad migration command or run this file blindly because its bundled ledger insert contains `pending`.
+The following execution sequence records the procedure used for the earlier separately approved Preview-only write. It is archived for audit only. Do not run it again: migration 0011 is already recorded and its schema is present. Do not use Cloudflare D1 Studio to replay any statement below.
 
 1. Add the two source registry columns using the exact clauses from the migration:
 ```sql
@@ -90,9 +90,9 @@ VALUES ('0011_scout_overpass_adapter', 'aa4a0def8bf5429b94327e02a11f07ac54cb2b7e
 6. Re-read the entire ledger and require migrations 0001–0011 to appear exactly once with checksums matching the approved artifacts. Independently query `pragma_table_info('source_registry')`, the three table names and four index names. All read-only checks must report `rows_written=0`.
 If a statement fails or its result is uncertain, stop and inspect the live schema before proceeding. Never repeat an ALTER TABLE statement on an uncertain result. Do not set the deployment attestation until the exact ledger and schema checks have been independently verified.
 
-## Deployment workflow gate
+## Remaining Preview code-deployment gate
 
-The candidate-branch integrated Preview workflow requires four explicit booleans, all defaulting to false:
+Migration 0011 is complete; this is now only a separate code-deployment gate. The candidate-branch integrated Preview workflow still requires four explicit booleans, all defaulting to false. The migration booleans are read-only attestations and must match the live schema; they do not run SQL:
 - `preview_ledger_reconciled`
 - `preview_migration_0010_applied`
 - `preview_migration_0011_applied`
