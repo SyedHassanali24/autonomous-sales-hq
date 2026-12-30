@@ -180,7 +180,7 @@ describe('integrated Preview deployment workflow safety', () => {
     ]) {
       expect(safetyBlock).toContain(invariant);
     }
-    expect(safetyBlock).toContain('method:"POST"');
+    expect(safetyBlock).toContain('--data-binary');
     expect(safetyBlock).toContain('/d1/database/$PREVIEW_DATABASE_ID/query');
   });
 
