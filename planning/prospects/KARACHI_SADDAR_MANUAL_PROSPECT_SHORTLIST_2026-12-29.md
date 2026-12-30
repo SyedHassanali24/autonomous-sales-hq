@@ -146,3 +146,13 @@ Sources: https://locrawl.com/place/211878 ; https://restaurants10.com/PK/Karachi
 5. **Do not conflate Cafe Shah with Cafe Shah Jee.** Foodpanda's Cafe Shah Jee record is not evidence of Cafe Shah's own online presence.
 
 **Compliance boundary unchanged:** no CRM records created, no calls/messages/emails/WhatsApp sent, no marketing consent inferred, and no AI agent or campaign activated. A digital gap must be confirmed by the owner before it is used in a proposal.
+
+
+### Additional same-name / online-listing check — 30 December 2026
+
+- A Foodpanda page titled **Cafe Mubarak** surfaced in search, but its displayed address is **Moon Garden Street, Block 10-A, Gulshan-e-Iqbal, Karachi**, not Garden Road, Saddar. Do **not** attribute that page, its menu, prices or online-ordering channel to the Cafe Mubarak at V28F+PP6, Garden Road. It may be a different business with the same name or a separate branch; no connection between the two was established.
+- Source: https://www.foodpanda.pk/restaurant/t3d8/cafe-mubarak-t3d8
+- The page is therefore not evidence that the Garden Road Cafe Mubarak has an official website, online menu, or online ordering. Ask the Garden Road owner to identify their own official customer links.
+- For Cafe Tanveer and Cafe Shah, public directories continue to show matching business-specific addresses and contact numbers, but those are listing data only. Opening times, current operation, authority of the contact number, and owner-managed digital presence still need direct confirmation.
+- **Qualification remains unchanged:** no candidate becomes a sales lead merely because a namesake page, directory phone, rating or address exists. Only the authorized owner/manager can confirm the actual business identity, existing digital channels and a real need.
+
