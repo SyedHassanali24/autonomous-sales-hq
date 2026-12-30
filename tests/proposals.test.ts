@@ -53,6 +53,14 @@ describe('proposal tax-treatment approval gate', () => {
     expect(validateProposalTaxTreatmentNote('SRB advice says the classification is subject to confirmation after review.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('SRB classification is undetermined for the exact service scope in this proposal.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('SRB classification remains provisional pending final advice for this exact service scope.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB has not classified this service; treatment is recorded for the exact listed scope.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB has not issued a classification letter for the listed service scope.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB classification remains unclear for this exact service scope and supply period.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB is still considering the correct classification for these services.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('Tax adviser says the classification may change after further review.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('No final SRB classification exists for this service scope.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB expects to issue a classification later for this exact service.')).toBeNull();
+    expect(validateProposalTaxTreatmentNote('SRB guidance for this service scope and tax treatment.')).toBeNull();
     expect(validateProposalTaxTreatmentNote('Applicable taxes will be discussed.')).toBeNull();
   });
 
