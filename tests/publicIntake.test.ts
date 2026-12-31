@@ -49,6 +49,7 @@ describe('public client intake contract', () => {
 
   it('rejects a non-empty honeypot field', () => {
     expect(parsePublicClientIntake({ ...validInput, company_website: 'https://spam.example' })).toBeNull();
+    expect(parsePublicClientIntake({ ...validInput, company_website: 123 })).toBeNull();
   });
 
   it('rejects local, insecure, credential-bearing and malformed website references', () => {
