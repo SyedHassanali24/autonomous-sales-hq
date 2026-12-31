@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { BUSINESS_CSV_TEMPLATE, parseBusinessCsv } from '../shared/csv';
 import { validateProposalInput } from '../shared/proposals';
 import { validateDiscoveryInput } from '../shared/discovery';
+import { buildJourneyPlan } from '../shared/clientJourney';
 import { contactSupportsPermissionChannel } from '../shared/permissions';
 import { buildFieldVisitCard, selectLatestFieldVisitInspection } from '../shared/fieldVisitCard';
 import { formatKarachiDateTimeLocal, parseKarachiDateTimeLocal } from '../shared/karachiDateTime';
@@ -307,45 +308,6 @@ function AccessGate({state,onBootstrap,busy,error}:{state:AppState;onBootstrap:(
   if(state==='bootstrap_required') return <div className="gate-screen"><div className="gate-card"><div className="brand-mark large"><Sparkles size={24}/></div><div className="eyebrow">FIRST-TIME WORKSPACE SETUP</div><h1>Claim your owner workspace.</h1><p>Your email has passed Cloudflare Access. Create the first owner record to initialize the workspace. This can only happen once.</p>{error && <div className="form-error">{error}</div>}<button className="primary-button wide" disabled={busy} onClick={onBootstrap}>{busy?'Setting up…':'Activate owner workspace'}</button><span className="gate-foot">Identity verified by Cloudflare Access · Passwords are not stored here</span></div></div>;
   if(state==='blocked') return <div className="gate-screen"><div className="gate-card"><div className="gate-icon"><LockKeyhole size={24}/></div><h1>Workspace access not granted.</h1><p>Your Cloudflare identity is not an active member of this workspace. Ask the owner to add your exact sign-in email and include it in the Cloudflare Access allow policy.</p><a className="text-link" href="/cdn-cgi/access/logout">Sign out <LogOut size={14}/></a></div></div>;
   return <div className="gate-screen"><div className="gate-card"><div className="gate-icon"><ShieldCheck size={24}/></div><h1>Cloudflare Access is required.</h1><p>This private workspace only accepts identities verified by Cloudflare Access. Protect the Worker in Cloudflare before using CRM or team features.</p><div className="gate-steps"><span>1. Deploy the Worker.</span><span>2. Protect the Worker with Access.</span><span>3. Sign in with your approved email.</span></div><a className="text-link" href="https://developers.cloudflare.com/workers/configuration/cloudflare-access/" target="_blank" rel="noreferrer">Access setup guide <Globe2 size={14}/></a></div></div>;
-}
-
-function buildJourneyPlan(goal:string):{service:string;outcome:string;deliverables:string[];reviewNotes:string[]} {
-  if(goal.includes('website')) return {
-    service:'Website Launch & Conversion Setup',
-    outcome:'Give customers a clear, trustworthy place to understand the business and make an enquiry.',
-    deliverables:['Page structure and content outline','Responsive website concept','Clear call-to-action and contact path','Basic technical SEO and launch QA'],
-    reviewNotes:['Confirm required pages, languages and content ownership.','Confirm domain, hosting and any third-party integrations before final quotation.'],
-  };
-  if(goal.includes('Google')) return {
-    service:'SEO Foundations & Local Visibility',
-    outcome:'Improve how customers discover the business and understand its services through search.',
-    deliverables:['Technical and on-page SEO review','Search intent and keyword opportunity plan','Priority page improvements','Measurement and reporting setup'],
-    reviewNotes:['Confirm target service areas and priority services.','No ranking position or revenue outcome is guaranteed.'],
-  };
-  if(goal.includes('automatically')) return {
-    service:'Business AI Assistant & Customer Handoff',
-    outcome:'Help customers get useful answers quickly while routing uncertain or sensitive questions to a person.',
-    deliverables:['FAQ and knowledge-base structure','Conversation flow and escalation rules','Website chat experience concept','Safety and handoff test checklist'],
-    reviewNotes:['Confirm approved knowledge sources and prohibited answers.','Confirm supported channels and human response ownership.'],
-  };
-  if(goal.includes('branding')||goal.includes('graphics')) return {
-    service:'Brand Identity & Creative Assets',
-    outcome:'Create a consistent visual presentation across the business touchpoints customers see.',
-    deliverables:['Visual direction and reference board','Core social and campaign graphic concepts','Typography and colour guidance','Export and usage handover checklist'],
-    reviewNotes:['Confirm existing logo/source files and brand usage rights.','Confirm required formats, sizes and number of revisions.'],
-  };
-  if(goal.includes('sell products')) return {
-    service:'E-commerce Store Setup',
-    outcome:'Help customers browse products and place orders through a clear online shopping journey.',
-    deliverables:['Store structure and product-category plan','Product page and cart/checkout concept','Order notification and fulfilment flow outline','Mobile, checkout and security QA checklist'],
-    reviewNotes:['Confirm product count, shipping rules, returns and payment provider.','Live payment or order integrations require separate client authorization.'],
-  };
-  return {
-    service:'Business Discovery & Growth Roadmap',
-    outcome:'Clarify the highest-value digital improvement before committing to a service or budget.',
-    deliverables:['Short business discovery summary','Prioritized opportunity list','Recommended service options','Next-step scope and estimate checklist'],
-    reviewNotes:['A short human discovery review is needed before a fixed quotation.','The client can revise goals and preferences before approving scope.'],
-  };
 }
 
 export default function App() {
