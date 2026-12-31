@@ -1943,7 +1943,7 @@ export default function App() {
           <section className="journey-hero panel">
             <div className="eyebrow"><MessageCircle size={14}/> BRANDWALA · CLIENT EXPERIENCE PREVIEW</div>
             <h2>Start with the client's goal<span className="accent">.</span></h2>
-            <p className="panel-subtitle">A simple, one-question-at-a-time discovery journey. This is an internal prototype: it does not contact clients, call an AI provider, or save personal details.</p>
+            <p className="panel-subtitle">A simple, one-question-at-a-time discovery journey that prepares a tailored draft service plan. Internal prototype only: no client contact, AI provider call or personal-data storage.</p>
             <div className="journey-steps"><div className="journey-step-track"><span style={{width:(Math.min(journeyStep+1,8)/8*100)+'%'}}/></div><div className="journey-step-meta"><span>STEP {Math.min(journeyStep+1,8)} OF 8</span><b>{Math.round(Math.min(journeyStep+1,8)/8*100)}% COMPLETE</b></div></div>
           </section>
           {journeyStep<8&&<section className="journey-layout">
