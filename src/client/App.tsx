@@ -255,6 +255,7 @@ function newFieldVisitForm() {
 
 const navigation = [
   { name:'Overview', icon:Gauge },
+  { name:'Project Status', icon:ShieldCheck },
   { name:'Leads & CRM', icon:Layers3 },
   { name:'Services', icon:BriefcaseBusiness },
   { name:'AI Agents', icon:Bot },
@@ -1457,6 +1458,7 @@ export default function App() {
       <div className="nav-label">WORKSPACE</div>
       <nav aria-label="Primary navigation">{navigation.map(item=>{
         const Icon=item.icon;
+        if(item.name==='Project Status'&&!canManage) return null;
         if(item.name==='Team'&&!canManageTeam) return null;
         if((item.name==='AI Agents'||item.name==='Analytics')&&!canManage) return null;
         if(item.name==='Settings'&&myRole!=='owner') return null;
@@ -1520,6 +1522,88 @@ export default function App() {
           </section>
         </>}
 
+
+        {section==='Project Status'&&canManage&&<>
+          <section className="build-hero panel">
+            <div className="build-hero-top">
+              <div>
+                <div className="eyebrow"><ShieldCheck size={14}/> BRANDWALA · IMPLEMENTATION CONTROL</div>
+                <h2>What is built so far<span className="accent">.</span></h2>
+                <p className="panel-subtitle">A live map of the modules delivered in this candidate. A built feature is not the same as a released or activated feature.</p>
+              </div>
+              <div className="build-state-stack">
+                <span className="status-chip active">CORE MODULES IMPLEMENTED</span>
+                <span className="status-chip disabled">RELEASE APPROVAL PENDING</span>
+              </div>
+            </div>
+            <div className="build-stat-grid">
+              <article><span>CRM BUSINESSES</span><b>{overview.total_businesses}</b><small>Current workspace records</small></article>
+              <article><span>SERVICES</span><b>{services.length}</b><small>Catalog entries loaded</small></article>
+              <article><span>AI ROLES</span><b>{agents.length||10}</b><small>All roles stay paused</small></article>
+              <article><span>OPEN LEADS</span><b>{openLeads}</b><small>Not Won, Lost or Suppressed</small></article>
+            </div>
+            <div className="build-safety-strip">
+              <div><span className="build-live-dot"/><b>Safety mode active</b><small>Scheduler {schedulerStatus.globally_paused?'paused':'not paused'}</small></div>
+              <div><b>{schedulerStatus.enabled_agents}</b><small>Agents enabled</small></div>
+              <div><b>{schedulerStatus.queued}</b><small>Tasks queued</small></div>
+              <div><b>{schedulerStatus.running}</b><small>Tasks running</small></div>
+              <div><b>OFF</b><small>Outbound customer messaging</small></div>
+            </div>
+          </section>
+
+          <div className="build-section-heading">
+            <div><div className="eyebrow">DELIVERED CAPABILITIES</div><h2>Explore the workspace</h2></div>
+            <span className="count-pill">9 MODULE AREAS</span>
+          </div>
+          <section className="build-module-grid">
+            {[
+              {title:'Leads & CRM',group:'SALES OPERATIONS',detail:'Business profiles, pipeline stages, CSV import provenance, field visits, customer discovery and evidence-based qualification.',metric:String(businesses.length)+' business records',destination:'Leads & CRM',icon:Layers3},
+              {title:'Services & packages',group:'OFFER CATALOG',detail:'Service catalog, draft packages, scope, pricing and delivery ranges ready for Owner review.',metric:String(services.length)+' services loaded',destination:'Services',icon:BriefcaseBusiness},
+              {title:'Research & scoring',group:'SCOUT · LENS · SIGNAL',detail:'Approved-source discovery controls, unverified candidate review, single-page website inspection and evidence-backed lead scores.',metric:String(scoutCandidates.length)+' SCOUT candidates',destination:'Leads & CRM',icon:Compass},
+              {title:'Proposals & sales checks',group:'STUDIO · CLOSER',detail:'Proposal readiness, Owner approval, tax-evidence review, written acceptance and cleared-payment verification gates.',metric:String(proposals.length)+' proposals loaded',destination:'Proposals',icon:FileText},
+              {title:'Conversations & consent',group:'RELAY · ECHO',detail:'Manual inbound capture, internal reply drafts, purpose/channel-specific permissions and channel suppression controls.',metric:String(relayMessages.length)+' inbound records',destination:'Conversations',icon:Inbox},
+              {title:'10-role agent engine',group:'ORBIT · BEACON · PULSE',detail:'Task scheduling, queue diagnostics, dependent handoff approvals, internal digests and per-role pause controls.',metric:String(agents.length||10)+' roles · '+(schedulerStatus.globally_paused?'STOPPED':'READY'),destination:'AI Agents',icon:Bot},
+              {title:'Analytics & follow-ups',group:'BEACON · PULSE',detail:'Funnel reporting, owner-verified revenue rules and internal follow-up reminders based on recorded customer commitments.',metric:beaconReport?'Analytics report loaded':pulseReport?'Follow-up report loaded':'Reports load on refresh',destination:'Analytics',icon:ChartNoAxesCombined},
+              {title:'Compliance & data controls',group:'SOURCE REGISTRY · PRIVACY',detail:'Source approval and rate limits, opt-out suppression, evidence checks, retention preview and SCOUT import review.',metric:String(registrySources.length)+' sources · '+String(suppressionRecords.length)+' suppressions',destination:'Compliance',icon:ShieldCheck},
+              {title:'Team & protected access',group:'CLOUDFLARE ACCESS · RBAC',detail:'Access-verified workspace identity, owner/admin/operator/viewer permissions and controlled member activation.',metric:String(team.length)+' team members',destination:'Team',icon:Users},
+            ].map((item)=>{
+              const Icon=item.icon;
+              return <button className="build-module-card" type="button" key={item.title} onClick={()=>{setSection(item.destination);setError('');setSuccess('');}}>
+                <div className="build-module-card-top"><span className="build-module-icon"><Icon size={19}/></span><span className="status-chip active">BUILT</span></div>
+                <span className="build-module-group">{item.group}</span>
+                <b>{item.title}</b>
+                <p>{item.detail}</p>
+                <div className="build-module-footer"><span>{item.metric}</span><span className="build-open-link">Open <span aria-hidden="true">↗</span></span></div>
+              </button>;
+            })}
+          </section>
+
+          <section className="build-release-grid">
+            <article className="panel">
+              <div className="eyebrow">SAFETY BOUNDARIES</div>
+              <h2>Built to require human approval</h2>
+              <div className="build-check-list">
+                <div><ShieldCheck size={17}/><span><b>Outbound remains off</b><small>No customer email or WhatsApp sending is enabled from this workspace.</small></span></div>
+                <div><CirclePause size={17}/><span><b>Agents remain stopped</b><small>Scheduler and individual agent controls keep internal execution paused.</small></span></div>
+                <div><LockKeyhole size={17}/><span><b>Evidence before action</b><small>Contact permission, proposal approval and payment verification have separate checks.</small></span></div>
+                <div><Activity size={17}/><span><b>Manual-first research</b><small>Public data is not consent; source approval and Owner review remain required.</small></span></div>
+              </div>
+            </article>
+            <article className="panel">
+              <div className="eyebrow">WHAT REMAINS BEFORE RELEASE</div>
+              <h2>Release checkpoints</h2>
+              <div className="build-gate-list">
+                <div><span className="step-number done">✓</span><span><b>Core implementation</b><small>CRM, services, proposals, research and governance modules are in the candidate.</small></span></div>
+                <div><span className="step-number">2</span><span><b>Exact-head CI</b><small>Re-run and confirm all tests on the latest commit.</small></span></div>
+                <div><span className="step-number">3</span><span><b>Independent review</b><small>One non-author human must approve the complete current PR diff.</small></span></div>
+                <div><span className="step-number">4</span><span><b>Owner release checks</b><small>Verify main-branch protection and complete authenticated Preview browser QA.</small></span></div>
+                <div><span className="step-number">5</span><span><b>Separate deployment approval</b><small>Preview and Production each require explicit release approval and migration attestations.</small></span></div>
+              </div>
+              <div className="build-pr-link"><a href="https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30" target="_blank" rel="noreferrer">Open PR #30 and current CI <span aria-hidden="true">↗</span></a></div>
+            </article>
+          </section>
+          <p className="build-footnote">This page shows implemented application capabilities and live workspace counters. It does not claim the candidate has been independently approved, deployed, or enabled in Production.</p>
+        </>}
 
         {section==='Conversations'&&<>
           <section className="notice"><div className="notice-icon"><Inbox size={20}/></div><div><b>RELAY · Manual inbound inbox</b><span>Record a message that actually arrived. RELAY stores it verbatim for a human handover; it does not reply or send notifications.</span></div><span className="notice-tag">NO OUTBOUND</span></section>
@@ -1918,7 +2002,7 @@ export default function App() {
 
         {section==='Team'&&canManageTeam&&<section className="panel data-panel"><div className="panel-heading"><div><div className="eyebrow">WORKSPACE ACCESS</div><h2>Team members</h2><p className="panel-subtitle">Cloudflare Access verifies identity; this list controls app permissions.</p></div><button className="primary-button" onClick={()=>setShowMember(true)}><Plus size={16}/> Add member</button></div><div className="table-scroll"><table className="data-table"><thead><tr><th>MEMBER</th><th>ROLE</th><th>STATUS</th><th>ACCESS</th></tr></thead><tbody>{team.map(t=><tr key={t.id}><td><b>{t.display_name}</b><span>{t.email}</span></td><td>{t.role}</td><td><span className={'status-chip '+t.status}>{t.status}</span></td><td>{t.role==='owner'?<span className="muted">Protected</span>:<button className="text-button" onClick={()=>void updateMember(t.id,t.status==='active'?'disabled':'active')}>{t.status==='active'?'Disable':'Activate'}</button>}</td></tr>)}</tbody></table></div><div className="panel-foot access-note"><ShieldCheck size={15}/> New members must also be included in the Worker's Cloudflare Access allow policy.</div></section>}
 
-        {!['Overview','Leads & CRM','Services','Team','AI Agents','Conversations','Proposals','Follow-ups','Analytics','Demo Lab','Compliance','Settings'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
+        {!['Overview','Project Status','Leads & CRM','Services','Team','AI Agents','Conversations','Proposals','Follow-ups','Analytics','Demo Lab','Compliance','Settings'].includes(section)&&<section className="panel empty-state future-panel"><Bot size={30}/><h2>{section} module</h2><p>This module is scheduled for a later roadmap phase. It is not running in the background.</p><span className="status-chip draft">NOT ACTIVE</span></section>}
 
         <footer><span><Command size={14}/> BRANDWALA DIGITAL STUDIO</span><span>FREE-FIRST · ACCESS-PROTECTED · HUMAN-SUPERVISED</span><span>SALES HQ · PHASE 2</span></footer>
       </div>
