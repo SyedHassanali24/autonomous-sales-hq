@@ -4,7 +4,7 @@
 
 This snapshot is the current release authority for this roadmap. Older dated snapshots below remain historical evidence and must not override it.
 
-- **PR #30:** Ready for Review, open, mergeable and unmerged. Latest head: `972d682447ce2d08231836ca917d460e8671c728`; latest application candidate: `b5587bf690a742d591491b6fd5e2b7811dc928be`. Scope: 157 changed files.
+- **PR #30:** Ready for Review, open, mergeable and unmerged. Latest head: `972d682447ce2d08231836ca917d460e8671c728`; latest application candidate: `b5587bf690a742d591491b6fd5e2b7811dc928be`. Scope: 159 changed files.
 - **Project Status:** 23 tracked work items — **12 implemented, 4 partial, 7 remaining**. These describe candidate code, not deployment or live operation.
 - **Client Journey Studio:** Owner/Admin-only internal prototype with eight one-question-at-a-time steps and a copyable discovery brief. It is browser-memory-only; no public client access, server persistence, CRM write, AI provider, outbound communication, payment or live website change.
 - **Current verification:** [CI #529248](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/52924817971) passed on application checkpoint `972d682`: **83/83 test files, 707/707 tests, zero dependency vulnerabilities**, Worker type generation/type-check and build. This run includes `src/shared/clientJourney.ts` and its six unit tests. A later status-label-only app commit and documentation updates followed; check whether CI has rerun on the latest candidate before release.
