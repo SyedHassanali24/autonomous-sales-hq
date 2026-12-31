@@ -94,19 +94,19 @@ describe('production deployment workflow safety', () => {
     );
   });
 
-  it('rechecks live Production pause state and idle queues immediately before upload', () => {
+  it('rechecks live Production safety before final approval and upload', () => {
+    const safety = deployWorkflow.indexOf(
+      'Recheck Production runtime safety state before final upload authorization',
+    );
     const finalApproval = deployWorkflow.indexOf(
       'Recheck independent approval and exact merged commit immediately before upload',
     );
-    const safety = deployWorkflow.indexOf(
-      'Recheck Production runtime safety state immediately before upload',
-    );
     const deploy = deployWorkflow.indexOf('      - name: Deploy Worker');
-    expect(finalApproval).toBeGreaterThan(-1);
-    expect(safety).toBeGreaterThan(finalApproval);
-    expect(deploy).toBeGreaterThan(safety);
+    expect(safety).toBeGreaterThan(-1);
+    expect(finalApproval).toBeGreaterThan(safety);
+    expect(deploy).toBeGreaterThan(finalApproval);
 
-    const safetyGate = deployWorkflow.slice(safety, deploy);
+    const safetyGate = deployWorkflow.slice(safety, finalApproval);
     expect(safetyGate).toContain('PRODUCTION_DATABASE_ID: dfbfb388-1e4a-454c-975f-9d66e3dc8428');
     expect(safetyGate).toContain('/d1/database/$PRODUCTION_DATABASE_ID/query');
     expect(safetyGate).toContain("setting_key='agents_globally_paused'");
