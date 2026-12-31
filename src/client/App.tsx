@@ -253,6 +253,32 @@ function newFieldVisitForm() {
   };
 }
 
+
+const projectWorkItems = [
+  {id:'access',title:'Protected sign-in & team roles',group:'SECURITY',status:'done',detail:'Cloudflare Access identity, owner/admin/operator/viewer permissions and protected workspace routes.',owner:'Implemented in candidate; live app already uses Access protection.',destination:'Settings'},
+  {id:'crm',title:'Business CRM & sales pipeline',group:'SALES',status:'done',detail:'Business profiles, stages, duplicate handling, manual CSV import provenance and activity history.',owner:'Ready for owner-provided or independently sourced records.',destination:'Leads & CRM'},
+  {id:'services',title:'Services, packages & pricing',group:'CATALOG',status:'done',detail:'Service catalog and scoped packages with prices, currency and delivery windows.',owner:'Draft catalog entries still need final commercial approval.',destination:'Services'},
+  {id:'research',title:'SCOUT, LENS & SIGNAL research tools',group:'RESEARCH',status:'done',detail:'Source registry controls, bounded SCOUT adapter, one-page LENS inspection and evidence-based qualification.',owner:'Automation is paused; candidate records require separate evidence review.',destination:'Leads & CRM'},
+  {id:'discovery',title:'Customer discovery & field visit records',group:'SALES',status:'done',detail:'Record actual meetings, visit outcomes, confirmed needs, scope, decision-maker status and agreed follow-up dates.',owner:'Only real customer-confirmed facts should be entered.',destination:'Leads & CRM'},
+  {id:'permission',title:'Permission, suppression & manual conversations',group:'CUSTOMER SAFETY',status:'done',detail:'Purpose/channel-specific permission records, opt-out suppression, RELAY inbound capture and ECHO internal drafts.',owner:'No email or WhatsApp sending is enabled.',destination:'Conversations'},
+  {id:'sales',title:'Proposals, tax evidence & payment checks',group:'SALES',status:'done',detail:'Proposal packages, Owner approval, tax treatment evidence, written acceptance and cleared-payment verification.',owner:'Agency identity and tax evidence must be confirmed before real quotes.',destination:'Proposals'},
+  {id:'agents',title:'10-role internal agent engine',group:'OPERATIONS',status:'done',detail:'ORBIT, SCOUT, LENS, SIGNAL, ECHO, RELAY, CLOSER, PULSE, STUDIO and BEACON controls, scheduler, task monitor and STOP ALL.',owner:'All agents remain paused; no AI calls or outbound actions.',destination:'AI Agents'},
+  {id:'reports',title:'Analytics, reminders & queue diagnostics',group:'REPORTING',status:'done',detail:'BEACON funnel/revenue summaries, PULSE due-date view, ORBIT dependency diagnostics and audited handoff approvals.',owner:'Live records appear as workspace data is added.',destination:'Analytics'},
+  {id:'demolab',title:'Harbour Table demonstration website',group:'DEMO',status:'done',detail:'Fictional restaurant website with menu/category filters and responsive layout for product demonstration.',owner:'Demo content only; not a real customer or active campaign.',destination:'Demo Lab'},
+  {id:'projectgui',title:'Project Status progress GUI',group:'OWNER VIEW',status:'done',detail:'Owner dashboard with module cards, live workspace counters, safety state, work checklist and release gates.',owner:'Added to candidate branch; not yet on the live Preview deployment.',destination:'Project Status'},
+  {id:'previewconfig',title:'Preview environment & database isolation',group:'RELEASE',status:'partial',detail:'Separate Preview D1, Access audience and rate-limit namespaces; Preview schema ledger 0001–0011 is present.',owner:'Candidate application code is not deployed to Preview. The last confirmed app deployment is older.',destination:'Project Status'},
+  {id:'identity',title:'Agency legal identity & tax evidence',group:'OWNER INPUT',status:'partial',detail:'Brandwala display profile is configured, but legal-name evidence, mailbox/phone ownership and professional tax basis are not fully attested.',owner:'Owner must provide exact official records; never invent a registration or tax status.',destination:'Settings'},
+  {id:'pilotdata',title:'First verified pilot businesses & discovery records',group:'PILOT SETUP',status:'partial',detail:'Manual prospect research notes and source controls exist; a production-ready, verified lead and customer-discovery dataset is not complete.',owner:'Owner review and evidence-based entry are required; no contact has been made.',destination:'Leads & CRM'},
+  {id:'ci',title:'Latest candidate CI & regression suite',group:'QUALITY',status:'partial',detail:'Dependency audit, TypeScript/type generation and Worker build passed in the previous run; two old navigation assertions failed after Project Status was added.',owner:'Those assertions have been updated; rerun all 82 test files / 701 tests on the latest commit.',destination:'Project Status'},
+  {id:'review',title:'Independent human review of complete PR',group:'RELEASE GATE',status:'remaining',detail:'A non-author human reviewer must inspect the full current PR diff and submit APPROVED on the exact current commit.',owner:'No independent review is recorded yet.',destination:'Project Status'},
+  {id:'branchprotection',title:'Verify main branch protection',group:'RELEASE GATE',status:'remaining',detail:'Confirm required PR review, latest-push approval, quality check, conversation resolution and force-push/deletion restrictions.',owner:'Owner-side verification is required; connected integration could not read classic branch protection.',destination:'Project Status'},
+  {id:'browserqa',title:'Owner, non-owner & responsive browser QA',group:'QUALITY',status:'remaining',detail:'Sign in as Owner and permitted non-Owner, test denied access, all main screens, desktop/tablet/mobile layouts and key forms.',owner:'Must be checked against the newly deployed isolated Preview candidate.',destination:'Project Status'},
+  {id:'previewrelease',title:'Approve and deploy current candidate to Preview',group:'RELEASE GATE',status:'remaining',detail:'Use the exact current PR SHA, explicit Owner approval and separate confirmations of Preview migration ledger/schema. Then inspect the deployed build.',owner:'No Preview deploy is approved or performed yet.',destination:'Project Status'},
+  {id:'reviewfindings',title:'Resolve review findings & obtain final CI pass',group:'QUALITY',status:'remaining',detail:'Fix any findings from the independent reviewer and ensure the final exact-head CI is green after the last change.',owner:'Any code change resets the exact-head review/CI check.',destination:'Project Status'},
+  {id:'prodmigrations',title:'Production migration and release approval',group:'PRODUCTION',status:'remaining',detail:'After review and merge authorization, separately approve and verify Production migrations 0010/0011, exact merged commit and deployment readiness.',owner:'Production remains on migrations 0001–0009; no migration or deployment has been run.',destination:'Project Status'},
+  {id:'launch',title:'Owner sign-off for live pilot operations',group:'PILOT',status:'remaining',detail:'Approve final pricing, service scope, actual source evidence, customer permissions, manual workflows and any future campaign policy.',owner:'Outbound remains OFF until separately approved; no customer outreach.',destination:'Project Status'},
+] as const;
+
 const navigation = [
   { name:'Overview', icon:Gauge },
   { name:'Project Status', icon:ShieldCheck },
@@ -290,6 +316,7 @@ export default function App() {
   const [agencyIdentityLegalNameConfirmed,setAgencyIdentityLegalNameConfirmed]=useState(false);
   const [agencyIdentityAuthorityConfirmed,setAgencyIdentityAuthorityConfirmed]=useState(false);
   const [section,setSection]=useState('Overview');
+  const [projectFilter,setProjectFilter]=useState<'all'|'done'|'partial'|'remaining'>('all');
   const [businesses,setBusinesses]=useState<Business[]>([]);
   const [proposals,setProposals]=useState<Proposal[]>([]);
   const [proposalRequests,setProposalRequests]=useState<ProposalRequest[]>([]);
@@ -1450,6 +1477,12 @@ export default function App() {
     const q=search.trim().toLowerCase();
     return !q || [b.name,b.industry,b.city||'',b.domain||''].some(v=>v.toLowerCase().includes(q));
   });
+  const projectCounts = {
+    done:projectWorkItems.filter(item=>item.status==='done').length,
+    partial:projectWorkItems.filter(item=>item.status==='partial').length,
+    remaining:projectWorkItems.filter(item=>item.status==='remaining').length,
+  };
+  const visibleProjectItems=projectWorkItems.filter(item=>projectFilter==='all'||item.status===projectFilter);
 
   return <main className="shell">
     <aside className="sidebar">
@@ -1549,6 +1582,39 @@ export default function App() {
               <div><b>{schedulerStatus.running}</b><small>Tasks running</small></div>
               <div><b>OFF</b><small>Outbound customer messaging</small></div>
             </div>
+          </section>
+
+          <section className="project-board panel">
+            <div className="project-board-heading">
+              <div><div className="eyebrow">DELIVERY TRACKER · LIVE CHECKLIST</div><h2>Complete work breakdown</h2><p className="panel-subtitle">Filter the list to see what is built, what needs finishing and what is still waiting for approval or owner action.</p></div>
+              <span className="count-pill">{projectWorkItems.length} WORK ITEMS</span>
+            </div>
+            <div className="project-progress-summary">
+              <div><span>IMPLEMENTED IN CANDIDATE</span><b className="project-count-done">{projectCounts.done}</b><small>Code and module work present</small></div>
+              <div><span>PARTLY COMPLETE</span><b className="project-count-partial">{projectCounts.partial}</b><small>Some setup / verification pending</small></div>
+              <div><span>STILL REMAINING</span><b className="project-count-remaining">{projectCounts.remaining}</b><small>Approval, QA or release action</small></div>
+            </div>
+            <div className="project-filter-row" role="group" aria-label="Filter project work items">
+              {([
+                ['all','All work',projectWorkItems.length],
+                ['done','Completed',projectCounts.done],
+                ['partial','In progress',projectCounts.partial],
+                ['remaining','Remaining',projectCounts.remaining],
+              ] as const).map(([key,label,count])=><button key={key} type="button" aria-pressed={projectFilter===key} className={projectFilter===key?'project-filter active':'project-filter'} onClick={()=>setProjectFilter(key)}>{label}<span>{count}</span></button>)}
+            </div>
+            <div className="project-work-list">
+              {visibleProjectItems.map(item=><article className="project-work-item" key={item.id}>
+                <div className="project-work-main">
+                  <div className="project-work-top"><span className="project-work-group">{item.group}</span><span className={'project-status '+item.status}>{item.status==='done'?'COMPLETED':item.status==='partial'?'IN PROGRESS':'REMAINING'}</span></div>
+                  <b>{item.title}</b>
+                  <p>{item.detail}</p>
+                  <small>{item.owner}</small>
+                </div>
+                <button type="button" className="project-work-open" onClick={()=>setSection(item.destination)}>Open <span aria-hidden="true">↗</span></button>
+              </article>)}
+              {visibleProjectItems.length===0&&<div className="empty-state">No work items in this filter.</div>}
+            </div>
+            <div className="project-board-foot"><ShieldCheck size={16}/><span>Counts are checklist items, not a misleading completion percentage. “Completed” means implemented in the candidate; it does not imply live Preview or Production release.</span></div>
           </section>
 
           <div className="build-section-heading">
