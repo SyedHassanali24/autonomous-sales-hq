@@ -309,6 +309,45 @@ function AccessGate({state,onBootstrap,busy,error}:{state:AppState;onBootstrap:(
   return <div className="gate-screen"><div className="gate-card"><div className="gate-icon"><ShieldCheck size={24}/></div><h1>Cloudflare Access is required.</h1><p>This private workspace only accepts identities verified by Cloudflare Access. Protect the Worker in Cloudflare before using CRM or team features.</p><div className="gate-steps"><span>1. Deploy the Worker.</span><span>2. Protect the Worker with Access.</span><span>3. Sign in with your approved email.</span></div><a className="text-link" href="https://developers.cloudflare.com/workers/configuration/cloudflare-access/" target="_blank" rel="noreferrer">Access setup guide <Globe2 size={14}/></a></div></div>;
 }
 
+function buildJourneyPlan(goal:string):{service:string;outcome:string;deliverables:string[];reviewNotes:string[]} {
+  if(goal.includes('website')) return {
+    service:'Website Launch & Conversion Setup',
+    outcome:'Give customers a clear, trustworthy place to understand the business and make an enquiry.',
+    deliverables:['Page structure and content outline','Responsive website concept','Clear call-to-action and contact path','Basic technical SEO and launch QA'],
+    reviewNotes:['Confirm required pages, languages and content ownership.','Confirm domain, hosting and any third-party integrations before final quotation.'],
+  };
+  if(goal.includes('Google')) return {
+    service:'SEO Foundations & Local Visibility',
+    outcome:'Improve how customers discover the business and understand its services through search.',
+    deliverables:['Technical and on-page SEO review','Search intent and keyword opportunity plan','Priority page improvements','Measurement and reporting setup'],
+    reviewNotes:['Confirm target service areas and priority services.','No ranking position or revenue outcome is guaranteed.'],
+  };
+  if(goal.includes('automatically')) return {
+    service:'Business AI Assistant & Customer Handoff',
+    outcome:'Help customers get useful answers quickly while routing uncertain or sensitive questions to a person.',
+    deliverables:['FAQ and knowledge-base structure','Conversation flow and escalation rules','Website chat experience concept','Safety and handoff test checklist'],
+    reviewNotes:['Confirm approved knowledge sources and prohibited answers.','Confirm supported channels and human response ownership.'],
+  };
+  if(goal.includes('branding')||goal.includes('graphics')) return {
+    service:'Brand Identity & Creative Assets',
+    outcome:'Create a consistent visual presentation across the business touchpoints customers see.',
+    deliverables:['Visual direction and reference board','Core social and campaign graphic concepts','Typography and colour guidance','Export and usage handover checklist'],
+    reviewNotes:['Confirm existing logo/source files and brand usage rights.','Confirm required formats, sizes and number of revisions.'],
+  };
+  if(goal.includes('sell products')) return {
+    service:'E-commerce Store Setup',
+    outcome:'Help customers browse products and place orders through a clear online shopping journey.',
+    deliverables:['Store structure and product-category plan','Product page and cart/checkout concept','Order notification and fulfilment flow outline','Mobile, checkout and security QA checklist'],
+    reviewNotes:['Confirm product count, shipping rules, returns and payment provider.','Live payment or order integrations require separate client authorization.'],
+  };
+  return {
+    service:'Business Discovery & Growth Roadmap',
+    outcome:'Clarify the highest-value digital improvement before committing to a service or budget.',
+    deliverables:['Short business discovery summary','Prioritized opportunity list','Recommended service options','Next-step scope and estimate checklist'],
+    reviewNotes:['A short human discovery review is needed before a fixed quotation.','The client can revise goals and preferences before approving scope.'],
+  };
+}
+
 export default function App() {
   const [auth,setAuth]=useState<AppState>('loading');
   const [member,setMember]=useState<Member|null>(null);
@@ -406,6 +445,7 @@ export default function App() {
     phone:'',
     consent:false,
   });
+  const journeyPlan=buildJourneyPlan(journeyForm.goal);
   const journeyBrief=[
     'BRANDWALA · CLIENT DISCOVERY BRIEF',
     'Status: Internal preview only — not submitted or stored',
@@ -420,6 +460,10 @@ export default function App() {
     'Email: '+(journeyForm.email||'Not provided'),
     'Phone: '+(journeyForm.phone||'Not provided'),
     'Consent to save enquiry: '+(journeyForm.consent?'Yes':'No'),
+    'Suggested service: '+journeyPlan.service,
+    'Suggested outcome: '+journeyPlan.outcome,
+    'Suggested deliverables: '+journeyPlan.deliverables.join('; '),
+    'Human review: '+journeyPlan.reviewNotes.join(' '),
     'Next step: Human review before any quote, contact or work begins.',
   ].join('\\n');
   const [memberForm,setMemberForm]=useState({email:'',display_name:'',role:'operator'});
@@ -1919,7 +1963,9 @@ export default function App() {
             </article>
             <aside className="journey-side panel"><div className="eyebrow">WHY THIS IS DIFFERENT</div><h3>We don't just audit. We prepare the next step.</h3><ul><li>Understand the client's actual goal</li><li>Recommend a relevant service, not a generic report</li><li>Prepare a scoped plan and demo for review</li><li>Keep price, timeline and delivery transparent</li><li>Get approval before messages or live changes</li></ul><div className="journey-note"><ShieldCheck size={16}/> No AI provider, external message, payment or website change is triggered in this preview.</div></aside>
           </section>}
-          {journeyStep===8&&<section className="panel journey-review"><div className="eyebrow">DISCOVERY SUMMARY</div><h3>Review the client's brief</h3><p className="panel-subtitle">This preview keeps the details in browser memory only. Nothing is submitted or stored.</p><pre>{journeyBrief}</pre><div className="journey-actions"><button className="secondary-button" onClick={()=>{setJourneyStep(7);setJourneyCopied(false);}}>Edit answers</button><button className="primary-button" onClick={async()=>{try{await navigator.clipboard.writeText(journeyBrief);setJourneyCopied(true);}catch{setError('Clipboard access was unavailable. You can select and copy the brief manually.');}}}>{journeyCopied?'Copied ✓':'Copy discovery brief'}</button><button className="secondary-button" onClick={()=>{setJourneyForm({goal:'I need a professional website',business_name:'',website_url:'',location:'',audience:'',budget:'Not sure yet',timeline:'Flexible',contact_name:'',email:'',phone:'',consent:false});setJourneyStep(0);setJourneyCopied(false);}}>Start a new preview</button></div></section>}
+          {journeyStep===8&&<section className="panel journey-review"><div className="eyebrow">DISCOVERY SUMMARY</div><h3>Review the client's brief</h3><p className="panel-subtitle">This preview keeps the details in browser memory only. Nothing is submitted or stored.</p>
+            <div className="journey-plan-card"><div className="eyebrow">SUGGESTED BRANDWALA SOLUTION · DRAFT</div><h4>{journeyPlan.service}</h4><p>{journeyPlan.outcome}</p><div className="journey-plan-columns"><div><b>Potential deliverables</b><ul>{journeyPlan.deliverables.map(item=><li key={item}>{item}</li>)}</ul></div><div><b>Human review needed</b><ul>{journeyPlan.reviewNotes.map(item=><li key={item}>{item}</li>)}</ul></div></div><small>Rule-based draft suggestion only — not an AI-generated quote, confirmed scope, price or delivery commitment.</small></div>
+            <pre>{journeyBrief}</pre><div className="journey-actions"><button className="secondary-button" onClick={()=>{setJourneyStep(7);setJourneyCopied(false);}}>Edit answers</button><button className="primary-button" onClick={async()=>{try{await navigator.clipboard.writeText(journeyBrief);setJourneyCopied(true);}catch{setError('Clipboard access was unavailable. You can select and copy the brief manually.');}}}>{journeyCopied?'Copied ✓':'Copy discovery brief'}</button><button className="secondary-button" onClick={()=>{setJourneyForm({goal:'I need a professional website',business_name:'',website_url:'',location:'',audience:'',budget:'Not sure yet',timeline:'Flexible',contact_name:'',email:'',phone:'',consent:false});setJourneyStep(0);setJourneyCopied(false);}}>Start a new preview</button></div></section>}
           <div className="journey-disclaimer"><b>Release limitation:</b> this is an owner/admin-only prototype inside the protected workspace. A real public client journey needs a separately protected public intake route, server-side consent capture, retention/deletion controls, abuse protection and human review. It is not yet connected to a public website or CRM.</div>
         </>}
 
