@@ -350,3 +350,40 @@
 .build-footnote{margin:13px 2px 0;color:#73819a;font-size:9px;line-height:1.6}
 @media(max-width:1100px){.build-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.build-release-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.build-hero{padding:15px}.build-hero-top{flex-direction:column}.build-state-stack{justify-items:start}.build-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.build-stat-grid article{padding:12px}.build-stat-grid article>b{font-size:22px}.build-safety-strip{display:grid;grid-template-columns:1fr 1fr;gap:13px}.build-safety-strip>div,.build-safety-strip>div:first-child{min-width:0;padding:0;border:0}.build-section-heading{align-items:flex-start}.build-module-grid{grid-template-columns:1fr}.build-module-card{min-height:0}.build-release-grid{grid-template-columns:1fr}.build-release-grid .panel{padding:15px}}
+
+/* Project Status — full delivery checklist */
+.project-board{margin:22px 0;padding:19px}
+.project-board-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.project-board-heading h2{font-size:19px;margin:8px 0 6px}
+.project-board-heading .panel-subtitle{max-width:700px;line-height:1.6;margin:0}
+.project-progress-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.project-progress-summary>div{padding:13px 14px;border:1px solid #29354a;background:rgba(8,14,26,.52);border-radius:10px}
+.project-progress-summary span,.project-progress-summary small{display:block;color:#8492aa;font-size:8px;letter-spacing:.75px}
+.project-progress-summary b{display:block;margin:7px 0 4px;font-size:25px;letter-spacing:-.7px}
+.project-progress-summary small{font-size:9px;letter-spacing:0}
+.project-count-done{color:#68d6a5}
+.project-count-partial{color:#e7b86d}
+.project-count-remaining{color:#f08e8e}
+.project-filter-row{display:flex;flex-wrap:wrap;gap:8px;margin:17px 0 13px}
+.project-filter{min-height:35px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border:1px solid #2a354c;border-radius:8px;color:#98a5ba;background:#111a2b;font-size:9px;cursor:pointer}
+.project-filter span{min-width:18px;padding:3px 5px;border-radius:5px;background:#202c42;color:#c5d0e2;text-align:center;font-size:8px}
+.project-filter:hover,.project-filter.active{border-color:rgba(153,140,255,.55);color:#d9d4ff;background:rgba(139,124,255,.12)}
+.project-filter.active span{background:rgba(139,124,255,.22);color:#d9d4ff}
+.project-work-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.project-work-item{display:flex;align-items:flex-start;gap:12px;min-width:0;padding:13px;border:1px solid #27334a;border-radius:10px;background:rgba(8,14,26,.42)}
+.project-work-main{min-width:0;flex:1}
+.project-work-top{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-bottom:8px}
+.project-work-group{color:#8896ad;font-size:7px;font-weight:800;letter-spacing:1px}
+.project-status{flex:0 0 auto;border:1px solid transparent;border-radius:20px;padding:4px 7px;font-size:7px;font-weight:800;letter-spacing:.65px}
+.project-status.done{color:#76d7aa;border-color:rgba(66,184,131,.24);background:rgba(66,184,131,.08)}
+.project-status.partial{color:#edc27e;border-color:rgba(232,181,99,.25);background:rgba(232,181,99,.08)}
+.project-status.remaining{color:#ef9a9a;border-color:rgba(230,116,116,.23);background:rgba(230,116,116,.07)}
+.project-work-item b{display:block;color:#e4eaf5;font-size:11px;line-height:1.45}
+.project-work-item p{margin:6px 0;color:#98a5b9;font-size:9px;line-height:1.55}
+.project-work-item small{display:block;color:#74839a;font-size:8px;line-height:1.5}
+.project-work-open{align-self:flex-end;flex:0 0 auto;border:1px solid #303b53;border-radius:7px;background:#131e32;color:#aaa0ff;padding:7px 9px;font-size:8px;font-weight:750;cursor:pointer;white-space:nowrap}
+.project-work-open:hover{border-color:#8276df;background:#1a2540}
+.project-board-foot{display:flex;align-items:flex-start;gap:8px;margin-top:14px;padding:11px 12px;border:1px solid rgba(139,124,255,.18);border-radius:9px;background:rgba(139,124,255,.055);color:#9ca9be;font-size:9px;line-height:1.55}
+.project-board-foot svg{flex:0 0 auto;color:#a69aff;margin-top:1px}
+@media(max-width:1000px){.project-work-list{grid-template-columns:1fr}}
+@media(max-width:760px){.project-board{padding:14px}.project-board-heading{flex-direction:column}.project-progress-summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.project-progress-summary>div{padding:10px 8px}.project-progress-summary span{font-size:7px;line-height:1.4}.project-progress-summary b{font-size:21px}.project-progress-summary small{font-size:8px}.project-work-item{padding:11px;gap:8px}.project-work-open{padding:6px 7px}.project-filter-row{gap:6px}.project-filter{padding:0 9px}}
