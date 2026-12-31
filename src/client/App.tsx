@@ -10,7 +10,7 @@ import { isScoutOverpassRegistryUrl, SCOUT_OSM_ATTRIBUTION_URL } from '../shared
 import HarbourTableDemo from './HarbourTableDemo';
 import {
   Activity, Bot, Building2, CalendarClock, ChartNoAxesCombined,
-  CirclePause, Command, Compass, FileText, Gauge, Handshake,
+  CirclePause, Command, Compass, FileText, Gauge, Handshake, MessageCircle,
   Inbox, Layers3, LogOut, Plus, Search, ShieldCheck, Sparkles, MonitorPlay,
   Users, Zap, X, RefreshCw, LockKeyhole, Globe2, BriefcaseBusiness, Settings,
 } from 'lucide-react';
@@ -282,6 +282,7 @@ const projectWorkItems = [
 const navigation = [
   { name:'Overview', icon:Gauge },
   { name:'Project Status', icon:ShieldCheck },
+  { name:'Client Journey Studio', icon:MessageCircle },
   { name:'Leads & CRM', icon:Layers3 },
   { name:'Services', icon:BriefcaseBusiness },
   { name:'AI Agents', icon:Bot },
@@ -389,6 +390,37 @@ export default function App() {
   const [paymentEvidence,setPaymentEvidence]=useState<Record<string,{payment_evidence_ref:string;paid_at:string;owner_confirmed_payment_cleared:boolean}>>({});
   const [search,setSearch]=useState('');
   const [businessForm,setBusinessForm]=useState({name:'',website_url:'',industry:'Restaurant',city:'Karachi'});
+  const [journeyStep,setJourneyStep]=useState(0);
+  const [journeyCopied,setJourneyCopied]=useState(false);
+  const [journeyForm,setJourneyForm]=useState({
+    goal:'I need a professional website',
+    business_name:'',
+    website_url:'',
+    location:'',
+    audience:'',
+    budget:'Not sure yet',
+    timeline:'Flexible',
+    contact_name:'',
+    email:'',
+    phone:'',
+    consent:false,
+  });
+  const journeyBrief=[
+    'BRANDWALA · CLIENT DISCOVERY BRIEF',
+    'Status: Internal preview only — not submitted or stored',
+    'Business: '+journeyForm.business_name,
+    'Goal: '+journeyForm.goal,
+    'Website: '+(journeyForm.website_url||'Not provided'),
+    'Location: '+(journeyForm.location||'Not provided'),
+    'Target customers: '+(journeyForm.audience||'Not provided'),
+    'Budget: '+journeyForm.budget,
+    'Timeline: '+journeyForm.timeline,
+    'Contact: '+journeyForm.contact_name,
+    'Email: '+(journeyForm.email||'Not provided'),
+    'Phone: '+(journeyForm.phone||'Not provided'),
+    'Consent to save enquiry: '+(journeyForm.consent?'Yes':'No'),
+    'Next step: Human review before any quote, contact or work begins.',
+  ].join('\\n');
   const [memberForm,setMemberForm]=useState({email:'',display_name:'',role:'operator'});
   const [serviceForm,setServiceForm]=useState({name:'',category:'development',description:'',currency:'PKR',price_min:'',price_max:''});
 
@@ -1492,6 +1524,7 @@ export default function App() {
       <nav aria-label="Primary navigation">{navigation.map(item=>{
         const Icon=item.icon;
         if(item.name==='Project Status'&&!canManage) return null;
+        if(item.name==='Client Journey Studio'&&!canManage) return null;
         if(item.name==='Team'&&!canManageTeam) return null;
         if((item.name==='AI Agents'||item.name==='Analytics')&&!canManage) return null;
         if(item.name==='Settings'&&myRole!=='owner') return null;
@@ -1860,7 +1893,36 @@ export default function App() {
           </article>
         </section>}
 
-        {section==='Leads & CRM'&&<section className="panel data-panel">
+
+        {section==='Client Journey Studio'&&canManage&&<>
+          <section className="journey-hero panel">
+            <div className="eyebrow"><MessageCircle size={14}/> BRANDWALA · CLIENT EXPERIENCE PREVIEW</div>
+            <h2>Start with the client's goal<span className="accent">.</span></h2>
+            <p className="panel-subtitle">A simple, one-question-at-a-time discovery journey. This is an internal prototype: it does not contact clients, call an AI provider, or save personal details.</p>
+            <div className="journey-steps"><div className="journey-step-track"><span style={{width:((journeyStep+1)/8*100)+'%'}}/></div><div className="journey-step-meta"><span>STEP {journeyStep+1} OF 8</span><b>{Math.round((journeyStep+1)/8*100)}% COMPLETE</b></div></div>
+          </section>
+          <section className="journey-layout">
+            <article className="panel journey-card">
+              {journeyStep===0&&<>
+                <div className="eyebrow">FIRST, THE GOAL</div><h3>What would you like to improve in your business?</h3><p>Choose the closest option. You can explain more later.</p>
+                <div className="journey-options">{['I need a professional website','I want more enquiries from Google','I want to answer customer questions automatically','I need better branding or graphics','I want to sell products online','I am not sure — help me decide'].map(option=><button type="button" className={journeyForm.goal===option?'journey-option selected':'journey-option'} onClick={()=>setJourneyForm({...journeyForm,goal:option})} key={option}>{option}<span>{journeyForm.goal===option?'SELECTED':'CHOOSE'}</span></button>)}</div>
+              </>}
+              {journeyStep===1&&<><div className="eyebrow">ABOUT THE BUSINESS</div><h3>What is your business called?</h3><p>Use the name customers know.</p><label className="journey-label">Business name<input className="journey-input" maxLength={120} value={journeyForm.business_name} onChange={e=>setJourneyForm({...journeyForm,business_name:e.target.value})} placeholder="e.g. The Coffee House"/></label></>}
+              {journeyStep===2&&<><div className="eyebrow">CURRENT PRESENCE</div><h3>Do you already have a website?</h3><p>Optional. Leave it blank if you are starting from zero.</p><label className="journey-label">Website address<input className="journey-input" maxLength={500} value={journeyForm.website_url} onChange={e=>setJourneyForm({...journeyForm,website_url:e.target.value})} placeholder="https://example.com"/></label></>}
+              {journeyStep===3&&<><div className="eyebrow">YOUR MARKET</div><h3>Where do you serve customers?</h3><p>City, country or online/global is enough.</p><label className="journey-label">Business location<input className="journey-input" maxLength={120} value={journeyForm.location} onChange={e=>setJourneyForm({...journeyForm,location:e.target.value})} placeholder="e.g. Karachi, Pakistan"/></label></>}
+              {journeyStep===4&&<><div className="eyebrow">YOUR CUSTOMERS</div><h3>Who do you most want to reach?</h3><p>Describe your ideal customers in a few words.</p><label className="journey-label">Target customers<textarea className="journey-input journey-textarea" maxLength={500} value={journeyForm.audience} onChange={e=>setJourneyForm({...journeyForm,audience:e.target.value})} placeholder="e.g. Families nearby, online shoppers, small businesses…"/></label></>}
+              {journeyStep===5&&<><div className="eyebrow">BUDGET</div><h3>What budget range feels comfortable?</h3><p>This helps us recommend a realistic scope. You can choose unsure.</p><div className="journey-options">{['Under PKR 25,000','PKR 25,000–50,000','PKR 50,000–100,000','PKR 100,000+','Not sure yet'].map(option=><button type="button" className={journeyForm.budget===option?'journey-option selected':'journey-option'} onClick={()=>setJourneyForm({...journeyForm,budget:option})} key={option}>{option}<span>{journeyForm.budget===option?'SELECTED':'CHOOSE'}</span></button>)}</div></>}
+              {journeyStep===6&&<><div className="eyebrow">TIMELINE</div><h3>When would you like to get started?</h3><p>We will confirm a realistic delivery date after reviewing the scope.</p><div className="journey-options">{['As soon as possible','Within 2–4 weeks','Within 1–3 months','Flexible'].map(option=><button type="button" className={journeyForm.timeline===option?'journey-option selected':'journey-option'} onClick={()=>setJourneyForm({...journeyForm,timeline:option})} key={option}>{option}<span>{journeyForm.timeline===option?'SELECTED':'CHOOSE'}</span></button>)}</div></>}
+              {journeyStep===7&&<><div className="eyebrow">HOW CAN WE REPLY?</div><h3>Where should our team reach you?</h3><p>Provide at least one contact method. We will not send anything from this preview.</p><div className="journey-contact-grid"><label className="journey-label">Your name<input className="journey-input" maxLength={100} value={journeyForm.contact_name} onChange={e=>setJourneyForm({...journeyForm,contact_name:e.target.value})} placeholder="Your name"/></label><label className="journey-label">Email (optional)<input className="journey-input" type="email" maxLength={254} value={journeyForm.email} onChange={e=>setJourneyForm({...journeyForm,email:e.target.value})} placeholder="you@example.com"/></label><label className="journey-label">Phone / WhatsApp (optional)<input className="journey-input" maxLength={40} value={journeyForm.phone} onChange={e=>setJourneyForm({...journeyForm,phone:e.target.value})} placeholder="+92…"/></label></div><label className="journey-consent"><input type="checkbox" checked={journeyForm.consent} onChange={e=>setJourneyForm({...journeyForm,consent:e.target.checked})}/> I agree that Brandwala may save this enquiry so its team can review and respond. I understand this is an internal preview.</label></>}
+              <div className="journey-actions">{journeyStep>0&&<button type="button" className="secondary-button" onClick={()=>{setJourneyStep(journeyStep-1);setJourneyCopied(false);}}>Back</button>}<span/>{journeyStep<7?<button type="button" className="primary-button" disabled={(journeyStep===1&&!journeyForm.business_name.trim())||(journeyStep===4&&!journeyForm.audience.trim())} onClick={()=>setJourneyStep(journeyStep+1)}>Continue <span>→</span></button>:<button type="button" className="primary-button" disabled={!journeyForm.contact_name.trim()||(!journeyForm.email.trim()&&!journeyForm.phone.trim())||!journeyForm.consent} onClick={()=>setJourneyStep(8)}>Review enquiry <span>→</span></button>}</div>
+            </article>
+            <aside className="journey-side panel"><div className="eyebrow">WHY THIS IS DIFFERENT</div><h3>We don't just audit. We prepare the next step.</h3><ul><li>Understand the client's actual goal</li><li>Recommend a relevant service, not a generic report</li><li>Prepare a scoped plan and demo for review</li><li>Keep price, timeline and delivery transparent</li><li>Get approval before messages or live changes</li></ul><div className="journey-note"><ShieldCheck size={16}/> No AI provider, external message, payment or website change is triggered in this preview.</div></aside>
+          </section>
+          {journeyStep===8&&<section className="panel journey-review"><div className="eyebrow">DISCOVERY SUMMARY</div><h3>Review the client's brief</h3><p className="panel-subtitle">This preview keeps the details in browser memory only. Nothing is submitted or stored.</p><pre>{journeyBrief}</pre><div className="journey-actions"><button className="secondary-button" onClick={()=>{setJourneyStep(7);setJourneyCopied(false);}}>Edit answers</button><button className="primary-button" onClick={async()=>{try{await navigator.clipboard.writeText(journeyBrief);setJourneyCopied(true);}catch{setError('Clipboard access was unavailable. You can select and copy the brief manually.');}}}>{journeyCopied?'Copied ✓':'Copy discovery brief'}</button><button className="secondary-button" onClick={()=>{setJourneyForm({goal:'I need a professional website',business_name:'',website_url:'',location:'',audience:'',budget:'Not sure yet',timeline:'Flexible',contact_name:'',email:'',phone:'',consent:false});setJourneyStep(0);setJourneyCopied(false);}}>Start a new preview</button></div></section>}
+          <div className="journey-disclaimer"><b>Release limitation:</b> this is an owner/admin-only prototype inside the protected workspace. A real public client journey needs a separately protected public intake route, server-side consent capture, retention/deletion controls, abuse protection and human review. It is not yet connected to a public website or CRM.</div>
+        </>}
+
+                {section==='Leads & CRM'&&<section className="panel data-panel">
           <div className="panel-heading"><div><div className="eyebrow">CUSTOMER RELATIONSHIPS</div><h2>Business pipeline</h2><p className="panel-subtitle">{businesses.length} business records · manual and approved-source entries</p></div><div className="crm-actions">{canManage&&<button className="secondary-button" onClick={()=>{setImportError('');setImportPreview(null);setShowImport(true);}}><FileText size={15}/> Import CSV</button>}{myRole!=='viewer'&&<button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={16}/> Add business</button>}</div></div>
           <div className="table-toolbar"><div className="search-field"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search business, industry or city"/></div><button className="secondary-button" onClick={()=>void refreshWorkspace()}><RefreshCw size={15}/> Refresh</button></div>
           {filtered.length===0?<div className="empty-state"><Building2 size={27}/><b>{businesses.length===0?'No businesses added yet':'No matching businesses'}</b><span>{businesses.length===0?(myRole==='viewer'?'No business records are available yet. Ask an Owner/Admin to add the first prospect.':`Add your first prospect manually${canManage?' or import a CSV':''}. Agents remain paused.`):'No business records match your current search. Try another name, industry or city.'}</span>{businesses.length===0&&myRole!=='viewer'&&<button className="primary-button" onClick={()=>setShowBusiness(true)}><Plus size={15}/> Add first business</button>}{businesses.length>0&&<button className="text-button" onClick={()=>setSearch('')}>Clear search</button>}</div>:<div className="table-scroll"><table className="data-table"><thead><tr><th>BUSINESS</th><th>INDUSTRY</th><th>LOCATION</th><th>STAGE</th><th>PRIORITY</th></tr></thead><tbody>{filtered.map(b=><tr key={b.id}><td><button type="button" className="text-button business-open" onClick={()=>void openBusiness(b.id)} disabled={myRole==='viewer'} title={myRole==='viewer'?'Viewer access is limited to the business list':'Open business profile'}>{b.name}</button><span>{b.domain||'Website not recorded'}</span></td><td>{b.industry}</td><td>{b.city||'—'}</td><td><select value={b.pipeline_stage} onChange={e=>void updateStage(b.id,e.target.value)} disabled={myRole==='viewer'||['proposal','won'].includes(b.pipeline_stage)} title={['proposal','won'].includes(b.pipeline_stage)?'This stage is controlled by customer acceptance and verified-payment workflows.':''}>{['new','researched','qualified','approval','contacted','interested','proposal','won','lost','suppressed'].map(s=><option value={s} key={s} disabled={['proposal','won'].includes(s)&&s!==b.pipeline_stage}>{s.replace('_',' ')}</option>)}</select></td><td><span className={'priority '+b.priority}>{b.priority}</span></td></tr>)}</tbody></table></div>}
