@@ -63,8 +63,11 @@ function normalizePhone(value: unknown): string | null | undefined {
  * payment and permission to send a reply are deliberately outside this contract.
  */
 export function parsePublicClientIntake(body: Record<string, unknown>): PublicClientIntake | null {
-  // A non-empty hidden honeypot is treated as invalid and must never be stored.
-  if (typeof body.company_website === 'string' && body.company_website.trim() !== '') return null;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  // A non-empty or malformed hidden honeypot is treated as invalid and is never stored.
+  const honeypot = body.company_website;
+  if (honeypot !== undefined && honeypot !== null &&
+      (typeof honeypot !== 'string' || honeypot.trim() !== '')) return null;
   if (body.consent !== true) return null;
 
   const goal = boundedText(body.goal, 4, 120);
