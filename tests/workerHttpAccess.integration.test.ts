@@ -3983,6 +3983,65 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(outbound?.count).toBe(0);
   });
 
+
+  it('requires an unexpired ECHO permission, latest inbound message and an open conversation', async () => {
+    const db=testDatabase;
+    const ownerToken=await accessToken('owner-http@test.invalid');
+    const inbound=await apiRequest('/crm/businesses/business-http/conversations/inbound',{
+      method:'POST',
+      token:await accessToken('operator-http@test.invalid'),
+      body:{
+        contact_id:'contact-http',
+        channel:'email',
+        language:'en',
+        body:'Please share the service outline.',
+      },
+    });
+    expect(inbound.status).toBe(201);
+    const saved=await inbound.json() as {message_id:string;conversation_id:string};
+    const originalPath='/crm/messages/'+saved.message_id+'/echo-draft';
+
+    await db.prepare(
+      "INSERT INTO contact_permissions(id,contact_id,channel,purpose,evidence_ref,status,expires_at) VALUES ('echo-expiry-http','contact-http','email','customer_requested_service_response','owner-reviewed-expiring-consent-reference','granted','2000-01-01T00:00:00.000Z')",
+    ).run();
+    const expired=await apiRequest(originalPath,{token:ownerToken});
+    expect(expired.status).toBe(403);
+    expect(await expired.json()).toMatchObject({error:'EXPLICIT_RESPONSE_PERMISSION_REQUIRED'});
+
+    await db.prepare(
+      "UPDATE contact_permissions SET expires_at='2999-12-31T23:59:59.000Z' WHERE id='echo-expiry-http'",
+    ).run();
+    await db.prepare(
+      "INSERT INTO messages(id,conversation_id,direction,body,approval_status,created_at) VALUES ('echo-latest-inbound-http',?,'inbound','A newer customer request.','not_applicable','2999-12-31T23:59:59.000Z')",
+    ).bind(saved.conversation_id).run();
+
+    const stale=await apiRequest(originalPath,{token:ownerToken});
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({error:'LATEST_INBOUND_MESSAGE_REQUIRED'});
+
+    const latestPath='/crm/messages/echo-latest-inbound-http/echo-draft';
+    await db.prepare("UPDATE conversations SET status='closed' WHERE id=?").bind(saved.conversation_id).run();
+    const closed=await apiRequest(latestPath,{token:ownerToken});
+    expect(closed.status).toBe(409);
+    expect(await closed.json()).toMatchObject({error:'CONVERSATION_NOT_OPEN'});
+
+    await db.prepare("UPDATE conversations SET status='open' WHERE id=?").bind(saved.conversation_id).run();
+    const current=await apiRequest(latestPath,{token:ownerToken});
+    expect(current.status).toBe(200);
+    expect(await current.json()).toMatchObject({
+      message_id:'echo-latest-inbound-http',
+      conversation_id:saved.conversation_id,
+      draft:{status:'internal_draft_only',send_enabled:false},
+    });
+
+    const outbound=await db.prepare(
+      "SELECT COUNT(*) AS count FROM messages WHERE conversation_id=? AND direction='outbound'",
+    ).bind(saved.conversation_id).first<{count:number}>();
+    const taskCount=await db.prepare('SELECT COUNT(*) AS count FROM tasks').first<{count:number}>();
+    expect(outbound?.count).toBe(0);
+    expect(taskCount?.count).toBe(0);
+  });
+
   it('records inbound customer messages verbatim without replying, notifying or creating consent', async () => {
     const path = '/crm/businesses/business-http/conversations/inbound';
     const body = {
