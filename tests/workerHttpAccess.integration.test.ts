@@ -3,7 +3,7 @@ import { createContactFingerprint } from '../src/shared/contactFingerprint';
 import { karachiDateOnly } from '../src/shared/karachiDateTime';
 import { SCOUT_QUOTA_RESERVATION_SQL } from '../src/shared/scoutQuota';
 import { SCOUT_OVERPASS_ENDPOINT } from '../src/shared/scoutOverpass';
-import { api } from '../src/worker/index';
+import salesWorker, { api } from '../src/worker/index';
 import { bindings } from 'cf/config';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -86,6 +86,7 @@ async function apiRequest(path: string, options: ApiRequestOptions = {}) {
 
 type D1BatchInstrumentation = {
   failOnBatch?: number;
+  beforeBatch?: (batchNumber:number) => Promise<void> | void;
   afterBatch?: (batchNumber:number) => Promise<void> | void;
 };
 
@@ -99,6 +100,7 @@ function instrumentD1Batch(db:D1Database, options:D1BatchInstrumentation):D1Data
           if(batchCount===options.failOnBatch) {
             throw new Error('TEST_INJECTED_D1_BATCH_FAILURE');
           }
+          await options.beforeBatch?.(batchCount);
           const result=await Reflect.apply(target.batch,target,args) as unknown;
           await options.afterBatch?.(batchCount);
           return result;
@@ -1050,6 +1052,93 @@ describe('Worker HTTP Access and sale routes', () => {
     expect(runs?.count).toBe(0);
     expect(queueAudits?.count).toBe(1);
     expect(stopAudits?.count).toBe(1);
+  });
+
+
+  it('keeps STOP ALL cancellation when an in-flight scheduled handler reaches completion', async () => {
+    const db=testDatabase;
+    const ownerToken=await accessToken('owner-http@test.invalid');
+    await db.batch([
+      db.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
+      db.prepare("UPDATE agents SET enabled=1,status='dry_run',schedule_json='{}' WHERE id='agent-beacon'"),
+      db.prepare("INSERT INTO tasks(id,agent_id,task_type,status,priority,input_json,idempotency_key,run_after,max_attempts) VALUES ('stop-all-race-http','agent-beacon','beacon_snapshot','queued',1,'{}','stop-all-race-http-idempotency','2026-12-19T11:00:00.000Z',3)"),
+    ]);
+
+    const env=await worker.getEnv();
+    let scheduledWork:Promise<unknown>|undefined;
+    let stopAllStatus:number|undefined;
+    let observedRunningState=false;
+    await salesWorker.scheduled(
+      {scheduledTime:Date.parse('2026-12-19T12:00:00.000Z'),cron:'*/15 * * * *'},
+      {
+        ...env,
+        DB:instrumentD1Batch(env.DB,{
+          beforeBatch:async batchNumber=>{
+            if(batchNumber!==1) return;
+            const runningTask=await db.prepare(
+              "SELECT status,claim_token,lease_until FROM tasks WHERE id='stop-all-race-http'",
+            ).first<{status:string;claim_token:string|null;lease_until:string|null}>();
+            const runningRecord=await db.prepare(
+              "SELECT status FROM agent_runs WHERE task_id='stop-all-race-http'",
+            ).first<{status:string}>();
+            observedRunningState=runningTask?.status==='running' && !!runningTask.claim_token &&
+              !!runningTask.lease_until && runningRecord?.status==='running';
+            const stopped=await apiRequest('/scheduler/stop-all',{
+              method:'POST',
+              token:ownerToken,
+              body:{},
+            });
+            stopAllStatus=stopped.status;
+            expect(await stopped.json()).toMatchObject({
+              success:true,
+              globally_paused:true,
+              agents_enabled:0,
+            });
+          },
+        }),
+      } as Parameters<typeof salesWorker.scheduled>[1],
+      {
+        waitUntil(promise:Promise<unknown>){
+          scheduledWork=Promise.resolve(promise);
+        },
+      } as unknown as ExecutionContext,
+    );
+    if(!scheduledWork) throw new Error('The Worker did not register its scheduled execution.');
+    await scheduledWork;
+
+    expect(observedRunningState).toBe(true);
+    expect(stopAllStatus).toBe(200);
+    const finalTask=await db.prepare(
+      "SELECT status,claim_token,lease_until,output_json FROM tasks WHERE id='stop-all-race-http'",
+    ).first<{status:string;claim_token:string|null;lease_until:string|null;output_json:string|null}>();
+    const finalRun=await db.prepare(
+      "SELECT status,error_code,summary,finished_at FROM agent_runs WHERE task_id='stop-all-race-http'",
+    ).first<{status:string;error_code:string|null;summary:string;finished_at:string|null}>();
+    const agent=await db.prepare(
+      "SELECT enabled,status FROM agents WHERE id='agent-beacon'",
+    ).first<{enabled:number;status:string}>();
+    const pause=await db.prepare(
+      "SELECT value_json FROM workspace_settings WHERE setting_key='agents_globally_paused'",
+    ).first<{value_json:string}>();
+    const audits=await db.prepare(
+      "SELECT COUNT(*) AS total FROM audit_log WHERE action='scheduler_stop_all'",
+    ).first<{total:number}>();
+
+    expect(finalTask).toEqual({
+      status:'cancelled',
+      claim_token:null,
+      lease_until:null,
+      output_json:null,
+    });
+    expect(finalRun).toMatchObject({
+      status:'cancelled',
+      error_code:'STOP_ALL',
+      summary:'Cancelled by STOP ALL.',
+      finished_at:expect.any(String),
+    });
+    expect(agent).toEqual({enabled:0,status:'paused'});
+    expect(pause?.value_json).toBe('true');
+    expect(audits?.total).toBe(1);
   });
 
   it('keeps agents and outbound paused when the owner resumes the internal scheduler', async () => {
