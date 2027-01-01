@@ -60,6 +60,6 @@ No merge, current-candidate Preview deployment, Production deployment, migration
 ## Links
 
 - [PR #30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30)
-- [Exact-head CI #1564](https://github.com/SyedHassan24/autonomous-sales-hq/actions/runs/53093351147)
+- [Exact-head CI #1564](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53093351147)
 - [Preview Owner Access QA checklist](PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md)
 - [Production migration approval runbook](PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md)
