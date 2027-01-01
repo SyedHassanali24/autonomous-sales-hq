@@ -5427,6 +5427,87 @@ describe('Worker HTTP Access and sale routes', () => {
     });
   });
 
+  it('cancels an SCOUT run when source approval is withdrawn after quota reservation but before provider fetch', async () => {
+    await testDatabase.batch([
+      testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
+      testDatabase.prepare("UPDATE agents SET enabled=1,status='dry_run' WHERE role='lead_discovery'"),
+      testDatabase.prepare(
+        "INSERT INTO source_registry(id,name,base_url,terms_url,source_type,access_method,status,automation_allowed,adapter_id,adapter_enabled,rate_limit_per_minute,daily_limit,approved_by_member_id,reviewed_at,review_notes) VALUES(?,?,?,?,? ,?,'approved',1,?,1,1,10,?,?,?)",
+      ).bind(
+        'source-revocation-race','SCOUT source-revocation race fixture',
+        SCOUT_OVERPASS_ENDPOINT,'https://overpass.private.coffee/',
+        'open_dataset','documented_api','osm_overpass_private_coffee_v1','owner-http',
+        '2026-12-24T06:00:00.000Z','Owner reviewed provider terms, privacy and OSM attribution.',
+      ),
+    ]);
+
+    let providerRequests=0;
+    network.use(http.post(SCOUT_OVERPASS_ENDPOINT,()=>{
+      providerRequests++;
+      return HttpResponse.json({elements:[]});
+    }));
+
+    const before=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM scout_source_daily_usage) AS usage,'+
+      '(SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first<{
+      runs:number;candidates:number;usage:number;businesses:number;contacts:number;
+      permissions:number;tasks:number;messages:number;
+    }>();
+
+    const response=await directApiRequest('/agents/scout/sources/source-revocation-race/run',{
+      method:'POST',token:await accessToken('owner-http@test.invalid'),body:{},
+    },db=>instrumentD1Batch(db,{
+      // The first batch reserves quota and records the run. Revoke source
+      // approval before the route performs its second, pre-fetch gate check.
+      afterBatch:async batchNumber=>{
+        if(batchNumber===1) {
+          await db.prepare(
+            "UPDATE source_registry SET status='blocked',automation_allowed=0,adapter_enabled=0 WHERE id='source-revocation-race'",
+          ).run();
+        }
+      },
+    }));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({error:'SOURCE_DISABLED'});
+    expect(providerRequests).toBe(0);
+
+    const cancelled=await testDatabase.prepare(
+      'SELECT status,error_code FROM scout_adapter_runs WHERE source_id=?',
+    ).bind('source-revocation-race').first();
+    expect(cancelled).toEqual({status:'cancelled',error_code:'SOURCE_DISABLED'});
+
+    const audit=await testDatabase.prepare(
+      "SELECT metadata_json FROM audit_log WHERE action='scout_adapter_run_cancelled' AND entity_id=(SELECT id FROM scout_adapter_runs WHERE source_id=?)",
+    ).bind('source-revocation-race').first<{metadata_json:string}>();
+    expect(JSON.parse(audit!.metadata_json)).toMatchObject({
+      source_id:'source-revocation-race',error_code:'SOURCE_DISABLED',request_count:0,
+    });
+
+    const after=await testDatabase.prepare(
+      'SELECT (SELECT COUNT(*) FROM scout_adapter_runs) AS runs,'+
+      '(SELECT COUNT(*) FROM scout_candidates) AS candidates,'+
+      '(SELECT COUNT(*) FROM scout_source_daily_usage) AS usage,'+
+      '(SELECT COUNT(*) FROM businesses) AS businesses,'+
+      '(SELECT COUNT(*) FROM contacts) AS contacts,'+
+      '(SELECT COUNT(*) FROM contact_permissions) AS permissions,'+
+      '(SELECT COUNT(*) FROM tasks) AS tasks,'+
+      '(SELECT COUNT(*) FROM messages) AS messages',
+    ).first();
+    expect(after).toEqual({
+      runs:before!.runs+1,candidates:before!.candidates,usage:before!.usage+1,
+      businesses:before!.businesses,contacts:before!.contacts,permissions:before!.permissions,
+      tasks:before!.tasks,messages:before!.messages,
+    });
+  });
+
   it('cancels an SCOUT run when the global pause is raised after quota reservation but before provider fetch', async () => {
     await testDatabase.batch([
       testDatabase.prepare("UPDATE workspace_settings SET value_json='false' WHERE setting_key='agents_globally_paused'"),
