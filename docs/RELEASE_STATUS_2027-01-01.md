@@ -1,0 +1,65 @@
+# Autonomous Sales HQ — Release Status
+
+**Verified:** 1 January 2027 (Asia/Karachi)  
+**Repository:** `SyedHassanali24/autonomous-sales-hq`  
+**Release candidate:** PR [#30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30)  
+**Branch:** `integration/sales-hq-owner-review-candidate` → `main`
+
+This is a dated status record. It supersedes older candidate SHA, CI and PR-draft statements in earlier roadmap snapshots where they conflict. Historical deployment records remain historical and do not establish that the current candidate is deployed.
+
+## Current source and CI
+
+- PR #30 is **open, Ready for Review, mergeable and unmerged**.
+- Exact verified application-code head: `eded14076188791639aa109861a93a5a637cd682`.
+- Scope: 161 changed files.
+- Exact-head CI [#1562](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53091488331) completed successfully on 1 January 2027:
+  - 84/84 test files passed.
+  - 718/718 tests passed.
+  - Dependency audit reported zero high/critical vulnerabilities.
+  - Cloudflare Worker type generation and TypeScript type-check passed.
+  - Worker build for D1 integration tests passed.
+  - Every step in the quality job completed successfully.
+- The tested source includes STOP ALL/scheduler race coverage, SCOUT source-revocation-before-fetch coverage and public-hostname/public-intake validation regressions.
+- This document records the verified application-code state; it does not change application source or claim that a docs-only commit has a new exact-head CI run.
+
+## Independent review and branch governance
+
+- PR #30 currently has **zero submitted independent reviews** and no requested reviewers.
+- The repository's `main` branch API readback reports `protected=false`, `protection.enabled=false`, and required status-check enforcement off with no required contexts/checks.
+- The repository rulesets API returned an empty list.
+- CI is green but is not enforced as a merge prerequisite by branch protection. Configure and independently verify branch protection / required checks in GitHub repository Settings before merge. The connected GitHub integration cannot change the administration-only protection setting.
+- The PR is mergeable according to GitHub metadata; mergeability is not review approval.
+
+## Deployment and live environment
+
+- The current PR #30 source has **not** been deployed to the integrated Harbour Table Preview.
+- Earlier Harbour Table Preview deployments used older source commits and must not be used as QA evidence for this current candidate.
+- The candidate Preview workflow is manual and Owner-gated. It pins the exact open PR head, checks independent human approval, and requires separate Owner attestations for the schema/migration and Preview deployment gates. It performs preflight checks; it does not apply migrations itself.
+- Latest recorded read-only safety snapshot (31 December 2026): Preview D1 migration ledger 0001–0011; Production D1 migration ledger 0001–0009. Production migrations 0010/0011 remain unapplied. Agent roles remain disabled/paused, global scheduler and outbound pauses remain enabled, and there are no active queued/running tasks or automated source runs.
+- Production deployment is separate, manual-only and Owner-gated. Production migration, PR merge and Production deploy are distinct actions requiring separate approval.
+
+## Required steps to release this candidate
+
+1. Obtain an independent human review of the **exact latest PR head**; address any findings.
+2. Configure and verify `main` branch protection and required CI checks in repository Settings.
+3. Run exact-head CI after every source change; any new head must have its own successful verification.
+4. Approve and execute the isolated Preview workflow separately, using its exact-head and schema/migration attestations.
+5. Complete Owner sign-in, non-Owner denial, desktop/tablet/mobile, direct-route authorization, keyboard/focus/zoom, accessibility, browser-network and post-QA Preview D1 checks against the exact deployed SHA.
+6. Resolve review/QA findings, then obtain a separate explicit merge decision.
+7. Treat Production schema migration, merge and Production deployment as separate approved gates.
+8. Complete commercial readiness: verified agency/legal identity, tax treatment, final service scope and pricing, delivery capacity, customer permissions and a documented pilot.
+
+## Product capability boundaries
+
+The current release candidate is an internal sales-operations foundation, not a fully autonomous sales organization. Ten bounded internal task handlers/readiness checks do not equal ten live autonomous AI agents. Client Journey Studio is an Owner/Admin-only browser-memory prototype. Public-enquiry validation is a pure helper, not a public endpoint or persisted CRM flow. SCOUT can use only its tightly bounded, approved adapter and keeps candidates separate/unverified until Owner review. No autonomous customer messaging is enabled.
+
+## Safety record
+
+No merge, current-candidate Preview deployment, Production deployment, migration, agent activation, live SCOUT collection, CRM import, provider spend, email/WhatsApp send or customer outreach was performed as part of this status refresh. Keep all agent and outbound pause controls enabled until the relevant approvals and QA are complete.
+
+## Links
+
+- [PR #30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30)
+- [Exact-head CI #1562](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53091488331)
+- [Preview Owner Access QA checklist](PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md)
+- [Production migration approval runbook](PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md)
