@@ -8,7 +8,16 @@ Restaurant Digital Starter: responsive business website, digital menu, gallery, 
 
 Excluded unless separately quoted: online payments, POS or delivery aggregator integration, inventory, mobile apps, professional photography, unscoped copywriting, hosting/domain renewals and ongoing maintenance.
 
-Price idea of PKR 35,000–55,000 is only a planning hypothesis. Owner must validate costs, deliverables, revision limit and support period before publishing a package.
+The current CRM draft package carries PKR 45,000 / 10–14 working days, but both are internal planning placeholders only. The wider PKR 35,000–55,000 idea is not an approved range. Do not quote or publish either value. Owner must validate actual costs, deliverables, revision limit, support period, identity and applicable tax treatment first.
+
+## Verified operating baseline — read-only audit, 24 December 2026
+
+Production contains five business records and five contacts, but zero channel-specific permissions, discovery records, conversations, proposals or deals. All five services and the single Restaurant Digital Starter package remain Draft. Agency legal identity and website are blank, and `identity_verified=0`. The ten seeded roles are paused/disabled, global agent and outbound pauses are true, and task count is zero. Production schema ledger is 0001–0009.
+
+The isolated Preview ledger is 0001–0010. SCOUT migration 0011 remains unapplied; Preview deployment #7 is an older source and is not the current PR #30 candidate. Current candidate CI #1324 passed 80/80 test files and 643/643 tests with zero dependency vulnerabilities, but that does not deploy the code or authorize contact.
+
+Every successful D1 query for this snapshot was read-only and reported zero rows written. No sale, customer consent, active offer or approved quote is established by the records above.
+
 
 ## Lead review checklist
 1. Confirm the business exists and source URL is reliable.

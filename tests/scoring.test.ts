@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { leadPriority, scoreLead } from '../src/shared/scoring';
 
@@ -44,5 +45,27 @@ describe('SIGNAL evidence requirements', () => {
       marketFit:'adequate evidence',
     })).toBe(false);
     expect(hasCompleteLeadEvidence(null)).toBe(false);
+  });
+});
+
+
+describe('SIGNAL scoring write atomicity', () => {
+  const worker = readFileSync(new URL('../src/worker/index.ts', import.meta.url), 'utf8');
+  const start = worker.indexOf("api.post('/crm/businesses/:id/score'");
+  const end = worker.indexOf("api.post('/crm/contacts/:id/permissions'", start);
+  const scoreRoute = worker.slice(start, end);
+
+  it('writes the score, business priority, lead event and audit row in one batch', () => {
+    expect(scoreRoute).toContain('const scoreWrites = await c.env.DB.batch([');
+    expect(scoreRoute).toContain('INSERT INTO lead_scores(id,business_id,score,priority,factors_json,explanation) SELECT ?,id,?,?,?,? FROM businesses WHERE id=?');
+    expect(scoreRoute).toContain('UPDATE businesses SET priority=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND changes() > 0');
+    expect(scoreRoute).toContain("'lead_scored',? WHERE changes() > 0");
+    expect(scoreRoute).toContain("INSERT INTO audit_log (id,actor_member_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes() > 0");
+  });
+
+  it('returns without claiming success if the business disappears before the atomic insert', () => {
+    expect(scoreRoute).toContain('scoreWrites[0]?.meta?.changes ?? 0');
+    expect(scoreRoute).toContain("error:'BUSINESS_NOT_FOUND'");
+    expect(scoreRoute).not.toContain('await audit(c.env.DB,actor,\'lead_scored\'');
   });
 });

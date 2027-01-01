@@ -20,3 +20,13 @@ describe('ECHO internal reply drafts', () => {
     expect(draft.notes.join(' ')).toContain('No service details, price, delivery estimate');
   });
 });
+
+describe('ECHO agency identity',()=>{
+  it('uses the configured agency display name instead of hard-coded Brandwala text',()=>{
+    const draft=buildEchoDraft({business_name:'Example Studio',contact_name:'Ayesha',channel:'email',customer_message:'Hello'});
+    expect(draft.subject).toContain('Example Studio');
+    expect(draft.body).toContain('Thank you for contacting Example Studio.');
+    expect(draft.body).toContain('\nExample Studio\n');
+    expect(draft.body).not.toContain('Brandwala Digital Studio');
+  });
+});

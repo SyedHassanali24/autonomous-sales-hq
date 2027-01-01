@@ -1,0 +1,9 @@
+import { describe, expect, it } from 'vitest';
+import { summarizeAgentTask } from '../src/shared/taskSummary';
+describe('safe task result summaries',()=>{
+ it('omits raw customer messages from handover summaries',()=>{const result=summarizeAgentTask({task_type:'relay_handover_digest',status:'succeeded',output_json:JSON.stringify({total:2,handovers:[{body:'private customer message'}]})});expect(result).toBe('2 open inbound handovers · human review required');expect(result).not.toContain('private customer message');});
+ it('ignores arbitrary output summary strings',()=>expect(summarizeAgentTask({task_type:'unknown_task',status:'succeeded',output_json:JSON.stringify({summary:'private email and phone'})})).toBe('Internal task result saved'));
+ it('hides persisted failure details',()=>expect(summarizeAgentTask({task_type:'echo_draft_digest',status:'failed',output_json:null})).toBe('Task failed · owner review required'));
+ it('handles malformed JSON and clamps counters',()=>{expect(summarizeAgentTask({task_type:'beacon_snapshot',status:'succeeded',output_json:'{'})).toBe('Task result could not be summarized');expect(summarizeAgentTask({task_type:'pulse_digest',status:'succeeded',output_json:JSON.stringify({overdue:-1,due_today:'bad',upcoming:1.8})})).toBe('0 overdue · 0 due today · 1 upcoming');});
+ it('labels queued and running states without payload access',()=>{expect(summarizeAgentTask({task_type:'x',status:'running',output_json:null})).toBe('Executing internal task…');expect(summarizeAgentTask({task_type:'x',status:'queued',output_json:null})).toBe('Waiting in the scheduler queue');});
+});

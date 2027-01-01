@@ -2,7 +2,40 @@
 
 ## Status
 
-Design only. No adapter is enabled, no external source is queried, and no lead discovery is scheduled by this document. The production source registry currently has no registered or approved sources.
+Code status — 23 December 2026: one provider-specific adapter is implemented in the PR candidate and remains disabled by default. No live provider request has been made by this change. Migration `0011_scout_overpass_adapter` adds explicit adapter enablement, quota reservations, run audit and a separate unverified-candidate store. Production/Preview data has not been changed.
+
+## Implemented first adapter candidate — OpenStreetMap via Private.coffee Overpass
+
+The first code adapter is `osm_overpass_private_coffee_v1`, using the fixed endpoint:
+
+- API: `https://overpass.private.coffee/api/interpreter`
+- Provider Terms: `https://overpass.private.coffee/` (Terms of Use last updated 10 April 2026)
+- Data licence / attribution: `https://www.openstreetmap.org/copyright`
+
+Private.coffee's published Terms explicitly permit use in commercial projects, request optimized queries and limited concurrency, prohibit sending personally identifiable information, and require OSM attribution. It describes the service as best-effort / as-is and subject to termination. The public FOSSGIS endpoint `overpass-api.de` is not selected for automated commercial app use: its published usage policy discourages commercial applications. Re-check the chosen provider's terms and availability before any future activation.
+
+Provider privacy detail checked 23 December 2026: the published Privacy Policy says request logs may retain, for up to 48 hours, the first three bytes of an IPv4 address or first eight bytes of an IPv6 address, request date/time, HTTP version and method, requested endpoint, Referer (if any) and User-Agent (if any). The adapter query contains only a fixed public-business category and Karachi bounding box; it does not send customer or personal contact details. Its User-Agent identifies only the application as `Brandwala-SalesHQ/1.0`; it does not include an individual GitHub handle, repository path or email address. Do not describe the provider as collecting no request metadata, and re-check its current policy before activation.
+
+**Overpass language compatibility:** the query relies on `convert` (available since Overpass API v0.7.54) and the `lat()` / `lon()` evaluators (available since v0.7.56). The OpenStreetMap Wiki's current instance list identifies Private.coffee's endpoint as v0.7.62.11. Re-check the endpoint's current feature/version support during every Owner source review; if the provider version drops below v0.7.56 or the feature check is inconclusive, keep the adapter disabled. The converted output intentionally contains no original unrequested tag set and no source geometry payload.
+
+The fixed query searches a broad Karachi metro bounding window (not a legal/municipal boundary) for named `restaurant` and `cafe` features only. It is a single POST request, maximum 50 elements, 20-second provider query timeout, 25-second Worker timeout and 1 MB response cap. The request uses Overpass JSON output with a `convert scout_candidate` statement that creates a new derived record containing only OSM type/ID, center latitude/longitude, name, amenity, cuisine, selected address fields and website. It does not copy all source tags and does not request `phone`, `email`, `contact:*`, opening hours, operator or other unlisted tags. The JSON parser requires a valid `elements` array, the exact derived record type, a positive safe integer OSM ID and only the fixed set of ten allowed tag keys; it rejects unexpected keys, malformed records, duplicates and excessive results, normalizes embedded whitespace within string fields, enforces Karachi coordinates and bounded values, and stores only the allowlisted fields plus OSM record provenance. JSON string escaping preserves record boundaries even when public tag values contain tabs or newlines. The response body is decoded with fatal UTF-8 validation; invalid byte sequences are rejected rather than silently replaced before JSON parsing. The request carries an identifying User-Agent and disallows redirects. Provider request metadata, including the User-Agent and truncated source IP, remains subject to the provider's published up-to-48-hour logging described above.
+
+The application imposes stricter limits than the provider's public landing page: at most **one request per rolling minute and ten requests per Asia/Karachi calendar day per source**. The daily bucket follows the workspace's Karachi local date, not UTC midnight. Quota reservation is atomic, so concurrent owner clicks cannot bypass these limits. Rate-limit/provider errors fail closed; no automatic retry or pagination is performed.
+
+The OpenStreetMap data is licensed under ODbL. Keep the required visible credit and link with all candidate views. Before exporting, publicly sharing or combining candidate data into a public dataset/product, obtain a separate licence review: ODbL share-alike and attribution obligations may apply to derivative databases. This app does not provide public export or redistribution.
+
+Every accepted record is stored separately in `scout_candidates` with its OSM record URL, source ID, adapter ID, retrieval timestamps, attribution URL and `review_status='unverified'`. A run and its audit entry are committed before any network request. A candidate is not automatically inserted as a CRM business or contact, does not affect a lead score or pipeline stage, and never creates contact permission, a task, proposal or outbound message. It is only research data awaiting human review.
+
+### Exact activation sequence for this adapter
+
+1. Owner registers the exact API endpoint above as source type `open_dataset`, access method `documented_api`, with the exact Provider Terms URL and conservative quotas (1 request/minute, 10/day).
+2. Owner opens the Provider Terms and OSM attribution/licence notice and records a substantive review note describing commercial-use permission, no-PII rule, low-volume operation, service reliability caveat and ODbL attribution.
+3. Owner separately approves source automation in Source Registry.
+4. Owner separately enables the SCOUT adapter. That toggle alone makes no request.
+5. A single run remains blocked until global agent pause is explicitly lifted and the lead-discovery agent is individually enabled in assisted/dry-run mode. The run endpoint is Owner-only and rechecks the pause immediately before its one fixed-origin POST.
+6. Review the unverified candidates and source records. Import into CRM only through a separately reviewed human action; never infer a decision-maker, need, budget or contact permission from map data.
+
+The repo change does not register or approve a live source row, toggle the adapter, enable the agent, lift global pause, or issue a provider request. Preview migration / authenticated browser QA remains outstanding.
 
 ## Non-negotiable activation gates
 
