@@ -11,8 +11,8 @@ This is a dated status record. It supersedes older candidate SHA, CI and PR-draf
 
 - PR #30 is **open, Ready for Review, mergeable and unmerged**.
 - Exact verified application-code head: `eded14076188791639aa109861a93a5a637cd682`.
-- Scope: 161 changed files.
-- Exact-head CI [#1562](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53091488331) completed successfully on 1 January 2027:
+- Scope: **162 changed files** (verified from GitHub PR metadata and compare endpoint).
+- Exact-head CI [#1564](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53093351147) for PR head `d0e0a1309086ab38d389eba2da63bbd5f1c0f41e` completed successfully on 1 January 2027:
   - 84/84 test files passed.
   - 718/718 tests passed.
   - Dependency audit reported zero high/critical vulnerabilities.
@@ -20,7 +20,7 @@ This is a dated status record. It supersedes older candidate SHA, CI and PR-draf
   - Worker build for D1 integration tests passed.
   - Every step in the quality job completed successfully.
 - The tested source includes STOP ALL/scheduler race coverage, SCOUT source-revocation-before-fetch coverage and public-hostname/public-intake validation regressions.
-- This document records the verified application-code state; it does not change application source or claim that a docs-only commit has a new exact-head CI run.
+- CI #1564 covered the exact PR head stated above. This status record is a documentation-only correction; it does not alter application source, workflows, dependencies, migrations or tests.
 
 ## Independent review and branch governance
 
@@ -60,6 +60,6 @@ No merge, current-candidate Preview deployment, Production deployment, migration
 ## Links
 
 - [PR #30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30)
-- [Exact-head CI #1562](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53091488331)
+- [Exact-head CI #1564](https://github.com/SyedHassan24/autonomous-sales-hq/actions/runs/53093351147)
 - [Preview Owner Access QA checklist](PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md)
 - [Production migration approval runbook](PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md)
