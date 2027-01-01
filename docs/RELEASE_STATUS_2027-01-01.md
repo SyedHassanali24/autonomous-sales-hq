@@ -10,9 +10,9 @@ This is a dated status record. It supersedes older candidate SHA, CI and PR-draf
 ## Current source and CI
 
 - PR #30 is **open, Ready for Review, mergeable and unmerged**.
-- Exact verified application-code head: `eded14076188791639aa109861a93a5a637cd682`.
+- Latest application-source head: `eded14076188791639aa109861a93a5a637cd682`. The later PR heads are documentation-only corrections.
 - Scope: **162 changed files** (verified from GitHub PR metadata and compare endpoint).
-- Exact-head CI [#1564](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53093351147) for PR head `d0e0a1309086ab38d389eba2da63bbd5f1c0f41e` completed successfully on 1 January 2027:
+- Exact-head CI [#1567](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53097141397) for PR head `3c170837fd1d55c626943eed886e5abcab494184` completed successfully on 1 January 2027:
   - 84/84 test files passed.
   - 718/718 tests passed.
   - Dependency audit reported zero high/critical vulnerabilities.
@@ -20,17 +20,21 @@ This is a dated status record. It supersedes older candidate SHA, CI and PR-draf
   - Worker build for D1 integration tests passed.
   - Every step in the quality job completed successfully.
 - The tested source includes STOP ALL/scheduler race coverage, SCOUT source-revocation-before-fetch coverage and public-hostname/public-intake validation regressions.
-- CI #1564 covered the exact PR head stated above. This status record is a documentation-only correction; it does not alter application source, workflows, dependencies, migrations or tests.
+- CI #1567 is exact-head verification for the PR head stated above. It covers 84/84 test files, 718/718 tests, zero high/critical dependency vulnerabilities, Worker type generation/type-check and build. The source and subsequent release-status notes do not change application behavior.
 
 ## Fresh live safety recheck — 1 January 2027
 
-Read-only checks were repeated against both Cloudflare D1 environments after CI #1566 passed.
+Read-only checks were repeated against both Cloudflare D1 environments after CI #1567 passed.
 
 - **Preview D1:** all 10 agent roles are disabled (`enabled=0`) and paused; `agents_globally_paused=true`, `outbound_globally_paused=true`, and `automation_mode="assisted"`. The database contains one already-succeeded task and one already-succeeded agent run; no queued or running task/run was present.
 - **Production D1:** all 10 agent roles are disabled and paused; the same two global pauses are true and automation mode is assisted. Task and agent-run tables are empty.
 - Both read-only snapshots reported `rows_written=0` and `changed_db=false`. No data or runtime setting was changed.
 
 This is a safety-state snapshot only. It does not certify the current candidate as deployed or complete browser QA.
+
+## Current PR head after status refresh
+
+The current PR head at the time this record was refreshed is `3c170837fd1d55c626943eed886e5abcab494184`. It adds only release-status documentation; compare against the prior documentation commit confirms no application source, workflow, dependency, migration or test file changed.
 
 ## Independent review and branch governance
 
@@ -70,6 +74,6 @@ No merge, current-candidate Preview deployment, Production deployment, migration
 ## Links
 
 - [PR #30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30)
-- [Exact-head CI #1564](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53093351147)
+- [Exact-head CI #1567](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53097141397)
 - [Preview Owner Access QA checklist](PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md)
 - [Production migration approval runbook](PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md)
