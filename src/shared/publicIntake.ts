@@ -1,3 +1,5 @@
+import { isPublicHostname } from './publicHostname';
+
 export type PublicClientIntake = {
   goal: string;
   business_name: string;
@@ -34,12 +36,10 @@ function normalizeWebsite(value: unknown): string | null | undefined {
       ? value.trim()
       : 'https://' + value.trim();
     const url = new URL(candidate);
-    const host = url.hostname.toLowerCase();
     // The website is stored as a reference only; this validator never fetches it.
-    // Reject local/private-looking hostnames and credentials to avoid unsafe future reuse.
-    if (url.protocol !== 'https:' || url.username || url.password || !host.includes('.') ||
-        host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-        /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.startsWith('[')) return undefined;
+    // Reuse the shared public-hostname policy so reserved/local DNS names and IP literals
+    // are rejected consistently with other evidence-reference validators.
+    if (url.protocol !== 'https:' || url.username || url.password || !isPublicHostname(url.hostname)) return undefined;
     url.search = '';
     url.hash = '';
     return url.toString().replace(/\/$/, '');

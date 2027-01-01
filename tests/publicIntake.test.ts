@@ -4,7 +4,7 @@ import { parsePublicClientIntake } from '../src/shared/publicIntake';
 const validInput = {
   goal: 'Get more customer enquiries',
   business_name: 'Harbour Table',
-  website_url: 'https://harbour.example/menu?campaign=private#top',
+  website_url: 'https://harbour.example.com/menu?campaign=private#top',
   market: 'Karachi, Pakistan',
   target_audience: 'Local families and office teams',
   budget: 'PKR 45,000–60,000',
@@ -22,7 +22,7 @@ describe('public client intake contract', () => {
     expect(parsePublicClientIntake(validInput)).toEqual({
       goal: 'Get more customer enquiries',
       business_name: 'Harbour Table',
-      website_url: 'https://harbour.example/menu',
+      website_url: 'https://harbour.example.com/menu',
       market: 'Karachi, Pakistan',
       target_audience: 'Local families and office teams',
       budget: 'PKR 45,000–60,000',
@@ -56,9 +56,17 @@ describe('public client intake contract', () => {
     for (const website_url of [
       'http://harbour.example',
       'https://localhost',
+      'https://localhost.',
       'https://admin.local',
+      'https://router.internal',
+      'https://service.test',
+      'https://service.invalid',
+      'https://service.example',
+      'https://service.onion',
       'https://127.0.0.1',
-      'https://user:pass@harbour.example',
+      'https://127.1',
+      'https://[::1]',
+      'https://user:pass@harbour.example.com',
       'not a website',
     ]) {
       expect(parsePublicClientIntake({ ...validInput, website_url })).toBeNull();
