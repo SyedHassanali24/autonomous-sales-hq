@@ -10,9 +10,9 @@ This is a dated status record. It supersedes older candidate SHA, CI and PR-draf
 ## Current source and CI
 
 - PR #30 is **open, Ready for Review, mergeable and unmerged**.
-- Latest application-source head: `eded14076188791639aa109861a93a5a637cd682`. The later PR heads are documentation-only corrections.
+- Latest application-source head: `eded14076188791639aa109861a93a5a637cd682`. The current PR head `568e43cf1c57358372ff8b557d84c642868342c7` is a documentation-only release-status reconciliation; application source, workflows, dependencies, migrations and test logic are unchanged.
 - Scope: **162 changed files** (verified from GitHub PR metadata and compare endpoint).
-- Exact-head CI [#1567](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53097141397) for PR head `3c170837fd1d55c626943eed886e5abcab494184` completed successfully on 1 January 2027:
+- Exact-current-head CI [#1568](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53098864916) for PR head `568e43cf1c57358372ff8b557d84c642868342c7` completed successfully on 1 January 2027:
   - 84/84 test files passed.
   - 718/718 tests passed.
   - Dependency audit reported zero high/critical vulnerabilities.
@@ -20,21 +20,21 @@ This is a dated status record. It supersedes older candidate SHA, CI and PR-draf
   - Worker build for D1 integration tests passed.
   - Every step in the quality job completed successfully.
 - The tested source includes STOP ALL/scheduler race coverage, SCOUT source-revocation-before-fetch coverage and public-hostname/public-intake validation regressions.
-- CI #1567 is exact-head verification for the PR head stated above. It covers 84/84 test files, 718/718 tests, zero high/critical dependency vulnerabilities, Worker type generation/type-check and build. The source and subsequent release-status notes do not change application behavior.
+- CI #1568 is exact-head verification for the current PR head stated above. It covers 84/84 test files, 718/718 tests, zero high/critical dependency vulnerabilities, Worker type generation/type-check and build. The final PR-head change is documentation-only and does not change application behavior.
 
 ## Fresh live safety recheck — 1 January 2027
 
-Read-only checks were repeated against both Cloudflare D1 environments after CI #1567 passed.
+Read-only checks were repeated against both Cloudflare D1 environments after CI #1568 passed.
 
-- **Preview D1:** all 10 agent roles are disabled (`enabled=0`) and paused; `agents_globally_paused=true`, `outbound_globally_paused=true`, and `automation_mode="assisted"`. The database contains one already-succeeded task and one already-succeeded agent run; no queued or running task/run was present.
-- **Production D1:** all 10 agent roles are disabled and paused; the same two global pauses are true and automation mode is assisted. Task and agent-run tables are empty.
-- Both read-only snapshots reported `rows_written=0` and `changed_db=false`. No data or runtime setting was changed.
+- **Preview D1:** migrations 0001–0011 are applied; all 10 agent roles are disabled (`enabled=0`) and paused; `agents_globally_paused=true`, `outbound_globally_paused=true`, and `automation_mode="assisted"`. The database contains one already-succeeded task and one already-succeeded agent run; no queued or running task/run was present.
+- **Production D1:** migrations 0001–0009 are applied; migrations 0010/0011 remain unapplied. All 10 agent roles are disabled and paused; the same two global pauses are true and automation mode is assisted. Task and agent-run tables are empty.
+- Both read-only snapshots reported zero written rows. No data or runtime setting was changed.
 
 This is a safety-state snapshot only. It does not certify the current candidate as deployed or complete browser QA.
 
 ## Current PR head after status refresh
 
-The current PR head at the time this record was refreshed is `3c170837fd1d55c626943eed886e5abcab494184`. It adds only release-status documentation; compare against the prior documentation commit confirms no application source, workflow, dependency, migration or test file changed.
+The current PR head at the time this record was refreshed is `568e43cf1c57358372ff8b557d84c642868342c7`. The current-head documentation reconciliation does not change application source, workflows, dependencies, migrations or test logic.
 
 ## Independent review and branch governance
 
@@ -49,7 +49,7 @@ The current PR head at the time this record was refreshed is `3c170837fd1d55c626
 - The current PR #30 source has **not** been deployed to the integrated Harbour Table Preview.
 - Earlier Harbour Table Preview deployments used older source commits and must not be used as QA evidence for this current candidate.
 - The candidate Preview workflow is manual and Owner-gated. It pins the exact open PR head, checks independent human approval, and requires separate Owner attestations for the schema/migration and Preview deployment gates. It performs preflight checks; it does not apply migrations itself.
-- Latest recorded read-only safety snapshot (31 December 2026): Preview D1 migration ledger 0001–0011; Production D1 migration ledger 0001–0009. Production migrations 0010/0011 remain unapplied. Agent roles remain disabled/paused, global scheduler and outbound pauses remain enabled, and there are no active queued/running tasks or automated source runs.
+- Latest read-only safety snapshot (1 January 2027): Preview D1 migration ledger 0001–0011; Production D1 migration ledger 0001–0009. Production migrations 0010/0011 remain unapplied. All ten agent roles remain disabled/paused in both environments, and both global scheduler/outbound pauses remain true. Preview has one previously succeeded task/run only; Production task and agent-run tables are empty.
 - Production deployment is separate, manual-only and Owner-gated. Production migration, PR merge and Production deploy are distinct actions requiring separate approval.
 
 ## Required steps to release this candidate
@@ -74,6 +74,6 @@ No merge, current-candidate Preview deployment, Production deployment, migration
 ## Links
 
 - [PR #30](https://github.com/SyedHassanali24/autonomous-sales-hq/pull/30)
-- [Exact-head CI #1567](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53097141397)
+- [Exact-current-head CI #1568](https://github.com/SyedHassanali24/autonomous-sales-hq/actions/runs/53098864916)
 - [Preview Owner Access QA checklist](PREVIEW_OWNER_ACCESS_QA_CHECKLIST.md)
 - [Production migration approval runbook](PRODUCTION_MIGRATION_0010_0011_OWNER_APPROVAL_RUNBOOK.md)
