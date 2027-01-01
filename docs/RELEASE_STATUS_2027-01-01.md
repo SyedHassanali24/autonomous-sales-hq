@@ -22,6 +22,16 @@ This is a dated status record. It supersedes older candidate SHA, CI and PR-draf
 - The tested source includes STOP ALL/scheduler race coverage, SCOUT source-revocation-before-fetch coverage and public-hostname/public-intake validation regressions.
 - CI #1564 covered the exact PR head stated above. This status record is a documentation-only correction; it does not alter application source, workflows, dependencies, migrations or tests.
 
+## Fresh live safety recheck — 1 January 2027
+
+Read-only checks were repeated against both Cloudflare D1 environments after CI #1566 passed.
+
+- **Preview D1:** all 10 agent roles are disabled (`enabled=0`) and paused; `agents_globally_paused=true`, `outbound_globally_paused=true`, and `automation_mode="assisted"`. The database contains one already-succeeded task and one already-succeeded agent run; no queued or running task/run was present.
+- **Production D1:** all 10 agent roles are disabled and paused; the same two global pauses are true and automation mode is assisted. Task and agent-run tables are empty.
+- Both read-only snapshots reported `rows_written=0` and `changed_db=false`. No data or runtime setting was changed.
+
+This is a safety-state snapshot only. It does not certify the current candidate as deployed or complete browser QA.
+
 ## Independent review and branch governance
 
 - PR #30 currently has **zero submitted independent reviews** and no requested reviewers.
